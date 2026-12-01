@@ -231,17 +231,73 @@ def _decode_satel_name(raw: bytes) -> str:
     return text.decode("latin-1", errors="replace").strip()
 
 
-def reaction_to_device_type(reaction: int) -> str:
-    """Map an Integra zone reaction to our DeviceType string.
+def reaction_to_device_type(reaction: int) -> str | None:
+    """Map an Integra zone reaction to our DeviceType, or None if unknown.
 
     Reaction codes differ slightly by firmware; only obvious 24h types are
-    mapped. PIR vs. magnet is not in the reaction — default is magneetcontact.
+    mapped. PIR vs. magnet is not in the reaction.
     """
     if reaction in (3, 13):
         return "rookmelder"
     if reaction in (4, 5, 6):
         return "paniekknop"
-    return "magneetcontact"
+    return None
+
+
+# DLOADX-namen (NL/EN) die installateurs vaak in de zonenaam zetten.
+# Eerste match wint — specifieke termen vóór generieke.
+_NAME_TYPE_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("rookmelder", ("rook", "smoke", "brandmelder", "fire")),
+    ("watermelder", ("water", "lek", "flood", "overstrom")),
+    ("gasmelder", ("gas", "co2", "koolmonoxide", "co melder")),
+    ("paniekknop", ("paniek", "panic", "hold up", "holdup", "overval", "noodknop")),
+    ("glasbreuk", ("glasbreuk", "glas", "glass", "break")),
+    ("trilcontact", ("tril", "shock", "vibrat", "schok")),
+    (
+        "pir_beweging",
+        (
+            "pir",
+            "beweging",
+            "motion",
+            "infra",
+            "melder",  # vaak "bewegingsmelder"; rook/water/gas staan hierboven
+        ),
+    ),
+    (
+        "magneetcontact",
+        (
+            "magneet",
+            "deur",
+            "raam",
+            "contact",
+            "reed",
+            "magnet",
+            "door",
+            "window",
+        ),
+    ),
+)
+
+
+def device_type_from_name(name: str) -> str | None:
+    """Afleiden uit DLOADX-zonenaam (bv. 'PIR woonkamer', 'Achterdeur')."""
+    n = " ".join(name.casefold().replace("_", " ").replace("-", " ").split())
+    if not n:
+        return None
+    for dtype, needles in _NAME_TYPE_HINTS:
+        for needle in needles:
+            if needle in n:
+                return dtype
+    return None
+
+
+def infer_device_type(name: str, reaction: int = 0) -> str:
+    """Naam eerst (programmeur zet PIR/deur in de naam), daarna reactie."""
+    return (
+        device_type_from_name(name)
+        or reaction_to_device_type(reaction)
+        or "magneetcontact"
+    )
 
 
 @dataclass(frozen=True)
@@ -451,7 +507,7 @@ class SatelClient:
                         zone_number=dn.number,
                         name=dn.name,
                         reaction=dn.function,
-                        device_type=reaction_to_device_type(dn.function),
+                        device_type=infer_device_type(dn.name, dn.function),
                     ))
 
             return PanelLayout(partitions=partitions, zones=zones)

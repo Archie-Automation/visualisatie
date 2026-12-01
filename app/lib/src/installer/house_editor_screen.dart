@@ -10128,9 +10128,9 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
             title: 'Uitlezen',
             body:
                 'Haalt partitie- en zonenamen uit DLOADX (ETHM-1). '
-                'Namen wel; PIR vs. magneetcontact niet — Satel stuurt alleen de reactie '
-                '(rook/paniek herkennen we, verder standaard magneetcontact). Type kun je hierna zetten. '
-                'Kamers koppel je zelf. Daarna Partities én Zones apart Opslaan.',
+                'Type wordt uit de naam gehaald (PIR, deur, raam, rook, …); '
+                'klopt het niet, pas je het hierna aan. Kamers koppel je zelf. '
+                'Daarna Partities én Zones apart Opslaan.',
           ),
         ),
         if (!connected) ...[
@@ -10587,9 +10587,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                 title: 'Zones',
                 body:
                     'Zonenummer zoals in DLOADX (1–128). '
-                    'Uitlezen vult namen (en soms rook/paniek). '
-                    'PIR vs. deurcontact staat niet in het Satel-protocol — dat kies je hier. '
-                    'Kamer koppel je zelf; daarna Opslaan.',
+                    'Uitlezen vult namen én type uit de programmeernaam '
+                    '(PIR, deur, raam, rook, …). Kamer koppel je zelf; daarna Opslaan.',
               ),
               if (list != null)
                 TextButton.icon(
