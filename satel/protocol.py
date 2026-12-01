@@ -381,6 +381,8 @@ class PanelZone:
     name: str
     reaction: int
     device_type: str
+    # DLOADX partitie 1–32 (type-5 naamuitlezing); None als onbekend.
+    partition: int | None = None
 
 
 @dataclass(frozen=True)
@@ -647,11 +649,15 @@ class SatelClient:
                 part = dn.partition
                 if part is None or part < 1 or part > 32:
                     continue
+            part = dn.partition
+            if part is not None and (part < 1 or part > 32):
+                part = None
             zones.append(PanelZone(
                 zone_number=dn.number,
                 name=dn.name,
                 reaction=dn.function,
                 device_type=infer_device_type(dn.name, dn.function),
+                partition=part,
             ))
         return zones, type5_supported
 

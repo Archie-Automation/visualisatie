@@ -69,6 +69,7 @@ class SatelZone {
     required this.deviceType,
     required this.violated,
     this.bypassed = false,
+    this.partition,
   });
 
   final int zoneNumber;
@@ -79,6 +80,9 @@ class SatelZone {
   final bool violated;
   final bool bypassed;
 
+  /// Integra partition (1–32) from panel; null if unknown / not yet uitgelezen.
+  final int? partition;
+
   factory SatelZone.fromJson(Map<String, dynamic> j) => SatelZone(
         zoneNumber: (j['zone_number'] as num).toInt(),
         name: j['name'] as String,
@@ -87,6 +91,7 @@ class SatelZone {
         deviceType: j['device_type'] as String,
         violated: j['violated'] == true,
         bypassed: j['bypassed'] == true,
+        partition: (j['partition'] as num?)?.toInt(),
       );
 }
 
@@ -141,6 +146,7 @@ class SatelZoneMapping {
     required this.deviceType,
     this.roomId,
     this.roomName = '',
+    this.partition,
   });
 
   final int zoneNumber;
@@ -149,13 +155,18 @@ class SatelZoneMapping {
   final String? roomId;
   final String roomName;
 
+  /// Integra partition 1–32 from panel (0xEE type 5); null if unknown.
+  final int? partition;
+
   SatelZoneMapping copyWith({
     int? zoneNumber,
     String? name,
     String? deviceType,
     String? roomId,
     String? roomName,
+    int? partition,
     bool clearRoom = false,
+    bool clearPartition = false,
   }) =>
       SatelZoneMapping(
         zoneNumber: zoneNumber ?? this.zoneNumber,
@@ -163,6 +174,7 @@ class SatelZoneMapping {
         deviceType: deviceType ?? this.deviceType,
         roomId: clearRoom ? null : (roomId ?? this.roomId),
         roomName: clearRoom ? '' : (roomName ?? this.roomName),
+        partition: clearPartition ? null : (partition ?? this.partition),
       );
 
   factory SatelZoneMapping.fromJson(Map<String, dynamic> j) => SatelZoneMapping(
@@ -171,6 +183,7 @@ class SatelZoneMapping {
         deviceType: j['device_type'] as String? ?? 'magneetcontact',
         roomId: j['room_id'] as String?,
         roomName: j['room'] as String? ?? '',
+        partition: (j['partition'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -179,6 +192,7 @@ class SatelZoneMapping {
         'room': roomName,
         'room_id': roomId,
         'device_type': deviceType,
+        if (partition != null) 'partition': partition,
       };
 }
 
@@ -438,7 +452,12 @@ List<SatelZoneMapping> mergeImportedSatelZones(
     out.add(
       prev == null
           ? d
-          : d.copyWith(roomId: prev.roomId, roomName: prev.roomName),
+          : d.copyWith(
+              roomId: prev.roomId,
+              roomName: prev.roomName,
+              // Panel partition wins when present; else keep previous.
+              partition: d.partition ?? prev.partition,
+            ),
     );
   }
   out.sort((a, b) => a.zoneNumber.compareTo(b.zoneNumber));

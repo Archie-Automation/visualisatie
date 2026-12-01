@@ -260,6 +260,7 @@ class ZoneStatus(BaseModel):
     device_type: str
     violated:    bool
     bypassed:    bool = False
+    partition:   int | None = None
 
 
 class RoomStatus(BaseModel):
@@ -318,6 +319,7 @@ async def get_status() -> StatusResponse:
             device_type=zm.device_type.value,
             violated=zm.zone_number in violated_zones,
             bypassed=zm.zone_number in bypassed_zones,
+            partition=zm.partition,
         )
         for zm in _config.zone_mapping
     ]
@@ -420,6 +422,7 @@ async def get_discover() -> DiscoverOut:
             room="",
             room_id=None,
             device_type=dtype,
+            partition=z.partition,
         ))
     log.info(
         "Satel discover: %s partitions, %s zones",

@@ -662,7 +662,9 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           ),
         ),
         _ZoneDock(
+          key: ValueKey('satel-zones-${current.number}'),
           status: status,
+          partitionNumber: current.number,
           busy: _busy,
           onToggleBypass: _toggleBypass,
           onBypassAll: (zones) => _bypassZones(zones, bypass: true),
@@ -672,7 +674,15 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   }
 }
 
-/// Compact chevron next to the partition title in the sticky header.
+/// Zones for the visible partition. Until Uitlezen has stored partition
+/// numbers, fall back to the full list so the dock is not empty.
+List<SatelZone> satelZonesForPartition(List<SatelZone> all, int partitionNumber) {
+  final anyAssigned = all.any((z) => z.partition != null);
+  if (!anyAssigned) return all;
+  return all.where((z) => z.partition == partitionNumber).toList();
+}
+
+/// Chevron next to the partition title in the sticky header.
 class _PartitionNavChevron extends StatelessWidget {
   const _PartitionNavChevron({
     required this.icon,
@@ -686,13 +696,12 @@ class _PartitionNavChevron extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     return IconButton(
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+      padding: const EdgeInsets.all(4),
+      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
       onPressed: onPressed,
       icon: Icon(
         icon,
-        size: 28,
+        size: 40,
         color: enabled ? LuxeColors.brass : LuxeColors.inkFaint,
       ),
     );
@@ -855,13 +864,16 @@ _StateCfg _stateConfig(SatelPartitionState s, {required bool dark}) =>
 
 class _ZoneDock extends StatefulWidget {
   const _ZoneDock({
+    super.key,
     required this.status,
     required this.busy,
     required this.onToggleBypass,
     required this.onBypassAll,
+    this.partitionNumber,
   });
 
   final SatelStatus status;
+  final int? partitionNumber;
   final bool busy;
   final void Function(SatelZone zone) onToggleBypass;
   final void Function(List<SatelZone> zones) onBypassAll;
@@ -878,7 +890,10 @@ class _ZoneDockState extends State<_ZoneDock> {
 
   @override
   Widget build(BuildContext context) {
-    final zones = widget.status.allZones;
+    final all = widget.status.allZones;
+    final zones = widget.partitionNumber == null
+        ? all
+        : satelZonesForPartition(all, widget.partitionNumber!);
     final violated = zones.where((z) => z.violated && !z.bypassed).toList();
     final bypassed = zones.where((z) => z.bypassed).toList();
     final phone = context.isPhone;

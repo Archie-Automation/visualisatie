@@ -29,6 +29,13 @@ class ZoneMapping(BaseModel):
     # when the room is later renamed. Null when not assigned to a room.
     room_id:     str | None = Field(None, description="App room id used for matching")
     device_type: DeviceType
+    # Integra partition assignment from 0xEE type 5 (1–32). None = unknown.
+    partition: int | None = Field(
+        None,
+        ge=1,
+        le=32,
+        description="Partition number this zone belongs to (1–32)",
+    )
 
 
 class ArmModeConfig(BaseModel):
