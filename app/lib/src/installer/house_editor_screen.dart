@@ -10122,7 +10122,7 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
                 'Haalt partitie- en zonenamen uit DLOADX (ETHM-1). '
                 'Kamers in het alarm komen niet overeen met Archie-kamers — die koppel je zelf. '
                 'Opnieuw uitlezen overschrijft geen bestaande namen, types of kamers; alleen nieuwe nummers komen erbij. '
-                'Daarna per kaart Opslaan.',
+                'Daarna op Partities én Zones apart Opslaan — anders blijven zones leeg in de app.',
           ),
         ),
         if (!connected) ...[
@@ -10811,18 +10811,22 @@ class _SatelPinCardState extends ConsumerState<_SatelPinCard> {
       children: [
         const LuxeSectionTitle(
           icon: Icons.pin_outlined,
-          title: 'Pincode',
+          title: 'Pincode (optioneel)',
           trailing: LuxeInfoIconButton(
             title: 'Pincode',
             body:
-                '4–8 cijfers. Zelfde code als op het Satel-toestel, '
-                'voor in- en uitschakelen vanuit de app.',
+                'Optionele fallback op de NUC. Normaal typt de gebruiker de '
+                'Satel-gebruikerscode op het alarmscherm; die gaat rechtstreeks '
+                'naar het paneel. Alleen nodig als je zonder code op het scherm '
+                'wilt kunnen bedienen (bijv. overbruggen). Geen ETHM-wachtwoord.',
           ),
         ),
         Text(
-          hasPin ? 'Ingesteld' : 'Niet ingesteld',
+          hasPin
+              ? 'Fallback ingesteld'
+              : 'Niet nodig — code op het alarmscherm volstaat',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: hasPin ? const Color(0xFF4CAF50) : LuxeColors.danger,
+                color: hasPin ? const Color(0xFF4CAF50) : LuxeColors.inkSoft,
               ),
         ),
         const SizedBox(height: 12),

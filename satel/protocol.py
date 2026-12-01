@@ -365,12 +365,24 @@ class SatelClient:
         Returns a ``DeviceName`` (``name=""`` means unused).
         ``None`` means timeout or not connected.
         """
-        if not self._connected:
+        if not self._connected or self._writer is None:
             return None
+        async with self._io_lock:
+            return await self._read_device_name_locked(device_type, number)
+
+    async def _read_device_name_locked(
+        self, device_type: int, number: int
+    ) -> DeviceName | None:
+        """One 0xEE read. Caller must hold ``_io_lock``."""
         num_byte = 0 if number == 256 else number
-        frames = await self._request(
-            CMD_READ_NAME, bytes([device_type, num_byte]),
-        )
+        if self._crypto is not None:
+            frames = await self._exchange_encrypted(
+                CMD_READ_NAME, bytes([device_type, num_byte])
+            )
+        else:
+            frames = await self._exchange_plain(
+                CMD_READ_NAME, bytes([device_type, num_byte])
+            )
         if not frames:
             return None
         for frame in frames:
@@ -389,45 +401,60 @@ class SatelClient:
         return None
 
     async def read_panel_layout(self) -> PanelLayout:
-        """Dump named partitions (1–32) and zones (1–128). Skips empty slots."""
-        if not self._connected:
+        """Dump named partitions (1–32) and zones (1–128). Skips empty slots.
+
+        Holds ``_io_lock`` for the whole dump so the status poller cannot
+        inject query frames between 0xEE reads (that used to yield partitions
+        but zero zones).
+        """
+        if not self._connected or self._writer is None:
             raise ConnectionError("Satel not connected")
 
-        partitions: list[PanelPartition] = []
-        timeouts = 0
-        for n in range(1, _MAX_PARTITIONS + 1):
-            dn = await self.read_device_name(NAME_TYPE_PARTITION, n)
-            if dn is None:
-                timeouts += 1
-                if timeouts >= 8:
-                    raise TimeoutError(
-                        "Het paneel reageert niet op naam-uitlezing. "
-                        "Controleer de ETHM-1 integratie (commando 0xEE)."
+        async with self._io_lock:
+            # Drop leftovers from the last poll cycle before the name dump.
+            self._buf.clear()
+
+            partitions: list[PanelPartition] = []
+            timeouts = 0
+            for n in range(1, _MAX_PARTITIONS + 1):
+                dn = await self._read_device_name_locked(NAME_TYPE_PARTITION, n)
+                if dn is None:
+                    timeouts += 1
+                    if timeouts >= 8:
+                        raise TimeoutError(
+                            "Het paneel reageert niet op naam-uitlezing. "
+                            "Controleer de ETHM-1 integratie (commando 0xEE)."
+                        )
+                    continue
+                timeouts = 0
+                if dn.name:
+                    partitions.append(
+                        PanelPartition(number=dn.number, name=dn.name)
                     )
-                continue
-            timeouts = 0
-            if dn.name:
-                partitions.append(PanelPartition(number=dn.number, name=dn.name))
 
-        zones: list[PanelZone] = []
-        timeouts = 0
-        for n in range(1, _MAX_ZONES + 1):
-            dn = await self.read_device_name(NAME_TYPE_ZONE, n)
-            if dn is None:
-                timeouts += 1
-                if timeouts >= 8:
-                    break
-                continue
+            zones: list[PanelZone] = []
             timeouts = 0
-            if dn.name:
-                zones.append(PanelZone(
-                    zone_number=dn.number,
-                    name=dn.name,
-                    reaction=dn.function,
-                    device_type=reaction_to_device_type(dn.function),
-                ))
+            for n in range(1, _MAX_ZONES + 1):
+                dn = await self._read_device_name_locked(NAME_TYPE_ZONE, n)
+                if dn is None:
+                    timeouts += 1
+                    # Do not abort the whole zone scan after a short blip —
+                    # unused high numbers often time out on some firmwares.
+                    if timeouts >= 16 and n > 32 and not zones:
+                        break
+                    if timeouts >= 24:
+                        break
+                    continue
+                timeouts = 0
+                if dn.name:
+                    zones.append(PanelZone(
+                        zone_number=dn.number,
+                        name=dn.name,
+                        reaction=dn.function,
+                        device_type=reaction_to_device_type(dn.function),
+                    ))
 
-        return PanelLayout(partitions=partitions, zones=zones)
+            return PanelLayout(partitions=partitions, zones=zones)
 
     async def _send_action(self, cmd: int, payload: bytes) -> bool:
         if self._writer is None or not self._connected:
