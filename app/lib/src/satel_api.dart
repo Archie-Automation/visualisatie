@@ -377,26 +377,46 @@ bool satelPartitionsArePlaceholder(List<SatelPartitionConfig> partitions) =>
     partitions.first.number == 1 &&
     partitions.first.name == 'Geheel huis';
 
-/// Merge a panel dump into the installer list. Existing rows (including
-/// renamed labels, arm modes, rooms) stay; only missing numbers are added.
+/// Merge a panel dump into the installer list.
+///
+/// Names (and newly found numbers) come from the panel. Existing arm-mode
+/// buttons are kept; new partitions get [kDefaultSatelArmModes].
 List<SatelPartitionConfig> mergeImportedSatelPartitions(
   List<SatelPartitionConfig> existing,
   List<SatelPartitionConfig> discovered,
 ) {
+  if (discovered.isEmpty) return List.of(existing);
   if (existing.isEmpty || satelPartitionsArePlaceholder(existing)) {
+    // Panel only supplies names — app button labels are installer defaults.
     return [
       for (final p in discovered)
-        p.armModes.isEmpty ? p.copyWith(armModes: kDefaultSatelArmModes) : p,
+        SatelPartitionConfig(
+          number: p.number,
+          name: p.name.trim().isEmpty ? 'Partitie ${p.number}' : p.name.trim(),
+          armModes: kDefaultSatelArmModes,
+        ),
     ];
   }
-  final have = existing.map((p) => p.number).toSet();
-  final out = List<SatelPartitionConfig>.of(existing);
-  for (final p in discovered) {
-    if (!have.contains(p.number)) {
-      out.add(
-        p.armModes.isEmpty ? p.copyWith(armModes: kDefaultSatelArmModes) : p,
-      );
+  final prevByNum = {for (final p in existing) p.number: p};
+  final out = <SatelPartitionConfig>[];
+  final seen = <int>{};
+  for (final d in discovered) {
+    seen.add(d.number);
+    final prev = prevByNum[d.number];
+    final name = d.name.trim().isNotEmpty ? d.name.trim() : (prev?.name ?? d.name);
+    if (prev == null) {
+      out.add(SatelPartitionConfig(
+        number: d.number,
+        name: name,
+        armModes: kDefaultSatelArmModes,
+      ));
+    } else {
+      out.add(prev.copyWith(name: name));
     }
+  }
+  // Keep manually added partitions that the panel did not report.
+  for (final p in existing) {
+    if (seen.add(p.number)) out.add(p);
   }
   out.sort((a, b) => a.number.compareTo(b.number));
   return out;

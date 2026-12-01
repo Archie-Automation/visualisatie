@@ -28,7 +28,14 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, status
 from pydantic import BaseModel, Field
 
-from .config_schema import ArmModeConfig, DeviceType, PartitionConfig, SatelConfig, ZoneMapping
+from .config_schema import (
+    ArmModeConfig,
+    DeviceType,
+    PartitionConfig,
+    SatelConfig,
+    ZoneMapping,
+    _default_arm_modes,
+)
 from .protocol import SatelClient
 
 logging.basicConfig(
@@ -396,7 +403,8 @@ async def get_discover() -> DiscoverOut:
         PartitionOut(
             number=p.number,
             name=p.name,
-            arm_modes=[ArmModeConfig(mode=0, name="Volledig")],
+            # Panel does not expose app button labels — client defaults apply.
+            arm_modes=list(_default_arm_modes()),
         )
         for p in layout.partitions
     ]

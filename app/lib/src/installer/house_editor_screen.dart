@@ -10192,6 +10192,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   String? _info;
   int _formEpoch = 0;
   int _appliedImportSeq = 0;
+  int _loadGen = 0;
 
   @override
   void initState() {
@@ -10200,34 +10201,42 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  void _mergeImport(SatelDiscoverResult data) {
-    if (_local == null) return;
+  bool _applyImport(SatelDiscoverResult data) {
+    if (_local == null) return false;
     setState(() {
       _formEpoch++;
       _local = mergeImportedSatelPartitions(_local!, data.partitions);
       _info =
-          '${data.partitions.length} partities uit alarmcentrale overgenomen. '
-          'Nog Opslaan om te bewaren.';
+          '${data.partitions.length} partities uit alarmcentrale overgenomen '
+          '(namen bijgewerkt). Nog Opslaan om te bewaren.';
       _error = null;
     });
+    return true;
   }
 
   /// [fromServerOnly]: negeer tijdelijke uitlees-import (echte Herladen).
   Future<void> _load({bool fromServerOnly = false}) async {
-    if (_reloading) return;
+    final gen = ++_loadGen;
     setState(() {
       _reloading = true;
       _error = null;
-      _info = null;
+      _info = fromServerOnly ? 'Herladen…' : null;
     });
     try {
-      // Drop cached providers so we echt opnieuw van de server halen.
-      ref.invalidate(satelMainConfigProvider);
-      ref.invalidate(satelServiceConfigProvider);
-      // Number + name come from the main backend (shared across devices);
-      // arm modes live in the Satel service, so merge them in by number.
-      final mainCfg = await ref.read(satelMainConfigProvider.future);
-      final svc = await ref.read(satelServiceConfigProvider.future);
+      if (fromServerOnly) {
+        // Weg met tijdelijke uitlees-buffer — Herladen = wat op de server staat.
+        ref.read(satelDiscoverImportProvider.notifier).clear();
+        _appliedImportSeq = 0;
+      }
+
+      // Forceer verse HTTP: refresh i.p.v. cached FutureProvider-waarde.
+      final mainFut = ref.refresh(satelMainConfigProvider.future);
+      // Service hangt van main af — pas daarna refreshen.
+      final mainCfg = await mainFut;
+      if (!mounted || gen != _loadGen) return;
+      final svc = await ref.refresh(satelServiceConfigProvider.future);
+      if (!mounted || gen != _loadGen) return;
+
       final svcByNum = {
         for (final p in (svc?.partitions ?? const [])) p.number: p
       };
@@ -10255,28 +10264,47 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
         }
       }
 
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
+      final info = merged.isEmpty
+          ? (fromServerOnly
+              ? 'Geen opgeslagen partities. Gebruik Uitlezen alarmcentrale, '
+                  'daarna Opslaan.'
+              : 'Geen partities. Gebruik Uitlezen alarmcentrale.')
+          : (fromServerOnly
+              ? (merged.length == 1
+                  ? '1 partitie herladen van server.'
+                  : '${merged.length} partities herladen van server.')
+              : null);
       setState(() {
         _formEpoch++;
         _local = merged;
         _reloading = false;
-        if (merged.isEmpty) {
-          _info = fromServerOnly
-              ? 'Geen opgeslagen partities. Gebruik Uitlezen alarmcentrale, '
-                  'daarna Opslaan.'
-              : 'Geen partities. Gebruik Uitlezen alarmcentrale.';
-        } else if (fromServerOnly) {
-          _info = merged.length == 1
-              ? '1 partitie herladen van server.'
-              : '${merged.length} partities herladen van server.';
-        }
+        _info = info;
+        _error = null;
       });
+      if (fromServerOnly && mounted) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(info ?? 'Herladen klaar.'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _reloading = false;
         _error = 'Herladen mislukt: $e';
+        _info = null;
       });
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text('Herladen mislukt: $e'),
+          duration: const Duration(seconds: 4),
+        ),
+      );
     }
   }
 
@@ -10329,10 +10357,11 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
 
     ref.listen<SatelDiscoverImport?>(satelDiscoverImportProvider, (prev, next) {
       if (next == null || next.seq == _appliedImportSeq) return;
-      _appliedImportSeq = next.seq;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _mergeImport(next.data);
+        if (_applyImport(next.data)) {
+          _appliedImportSeq = next.seq;
+        }
       });
     });
 
@@ -10348,13 +10377,12 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
               const LuxeInfoIconButton(
                 title: 'Partities & knoppen',
                 body:
-                    'Uitlezen haalt blokken uit de centrale. Per partitie maak '
-                    'je knoppen voor het bedienpaneel en koppelt die aan een '
-                    'Satel-modus (0–3) zoals in DLOADX:\n'
-                    '0 volledig · 1 behalve geactiveerde zones · '
-                    '2 aanwezig (behalve aangewezen sensors) · '
-                    '3 nacht (als 2, zonder inlooptijden).\n'
-                    'Op het bedienpaneel veeg je tussen partities.',
+                    'Uitlezen haalt bloknamen uit de centrale en werkt ze bij. '
+                    'Per partitie: knoptekst = label op het bedienpaneel, '
+                    'gekoppeld aan Satel-modus 0–3 (DLOADX).\n'
+                    'Uitschakelen verschijnt automatisch als de partitie aan '
+                    'staat — die hoef je hier niet te configureren.\n'
+                    'Herladen haalt wat je eerder hebt Opgeslagen.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10378,7 +10406,8 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           )
         else ...[
           Text(
-            'Per partitie: knoppen voor het bedienpaneel + Satel-modus.',
+            'Knoptekst = naam op het bedienpaneel. Uitschakelen staat daar '
+            'automatisch bij als iets is ingeschakeld.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: LuxeColors.inkSoft,
                 ),
@@ -10387,7 +10416,9 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           ...List.generate(list.length, (i) {
             final p = list[i];
             return Padding(
-              key: ValueKey('satel-p-$_formEpoch-${p.number}-$i'),
+              key: ValueKey(
+                'satel-p-$_formEpoch-${p.number}-${p.name}-$i',
+              ),
               padding: const EdgeInsets.only(bottom: 14),
               child: _PartitionEditorCard(
                 partition: p,
@@ -10421,7 +10452,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                   (list == null || _saving || _reloading) ? null : _save,
             ),
             TextButton.icon(
-              onPressed: (list == null || _reloading || _saving)
+              onPressed: _reloading || _saving
                   ? null
                   : () => _load(fromServerOnly: true),
               icon: _reloading
