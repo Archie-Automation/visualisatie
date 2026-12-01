@@ -1,8 +1,9 @@
-"""Alarmpiepen op 4100 Hz.
+"""Satel-bediendeel pieppatronen (Integra gebruikershandleiding).
 
-Langzaam: één piep per seconde. Snel: vier piepen per seconde.
-Satel uitschakelen: twee piepen. KNX uitschakelen: drie piepen.
-Ingeschakeld na uitloop: twee seconden aan één stuk.
+Inloop:  twee korte piepen elke seconde.
+Uitloop: één lange piep elke 3 s; laatste 10 s snelle korte piepen;
+         einde = één lange piep.
+Uitschakelen / start inschakelen: drie korte piepen.
 """
 
 from __future__ import annotations
@@ -27,8 +28,8 @@ def _tone(seconds: float) -> np.ndarray:
     t = np.arange(n, dtype=np.float32) / SR
     # Vierkant-achtig, niet een dunne sinus. Zelfde grondtoon.
     wave_sq = np.tanh(6.0 * np.sin(2.0 * np.pi * FREQ * t))
-    attack = int(0.006 * SR)
-    release = int(0.025 * SR)
+    attack = int(0.004 * SR)
+    release = int(0.018 * SR)
     env = np.ones(n, dtype=np.float32)
     if attack > 0:
         env[:attack] = np.linspace(0.0, 1.0, attack, dtype=np.float32)
@@ -37,23 +38,52 @@ def _tone(seconds: float) -> np.ndarray:
     return wave_sq * env * 0.9
 
 
-def _loop(beep: float, period: float) -> np.ndarray:
-    clip = np.zeros(int(round(period * SR)), dtype=np.float32)
-    tone = _tone(beep)
-    clip[: len(tone)] = tone
-    return clip
+def _silence(seconds: float) -> np.ndarray:
+    return np.zeros(int(round(seconds * SR)), dtype=np.float32)
 
 
-def _double() -> np.ndarray:
-    beep = _tone(0.18)
-    gap = np.zeros(int(round(0.14 * SR)), dtype=np.float32)
-    return np.concatenate([beep, gap, beep])
+def _pad_to_period(clip: np.ndarray, period: float) -> np.ndarray:
+    n = int(round(period * SR))
+    out = np.zeros(n, dtype=np.float32)
+    out[: min(len(clip), n)] = clip[:n]
+    return out
+
+
+def _entry_loop() -> np.ndarray:
+    """2 short beeps every second (Satel entry delay)."""
+    short = _tone(0.07)
+    gap = _silence(0.07)
+    pair = np.concatenate([short, gap, short])
+    return _pad_to_period(pair, 1.0)
+
+
+def _exit_slow_loop() -> np.ndarray:
+    """1 long beep every 3 seconds (Satel exit delay > 10 s)."""
+    return _pad_to_period(_tone(0.55), 3.0)
+
+
+def _exit_fast_loop() -> np.ndarray:
+    """Series of short beeps (Satel exit delay final 10 s)."""
+    return _pad_to_period(_tone(0.08), 0.22)
 
 
 def _triple() -> np.ndarray:
-    beep = _tone(0.18)
-    gap = np.zeros(int(round(0.14 * SR)), dtype=np.float32)
+    """3 short beeps — arm start / disarm / alarm clear."""
+    beep = _tone(0.09)
+    gap = _silence(0.09)
     return np.concatenate([beep, gap, beep, gap, beep])
+
+
+def _double() -> np.ndarray:
+    """Legacy / KNX ack (kept for callers that still use it)."""
+    beep = _tone(0.09)
+    gap = _silence(0.09)
+    return np.concatenate([beep, gap, beep])
+
+
+def _armed_end() -> np.ndarray:
+    """Final long beep when exit delay ends (armed)."""
+    return _tone(0.65)
 
 
 def _write_wav(path: str, clip: np.ndarray) -> None:
@@ -89,11 +119,14 @@ def main() -> None:
     os.makedirs(ASSET_DIR, exist_ok=True)
     os.makedirs(RAW_DIR, exist_ok=True)
     outputs = {
-        "alarm_delay_slow.mp3": _loop(0.22, 1.0),
-        "alarm_delay_fast.mp3": _loop(0.16, 0.25),
+        # New dedicated entry pattern.
+        "alarm_delay_entry.mp3": _entry_loop(),
+        # slow/fast keep their filenames: exit phases (Android raw + assets).
+        "alarm_delay_slow.mp3": _exit_slow_loop(),
+        "alarm_delay_fast.mp3": _exit_fast_loop(),
         "alarm_ack_double.mp3": _double(),
         "alarm_ack_triple.mp3": _triple(),
-        "alarm_armed_tone.mp3": _tone(2.0),
+        "alarm_armed_tone.mp3": _armed_end(),
     }
     tmp = os.path.join(ASSET_DIR, "_tmp.wav")
     for name, clip in outputs.items():

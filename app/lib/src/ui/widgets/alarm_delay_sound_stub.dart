@@ -1,8 +1,13 @@
 Future<void> alarmDelayPrepare() async {}
 
-Future<void> alarmDelaySlow() async {}
+/// Satel inloop: 2 korte piepen per seconde.
+Future<void> alarmDelayEntry() async {}
 
-Future<void> alarmDelayFast() async {}
+/// Satel uitloop (>10 s): 1 lange piep elke 3 s.
+Future<void> alarmDelayExitSlow() async {}
+
+/// Satel uitloop laatste 10 s: snelle korte piepen.
+Future<void> alarmDelayExitFast() async {}
 
 Future<void> alarmDelayDouble() async {}
 

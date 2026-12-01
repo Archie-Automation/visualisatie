@@ -5,12 +5,14 @@ import 'dart:js' as js;
 
 import 'package:flutter/services.dart';
 
+const _entryAsset = 'assets/sounds/alarm_delay_entry.mp3';
 const _slowAsset = 'assets/sounds/alarm_delay_slow.mp3';
 const _fastAsset = 'assets/sounds/alarm_delay_fast.mp3';
 const _doubleAsset = 'assets/sounds/alarm_ack_double.mp3';
 const _tripleAsset = 'assets/sounds/alarm_ack_triple.mp3';
 const _armedAsset = 'assets/sounds/alarm_armed_tone.mp3';
 
+String? _entryUrl;
 String? _slowUrl;
 String? _fastUrl;
 String? _doubleUrl;
@@ -22,14 +24,21 @@ Future<void> alarmDelayPrepare() {
   return _loading ??= _load();
 }
 
-Future<void> alarmDelaySlow() async {
+Future<void> alarmDelayEntry() async {
+  await alarmDelayPrepare();
+  final url = _entryUrl;
+  if (url == null) return;
+  _play(url, loop: true);
+}
+
+Future<void> alarmDelayExitSlow() async {
   await alarmDelayPrepare();
   final url = _slowUrl;
   if (url == null) return;
   _play(url, loop: true);
 }
 
-Future<void> alarmDelayFast() async {
+Future<void> alarmDelayExitFast() async {
   await alarmDelayPrepare();
   final url = _fastUrl;
   if (url == null) return;
@@ -72,11 +81,13 @@ void alarmDelayStop() {
 }
 
 Future<void> _load() async {
+  final entry = await rootBundle.load(_entryAsset);
   final slow = await rootBundle.load(_slowAsset);
   final fast = await rootBundle.load(_fastAsset);
   final doubleBeep = await rootBundle.load(_doubleAsset);
   final tripleBeep = await rootBundle.load(_tripleAsset);
   final armed = await rootBundle.load(_armedAsset);
+  _entryUrl = _blobUrl(entry);
   _slowUrl = _blobUrl(slow);
   _fastUrl = _blobUrl(fast);
   _doubleUrl = _blobUrl(doubleBeep);

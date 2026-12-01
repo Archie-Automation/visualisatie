@@ -5,8 +5,8 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 
 /**
- * Exit/entry delay beeps. [R.raw] is referenced directly so shrinking keeps the files.
- * Slow chirp loops until the last seconds, then the fast tail takes over.
+ * Satel keypad-style delay beeps.
+ * Entry: two short / second. Exit: long every 3s, then short burst in final 10s.
  */
 class AlarmDelayRinger(private val context: Context) {
     private var player: MediaPlayer? = null
@@ -14,6 +14,7 @@ class AlarmDelayRinger(private val context: Context) {
     fun play(which: String, loop: Boolean) {
         stop()
         val res = when (which) {
+            "entry" -> R.raw.alarm_delay_entry
             "fast" -> R.raw.alarm_delay_fast
             "double" -> R.raw.alarm_ack_double
             "triple" -> R.raw.alarm_ack_triple

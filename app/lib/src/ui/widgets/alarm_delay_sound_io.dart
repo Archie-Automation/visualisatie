@@ -4,9 +4,11 @@ const _channel = MethodChannel('archie_os/alarm_delay');
 
 Future<void> alarmDelayPrepare() async {}
 
-Future<void> alarmDelaySlow() => _play('slow', loop: true);
+Future<void> alarmDelayEntry() => _play('entry', loop: true);
 
-Future<void> alarmDelayFast() => _play('fast', loop: true);
+Future<void> alarmDelayExitSlow() => _play('slow', loop: true);
+
+Future<void> alarmDelayExitFast() => _play('fast', loop: true);
 
 Future<void> alarmDelayDouble() => _play('double', loop: false);
 

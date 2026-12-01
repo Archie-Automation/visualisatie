@@ -1,5 +1,6 @@
-/// Piept tijdens in- en uitloop en opent de alarmpagina bij inloop of alarm.
-/// Geen eigen scherm: dezelfde route als Systemen → Alarm.
+/// Piept tijdens in- en uitloop zoals Satel-bediendelen, en opent de
+/// alarmpagina bij inloop of alarm. Geen eigen scherm: dezelfde route als
+/// Systemen → Alarm.
 library;
 
 import 'dart:async';
@@ -35,12 +36,14 @@ class SatelEntryDelayLayer extends ConsumerStatefulWidget {
 class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   Timer? _fastTimer;
   String? _lastKey;
+  String? _exitPhase; // 'slow' | 'fast'
   DateTime? _trackedDeadline;
   DateTime? _panelDeadline;
   DateTime? _lastOpenAttempt;
   bool _openScheduled = false;
 
-  static const _fastTail = Duration(seconds: 3);
+  /// Satel: laatste 10 s uitloop = snelle korte piepen (cmd 0x10 / exitFinal).
+  static const _exitFastTail = Duration(seconds: 10);
   static const _reopenEvery = Duration(seconds: 2);
 
   @override
@@ -117,8 +120,6 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final key = knxOn ? 'knx:${knx.phase}' : 'satel:${worst.name}';
 
     // Zolang inloop/alarm actief is: paneel open houden / opnieuw forceren.
-    // Niet alleen op state-transitie — een mislukte eerste push bleef anders
-    // stil (Android).
     if (needPanel) {
       _ensureAlarmPageOpen();
     }
@@ -131,36 +132,42 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       _fastTimer = null;
       _trackedDeadline = null;
       _panelDeadline = null;
+      _exitPhase = null;
       alarmDelayStop();
 
       if (knxEntry) {
-        alarmDelaySlow();
-        _armFast(_deadline(knx.deadlineMs));
+        // KNX heeft geen Satel-entry-patroon; zelfde inloop-piep gebruiken.
+        alarmDelayEntry();
       } else if (knxExit) {
-        alarmDelaySlow();
-        _armFast(_deadline(knx.deadlineMs));
+        _startExit(deadline: _deadline(knx.deadlineMs), exitFinal: false);
       } else if (worst == SatelPartitionState.entryDelay) {
-        alarmDelaySlow();
+        alarmDelayEntry();
       } else if (worst == SatelPartitionState.exitDelay) {
-        alarmDelaySlow();
-        _armFast(satel.exitDeadline);
+        _startExit(
+          deadline: satel.exitDeadline,
+          exitFinal: satel.exitFinal,
+        );
       } else if (prev != null &&
           key == 'knx:off' &&
           prev.startsWith('knx:') &&
           prev != 'knx:off') {
         alarmDelayTriple();
       } else if (prev != null && _turnedOff(prev, key)) {
-        alarmDelayDouble();
+        // Satel bediendeel: 3 korte piepen bij uitschakelen / alarm wissen.
+        alarmDelayTriple();
       } else if (prev != null && _armedAfterExit(prev, key)) {
+        // Einde uitloop: 1 lange piep (zoals Satel).
         alarmDelayArmed();
       }
     }
 
     if (!knxOn && worst == SatelPartitionState.exitDelay) {
       _syncExitCountdown(satel);
-    } else if (knxEntry || knxExit) {
+    } else if (knxExit) {
       final deadline = _deadline(knx.deadlineMs);
-      if (deadline != _trackedDeadline) _armFast(deadline);
+      if (deadline != _trackedDeadline) {
+        _armExitFast(deadline, exitFinal: false);
+      }
     }
   }
 
@@ -178,31 +185,69 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         (prev == 'satel:exitDelay' && key == 'satel:armed');
   }
 
+  void _startExit({required DateTime? deadline, required bool exitFinal}) {
+    if (exitFinal) {
+      _setExitPhase('fast');
+      return;
+    }
+    _setExitPhase('slow');
+    _armExitFast(deadline, exitFinal: false);
+  }
+
   void _syncExitCountdown(SatelStatus status) {
     if (status.worstState != SatelPartitionState.exitDelay) return;
+
+    // Paneel meldt zelf de laatste 10 s (0x10) — dat is leidend.
+    if (status.exitFinal) {
+      _setExitPhase('fast');
+      return;
+    }
+
     if (status.exitDeadline != null) {
       if (status.exitDeadline != _trackedDeadline) {
-        _armFast(status.exitDeadline);
+        _armExitFast(status.exitDeadline, exitFinal: false);
       }
       return;
     }
-    if (status.exitFinal && _panelDeadline == null) {
+
+    // Geen deadline van de backend: als exitFinal nog niet komt, schat 8 s.
+    if (_panelDeadline == null) {
       _panelDeadline = DateTime.now().add(const Duration(seconds: 8));
-      _armFast(_panelDeadline);
+      _armExitFast(_panelDeadline, exitFinal: false);
     }
   }
 
-  void _armFast(DateTime? deadline) {
+  void _armExitFast(DateTime? deadline, {required bool exitFinal}) {
     _fastTimer?.cancel();
     _fastTimer = null;
     _trackedDeadline = deadline;
-    if (deadline == null) return;
-    final wait = deadline.difference(DateTime.now()) - _fastTail;
-    if (wait <= Duration.zero) {
-      alarmDelayFast();
+
+    if (exitFinal) {
+      _setExitPhase('fast');
       return;
     }
-    _fastTimer = Timer(wait, alarmDelayFast);
+    if (deadline == null) {
+      _setExitPhase('slow');
+      return;
+    }
+
+    final wait = deadline.difference(DateTime.now()) - _exitFastTail;
+    if (wait <= Duration.zero) {
+      _setExitPhase('fast');
+      return;
+    }
+    _setExitPhase('slow');
+    _fastTimer = Timer(wait, () => _setExitPhase('fast'));
+  }
+
+  void _setExitPhase(String phase) {
+    if (_exitPhase == phase) return;
+    _exitPhase = phase;
+    if (phase == 'fast') {
+      alarmDelayExitFast();
+    } else {
+      alarmDelayExitSlow();
+    }
   }
 
   @override
