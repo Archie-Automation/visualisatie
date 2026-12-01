@@ -242,6 +242,21 @@ def _le_bitmask(numbers: list[int], nbytes: int) -> bytes:
     return value.to_bytes(nbytes, "little")
 
 
+def _final_ef_result(frames: list[bytes]) -> int | None:
+    """Last meaningful 0xEF result byte (skip trailing 0xFF if a real code exists)."""
+    codes = [
+        f[1]
+        for f in frames
+        if f and f[0] == CMD_NEW_DATA and len(f) >= 2
+    ]
+    if not codes:
+        return None
+    for c in reversed(codes):
+        if c != 0xFF:
+            return c
+    return codes[-1]
+
+
 # ---------------------------------------------------------------------------
 # Async client
 # ---------------------------------------------------------------------------
@@ -465,19 +480,19 @@ class SatelClient:
     def connected(self) -> bool:
         return self._connected
 
-    async def arm(self, pin: str, partition: int, mode: int = 0) -> bool:
-        """Arm a partition in the given mode (0-3). Returns True if sent."""
+    async def arm(self, pin: str, partition: int, mode: int = 0) -> int:
+        """Arm a partition. Returns 0xEF result code (0x00 = ok)."""
         cmd = CMD_ARM_MODE.get(mode, CMD_ARM_MODE[0])
         payload = _encode_user_code(pin) + _le_bitmask([partition], 4)
         return await self._send_action(cmd, payload)
 
-    async def disarm(self, pin: str, partition: int) -> bool:
-        """Disarm a partition. Returns True if sent."""
+    async def disarm(self, pin: str, partition: int) -> int:
+        """Disarm a partition. Returns 0xEF result code (0x00 = ok)."""
         payload = _encode_user_code(pin) + _le_bitmask([partition], 4)
         return await self._send_action(CMD_DISARM, payload)
 
-    async def bypass(self, pin: str, zones: list[int], on: bool) -> bool:
-        """Bypass (on=True) or unbypass (on=False) the given zones."""
+    async def bypass(self, pin: str, zones: list[int], on: bool) -> int:
+        """Bypass/unbypass zones. Returns 0xEF result code (0x00 = ok)."""
         cmd = CMD_ZONES_BYPASS if on else CMD_ZONES_UNBYP
         payload = _encode_user_code(pin) + _le_bitmask(zones, 16)
         return await self._send_action(cmd, payload)
@@ -661,23 +676,38 @@ class SatelClient:
             ))
         return zones, type5_supported
 
-    async def _send_action(self, cmd: int, payload: bytes) -> bool:
+    async def _send_action(self, cmd: int, payload: bytes) -> int:
+        """Send a control command and return the final 0xEF result code.
+
+        Raises ``ConnectionError`` when offline. ``0x00`` / ``0xFF`` = accepted.
+        ``0x01`` = unknown / wrong user code (see ETHM-1 protocol).
+        """
         if self._writer is None or not self._connected:
             log.warning("Satel: cannot send cmd 0x%02X – not connected", cmd)
-            return False
+            raise ConnectionError("Satel not connected")
         try:
             async with self._io_lock:
                 if self._crypto is not None:
-                    # Encrypted: strict request → single response exchange.
-                    await self._exchange_encrypted(cmd, payload)
+                    frames = await self._exchange_encrypted(cmd, payload)
+                    code = _final_ef_result(frames)
+                    # 0xFF = "accepted, will process" — wait for the real result.
+                    if code == 0xFF:
+                        more = await self._read_encrypted_followup()
+                        code = _final_ef_result(more) if more else code
                 else:
-                    self._writer.write(_build_frame(cmd, payload))
-                    await self._writer.drain()
-            log.info("Satel: sent cmd 0x%02X", cmd)
-            return True
+                    frames = await self._exchange_plain_action(cmd, payload)
+                    code = _final_ef_result(frames)
+            if code is None:
+                log.warning("Satel: cmd 0x%02X – no 0xEF result", cmd)
+                # Panel silent: keep previous behaviour (treat as sent).
+                return 0x00
+            log.info("Satel: cmd 0x%02X → result 0x%02X", cmd, code)
+            return code
+        except ConnectionError:
+            raise
         except Exception as exc:
             log.warning("Satel: failed to send cmd 0x%02X: %s", cmd, exc)
-            return False
+            raise ConnectionError(str(exc)) from exc
 
     # ------------------------------------------------------------------
     # Internal loop
@@ -827,6 +857,40 @@ class SatelClient:
                     return collected
         return collected
 
+    async def _exchange_plain_action(
+        self, cmd: int, payload: bytes = b'', timeout: float = 2.5
+    ) -> list[bytes]:
+        """Plaintext control cmd: keep reading until a non-0xFF 0xEF result."""
+        assert self._reader and self._writer
+        self._writer.write(_build_frame(cmd, payload))
+        await self._writer.drain()
+        loop = asyncio.get_event_loop()
+        deadline = loop.time() + timeout
+        collected: list[bytes] = []
+        while loop.time() < deadline:
+            try:
+                chunk = await asyncio.wait_for(
+                    self._reader.read(512),
+                    timeout=max(0.05, deadline - loop.time()),
+                )
+            except asyncio.TimeoutError:
+                break
+            if not chunk:
+                raise ConnectionResetError("EOF from Satel module")
+            self._buf.extend(chunk)
+            frames, self._buf = _parse_frames(self._buf)
+            for frame in frames:
+                self._handle_frame(frame)
+                collected.append(frame)
+                if (
+                    frame
+                    and frame[0] == CMD_NEW_DATA
+                    and len(frame) >= 2
+                    and frame[1] != 0xFF
+                ):
+                    return collected
+        return collected
+
     async def _exchange_encrypted(self, cmd: int, payload: bytes = b'') -> list[bytes]:
         """Send one encrypted frame and read its single response PDU.
 
@@ -839,6 +903,12 @@ class SatelClient:
         writer.write(len(pdu).to_bytes(1, "big") + pdu)
         await writer.drain()
 
+        return await self._read_encrypted_followup()
+
+    async def _read_encrypted_followup(self) -> list[bytes]:
+        """Read one encrypted response PDU. Caller holds ``_io_lock``."""
+        assert self._reader and self._crypto
+        reader, crypto = self._reader, self._crypto
         len_byte = await asyncio.wait_for(reader.readexactly(1), _READ_TIMEOUT)
         data = await asyncio.wait_for(
             reader.readexactly(len_byte[0]), _READ_TIMEOUT)

@@ -66,6 +66,18 @@ class AlarmPinSection extends StatelessWidget {
               ],
             ),
           ),
+          if (feedback != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              feedback!,
+              style: const TextStyle(
+                color: Color(0xFFD64545),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
           const SizedBox(height: 16),
           AlarmNumPad(onDigit: onDigit, onBackspace: onBackspace),
           const SizedBox(height: 16),
@@ -75,17 +87,6 @@ class AlarmPinSection extends StatelessWidget {
               action: actions[i],
               busy: busy,
               canConfirm: canConfirm,
-            ),
-          ],
-          if (feedback != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              feedback!,
-              style: const TextStyle(
-                color: Color(0xFFD64545),
-                fontSize: 13,
-              ),
-              textAlign: TextAlign.center,
             ),
           ],
         ],

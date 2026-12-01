@@ -10208,8 +10208,8 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _local = mergeImportedSatelPartitions(_local!, data.partitions);
       _info =
           '${data.partitions.length} partities uit alarmcentrale. '
-          'Bestaande namen (bijv. Woning) blijven; alleen lege/foutieve '
-          'namen worden vernieuwd. Nog Opslaan om te bewaren.';
+          'Jouw namen blijven staan; alleen nieuwe nummers worden toegevoegd. '
+          'Nog Opslaan om te bewaren.';
       _error = null;
     });
     return true;
@@ -10417,11 +10417,10 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           ...List.generate(list.length, (i) {
             final p = list[i];
             return Padding(
-              // Epoch only — do not put [name] in the key (typing would remount
-              // the field and can mix knoptekst into the partitienaam).
               key: ValueKey('satel-p-$_formEpoch-${p.number}-$i'),
               padding: const EdgeInsets.only(bottom: 14),
               child: _PartitionEditorCard(
+                revision: _formEpoch,
                 partition: p,
                 enabled: !_reloading && !_saving,
                 onChanged: (next) => setState(() => _local![i] = next),
@@ -10473,22 +10472,118 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
 }
 
 /// Eén partitie: nr/naam + configureerbare bedienpaneel-knoppen.
-class _PartitionEditorCard extends StatelessWidget {
+///
+/// Uses [TextEditingController]s so knoptekst edits cannot leak into the
+/// partitienaam (initialValue + rebuild used to mix those fields).
+class _PartitionEditorCard extends StatefulWidget {
   const _PartitionEditorCard({
+    required this.revision,
     required this.partition,
     required this.enabled,
     required this.onChanged,
     required this.onRemove,
   });
 
+  /// Bumps on Herladen/Uitlezen — only then controllers re-sync from model.
+  final int revision;
   final SatelPartitionConfig partition;
   final bool enabled;
   final ValueChanged<SatelPartitionConfig> onChanged;
   final VoidCallback onRemove;
 
   @override
+  State<_PartitionEditorCard> createState() => _PartitionEditorCardState();
+}
+
+class _PartitionEditorCardState extends State<_PartitionEditorCard> {
+  late TextEditingController _numCtrl;
+  late TextEditingController _nameCtrl;
+  late List<TextEditingController> _btnCtrls;
+  late List<int> _btnModes;
+  int _syncedRevision = -1;
+
+  SatelPartitionConfig get _p => widget.partition;
+
+  @override
+  void initState() {
+    super.initState();
+    _numCtrl = TextEditingController();
+    _nameCtrl = TextEditingController();
+    _btnCtrls = [];
+    _btnModes = [];
+    _syncFromPartition(force: true);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PartitionEditorCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision ||
+        oldWidget.partition.number != widget.partition.number) {
+      _syncFromPartition(force: true);
+      return;
+    }
+    // Arm-mode list length changed (add/remove knop) — rebuild button ctrls
+    // without touching the partition name controller.
+    if (oldWidget.partition.armModes.length != _p.armModes.length) {
+      _syncButtonsFromPartition();
+    } else {
+      for (var i = 0; i < _p.armModes.length && i < _btnModes.length; i++) {
+        if (_btnModes[i] != _p.armModes[i].mode) {
+          _btnModes[i] = _p.armModes[i].mode;
+          if (_btnCtrls[i].text != _p.armModes[i].name) {
+            _btnCtrls[i].text = _p.armModes[i].name;
+          }
+        }
+      }
+    }
+  }
+
+  void _syncFromPartition({bool force = false}) {
+    if (!force && _syncedRevision == widget.revision) return;
+    _syncedRevision = widget.revision;
+    _numCtrl.text = '${_p.number}';
+    _nameCtrl.text = _p.name;
+    _syncButtonsFromPartition();
+  }
+
+  void _syncButtonsFromPartition() {
+    for (final c in _btnCtrls) {
+      c.dispose();
+    }
+    _btnModes = [for (final m in _p.armModes) m.mode];
+    _btnCtrls = [
+      for (final m in _p.armModes) TextEditingController(text: m.name),
+    ];
+  }
+
+  @override
+  void dispose() {
+    _numCtrl.dispose();
+    _nameCtrl.dispose();
+    for (final c in _btnCtrls) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  List<SatelArmMode> _modesFromCtrls() => [
+        for (var i = 0; i < _btnCtrls.length; i++)
+          SatelArmMode(mode: _btnModes[i], name: _btnCtrls[i].text),
+      ];
+
+  void _emit({int? number, String? name, List<SatelArmMode>? armModes}) {
+    widget.onChanged(
+      SatelPartitionConfig(
+        number: number ?? _p.number,
+        name: name ?? _nameCtrl.text,
+        armModes: armModes ?? _modesFromCtrls(),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final modes = partition.armModes;
+    final modes = _modesFromCtrls();
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
       decoration: BoxDecoration(
@@ -10504,15 +10599,14 @@ class _PartitionEditorCard extends StatelessWidget {
               SizedBox(
                 width: 56,
                 child: TextFormField(
-                  key: ValueKey('satel-pn-${partition.number}'),
-                  initialValue: '${partition.number}',
-                  enabled: enabled,
+                  controller: _numCtrl,
+                  enabled: widget.enabled,
                   keyboardType: TextInputType.number,
                   decoration: _satelCellDeco().copyWith(labelText: 'Nr.'),
                   onChanged: (v) {
                     final n = int.tryParse(v);
                     if (n != null && n >= 1 && n <= 32) {
-                      onChanged(partition.copyWith(number: n));
+                      _emit(number: n);
                     }
                   },
                 ),
@@ -10520,20 +10614,19 @@ class _PartitionEditorCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
-                  key: ValueKey('satel-pname-${partition.number}'),
-                  initialValue: partition.name,
-                  enabled: enabled,
+                  controller: _nameCtrl,
+                  enabled: widget.enabled,
                   decoration: _satelCellDeco().copyWith(
                     labelText: 'Partitienaam',
                   ),
-                  onChanged: (v) => onChanged(partition.copyWith(name: v)),
+                  onChanged: (v) => _emit(name: v),
                 ),
               ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 18),
                 color: LuxeColors.inkSoft,
                 tooltip: 'Partitie verwijderen',
-                onPressed: enabled ? onRemove : null,
+                onPressed: widget.enabled ? widget.onRemove : null,
               ),
             ],
           ),
@@ -10546,7 +10639,7 @@ class _PartitionEditorCard extends StatelessWidget {
                 ),
           ),
           const SizedBox(height: 8),
-          for (var j = 0; j < modes.length; j++) ...[
+          for (var j = 0; j < _btnCtrls.length; j++) ...[
             if (j > 0) const SizedBox(height: 8),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -10554,19 +10647,12 @@ class _PartitionEditorCard extends StatelessWidget {
                 Expanded(
                   flex: 2,
                   child: TextFormField(
-                    key: ValueKey(
-                      'satel-pbtn-${partition.number}-$j-${modes[j].mode}',
-                    ),
-                    initialValue: modes[j].name,
-                    enabled: enabled,
+                    controller: _btnCtrls[j],
+                    enabled: widget.enabled,
                     decoration: _satelCellDeco().copyWith(
                       labelText: 'Knoptekst',
                     ),
-                    onChanged: (v) {
-                      final copy = [...modes];
-                      copy[j] = SatelArmMode(mode: modes[j].mode, name: v);
-                      onChanged(partition.copyWith(armModes: copy));
-                    },
+                    onChanged: (_) => _emit(),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -10574,9 +10660,9 @@ class _PartitionEditorCard extends StatelessWidget {
                   flex: 3,
                   child: DropdownButtonFormField<int>(
                     key: ValueKey(
-                      'satel-pmode-${partition.number}-$j-${modes[j].mode}',
+                      'satel-pmode-${_p.number}-$j-${_btnModes[j]}',
                     ),
-                    initialValue: modes[j].mode,
+                    initialValue: _btnModes[j],
                     isExpanded: true,
                     decoration: _satelCellDeco().copyWith(
                       labelText: 'Satel-modus',
@@ -10592,31 +10678,30 @@ class _PartitionEditorCard extends StatelessWidget {
                           ),
                         ),
                     ],
-                    onChanged: !enabled
+                    onChanged: !widget.enabled
                         ? null
                         : (v) {
                             if (v == null) return;
-                            final copy = [...modes];
-                            copy[j] = SatelArmMode(
-                              mode: v,
-                              name: modes[j].name.trim().isEmpty
-                                  ? satelArmModeDefaultName(v)
-                                  : modes[j].name,
-                            );
-                            onChanged(partition.copyWith(armModes: copy));
+                            setState(() {
+                              _btnModes[j] = v;
+                              if (_btnCtrls[j].text.trim().isEmpty) {
+                                _btnCtrls[j].text = satelArmModeDefaultName(v);
+                              }
+                            });
+                            _emit();
                           },
                   ),
                 ),
-                if (modes.length > 1)
+                if (_btnCtrls.length > 1)
                   IconButton(
                     icon: const Icon(Icons.close, size: 16),
                     color: LuxeColors.inkSoft,
                     tooltip: 'Knop verwijderen',
-                    onPressed: !enabled
+                    onPressed: !widget.enabled
                         ? null
                         : () {
-                            final copy = [...modes]..removeAt(j);
-                            onChanged(partition.copyWith(armModes: copy));
+                            final next = [...modes]..removeAt(j);
+                            widget.onChanged(_p.copyWith(armModes: next));
                           },
                   ),
               ],
@@ -10626,19 +10711,19 @@ class _PartitionEditorCard extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: (!enabled || modes.length >= 4)
+              onPressed: (!widget.enabled || modes.length >= 4)
                   ? null
                   : () {
-                      final used = modes.map((m) => m.mode).toSet();
-                      final next = [0, 1, 2, 3].firstWhere(
+                      final used = _btnModes.toSet();
+                      final nextMode = [0, 1, 2, 3].firstWhere(
                         (n) => !used.contains(n),
                         orElse: () => 0,
                       );
-                      onChanged(partition.copyWith(armModes: [
+                      widget.onChanged(_p.copyWith(armModes: [
                         ...modes,
                         SatelArmMode(
-                          mode: next,
-                          name: satelArmModeDefaultName(next),
+                          mode: nextMode,
+                          name: satelArmModeDefaultName(nextMode),
                         ),
                       ]));
                     },

@@ -192,7 +192,8 @@ class SatelZoneMapping {
         'room': roomName,
         'room_id': roomId,
         'device_type': deviceType,
-        if (partition != null) 'partition': partition,
+        // Always send partition so a re-save after Uitlezen persists the link.
+        'partition': partition,
       };
 }
 
@@ -417,9 +418,8 @@ bool satelPartitionNameIsGeneric(String name, int number) {
 
 /// Merge a panel dump into the installer list.
 ///
-/// - New partition numbers → added with panel name + default knoppen.
-/// - Existing rows keep their name and arm-mode buttons, unless the stored
-///   name is generic/corrupt (then the panel name wins).
+/// Existing partition **names and knoppen are never overwritten** — Uitlezen
+/// only adds missing numbers. Names are installer-owned (Woning/Kantoor).
 List<SatelPartitionConfig> mergeImportedSatelPartitions(
   List<SatelPartitionConfig> existing,
   List<SatelPartitionConfig> discovered,
@@ -441,20 +441,17 @@ List<SatelPartitionConfig> mergeImportedSatelPartitions(
   for (final d in discovered) {
     seen.add(d.number);
     final prev = prevByNum[d.number];
+    if (prev != null) {
+      out.add(prev);
+      continue;
+    }
     final panelName =
         d.name.trim().isEmpty ? 'Partitie ${d.number}' : d.name.trim();
-    if (prev == null) {
-      out.add(SatelPartitionConfig(
-        number: d.number,
-        name: panelName,
-        armModes: kDefaultSatelArmModes,
-      ));
-    } else if (satelPartitionNameIsGeneric(prev.name, prev.number)) {
-      out.add(prev.copyWith(name: panelName));
-    } else {
-      // Keep installer label (e.g. Woning / Kantoor) and knoppen.
-      out.add(prev);
-    }
+    out.add(SatelPartitionConfig(
+      number: d.number,
+      name: panelName,
+      armModes: kDefaultSatelArmModes,
+    ));
   }
   for (final p in existing) {
     if (seen.add(p.number)) out.add(p);
@@ -867,6 +864,12 @@ Future<({bool ok, String? error})> _satelAction(
     if (res.statusCode == 204) return (ok: true, error: null);
     if (res.statusCode == 401 || res.statusCode == 403) {
       return (ok: false, error: 'Ongeldige code.');
+    }
+    if (res.statusCode == 409) {
+      return (
+        ok: false,
+        error: _satelErrorDetail(res.body) ?? 'Actie geweigerd door de centrale.',
+      );
     }
     if (res.statusCode == 422) {
       return (

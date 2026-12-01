@@ -463,6 +463,31 @@ def _resolve_pin(body_pin: str | None) -> str:
     return effective
 
 
+def _raise_for_ef_result(code: int) -> None:
+    """Map Integra 0xEF result codes to HTTP errors."""
+    if code in (0x00, 0xFF):
+        return
+    if code in (0x01, 0x02, 0x03, 0x05):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Ongeldige code.",
+        )
+    if code == 0x11:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Kan niet inschakelen (open zones of storing).",
+        )
+    if code == 0x12:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Kan niet inschakelen.",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=f"Alarmcentrale weigerde de actie (0x{code:02X}).",
+    )
+
+
 @app.post("/satel/arm", status_code=status.HTTP_204_NO_CONTENT,
           summary="Arm a partition. Client PIN takes priority; falls back to server-stored PIN.")
 async def post_arm(body: _ActionBody) -> None:
@@ -470,9 +495,12 @@ async def post_arm(body: _ActionBody) -> None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Satel not configured.")
     pin = _resolve_pin(body.pin)
-    if not await _client.arm(pin, body.partition, body.mode):
+    try:
+        code = await _client.arm(pin, body.partition, body.mode)
+    except ConnectionError:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
                             detail="Satel not connected.")
+    _raise_for_ef_result(code)
 
 
 @app.post("/satel/disarm", status_code=status.HTTP_204_NO_CONTENT,
@@ -482,9 +510,12 @@ async def post_disarm(body: _ActionBody) -> None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Satel not configured.")
     pin = _resolve_pin(body.pin)
-    if not await _client.disarm(pin, body.partition):
+    try:
+        code = await _client.disarm(pin, body.partition)
+    except ConnectionError:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
                             detail="Satel not connected.")
+    _raise_for_ef_result(code)
 
 
 # ---------------------------------------------------------------------------
@@ -509,6 +540,9 @@ async def post_bypass(body: _BypassBody) -> None:
     if not body.zones:
         return
     pin = _resolve_pin(body.pin)
-    if not await _client.bypass(pin, body.zones, body.bypass):
+    try:
+        code = await _client.bypass(pin, body.zones, body.bypass)
+    except ConnectionError:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
                             detail="Satel not connected.")
+    _raise_for_ef_result(code)

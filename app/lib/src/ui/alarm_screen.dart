@@ -483,7 +483,11 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       _pin = '';
       _feedback = result.ok ? null : _friendlySatelError(result.error);
     });
-    if (result.ok) HapticFeedback.lightImpact();
+    if (result.ok) {
+      HapticFeedback.lightImpact();
+    } else {
+      HapticFeedback.heavyImpact();
+    }
     return result.ok;
   }
 
@@ -492,10 +496,13 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final e = (raw ?? '').trim();
     if (e.isEmpty) return 'Actie mislukt.';
     final lower = e.toLowerCase();
-    if (lower.contains('geen code') ||
+    if (lower.contains('ongeldige code') ||
+        lower.contains('geen code') ||
         lower.contains('code opgegeven') ||
+        lower.contains('wrong code') ||
+        lower.contains('user code not found') ||
         lower.contains('technische configuratie')) {
-      return 'Ongeldige code. Controleer de code en probeer opnieuw.';
+      return 'Verkeerde code. Probeer opnieuw.';
     }
     if (lower.contains('not connected') ||
         lower.contains('niet verbonden') ||
@@ -589,13 +596,13 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           subtitle: demo ? 'Democode $kDemoPin' : null,
           titleLeading: multi
               ? _PartitionNavChevron(
-                  icon: Icons.chevron_left_rounded,
+                  icon: Icons.arrow_back_ios_new_rounded,
                   onPressed: onPrev,
                 )
               : null,
           titleTrailing: multi
               ? _PartitionNavChevron(
-                  icon: Icons.chevron_right_rounded,
+                  icon: Icons.arrow_forward_ios_rounded,
                   onPressed: onNext,
                 )
               : null,
@@ -674,15 +681,22 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   }
 }
 
-/// Zones for the visible partition. Until Uitlezen has stored partition
-/// numbers, fall back to the full list so the dock is not empty.
+/// Zones that belong to [partitionNumber].
+///
+/// Unassigned zones (partition == null) are hidden when any zone already has
+/// a partition — never show another block's sensors on this page.
 List<SatelZone> satelZonesForPartition(List<SatelZone> all, int partitionNumber) {
-  final anyAssigned = all.any((z) => z.partition != null);
-  if (!anyAssigned) return all;
-  return all.where((z) => z.partition == partitionNumber).toList();
+  return [
+    for (final z in all)
+      if (z.partition == partitionNumber) z,
+  ];
 }
 
-/// Chevron next to the partition title in the sticky header.
+/// True when the panel dump has not yet stored zone→partition links.
+bool satelZonesNeedPartitionLink(List<SatelZone> all) =>
+    all.isNotEmpty && all.every((z) => z.partition == null);
+
+/// Circular partition prev/next control beside the title.
 class _PartitionNavChevron extends StatelessWidget {
   const _PartitionNavChevron({
     required this.icon,
@@ -692,17 +706,47 @@ class _PartitionNavChevron extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
 
+  static const double _size = 36;
+
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    return IconButton(
-      padding: const EdgeInsets.all(4),
-      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-      onPressed: onPressed,
-      icon: Icon(
-        icon,
-        size: 40,
-        color: enabled ? LuxeColors.brass : LuxeColors.inkFaint,
+    final rim = enabled
+        ? LuxeColors.brass.withValues(alpha: 0.85)
+        : LuxeColors.inkFaint.withValues(alpha: 0.35);
+    final fill = enabled
+        ? LuxeColors.brass.withValues(alpha: 0.12)
+        : LuxeColors.inkFaint.withValues(alpha: 0.06);
+    final iconColor = enabled ? LuxeColors.brass : LuxeColors.inkFaint;
+
+    final visual = Container(
+      width: _size,
+      height: _size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: fill,
+        border: Border.all(color: rim, width: 1.5),
+      ),
+      // Fixed box + Align keeps the glyph optically centered in the circle
+      // (IconButton padding made chevrons look off-center / clipped).
+      child: Icon(icon, size: 16, color: iconColor),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(child: visual),
+          ),
+        ),
       ),
     );
   }
@@ -891,9 +935,13 @@ class _ZoneDockState extends State<_ZoneDock> {
   @override
   Widget build(BuildContext context) {
     final all = widget.status.allZones;
+    final needLink = widget.partitionNumber != null &&
+        satelZonesNeedPartitionLink(all);
     final zones = widget.partitionNumber == null
         ? all
-        : satelZonesForPartition(all, widget.partitionNumber!);
+        : (needLink
+            ? const <SatelZone>[]
+            : satelZonesForPartition(all, widget.partitionNumber!));
     final violated = zones.where((z) => z.violated && !z.bypassed).toList();
     final bypassed = zones.where((z) => z.bypassed).toList();
     final phone = context.isPhone;
@@ -922,10 +970,16 @@ class _ZoneDockState extends State<_ZoneDock> {
                     context.hPad, 0, context.hPad, 12,
                   ),
                   children: [
-                    if (violated.isEmpty && bypassed.isEmpty && !_showAll)
+                    if (needLink)
+                      const _EmptyZones(
+                        label:
+                            'Zones opnieuw Uitlezen + Opslaan nodig '
+                            '(partitie-koppeling ontbreekt)',
+                      )
+                    else if (violated.isEmpty && bypassed.isEmpty && !_showAll)
                       _EmptyZones(
                         label: zones.isEmpty
-                            ? 'Geen zones gekoppeld'
+                            ? 'Geen zones voor deze partitie'
                             : 'Geen zones in overtreding',
                       )
                     else ...[
