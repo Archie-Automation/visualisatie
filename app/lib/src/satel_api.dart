@@ -90,6 +90,13 @@ class SatelZone {
       );
 }
 
+/// Sentinel room_id: zone hoort bij Systeem → Meldingen (niet bij een kamer).
+const kSatelMeldingenRoomId = '__meldingen__';
+const kSatelMeldingenRoomName = 'Meldingen';
+
+bool satelZoneIsMeldingTarget(String? roomId) =>
+    roomId == kSatelMeldingenRoomId;
+
 /// Allowed Satel sensor device types (must match the Python DeviceType enum).
 const satelDeviceTypes = <String>[
   'magneetcontact',
@@ -100,6 +107,7 @@ const satelDeviceTypes = <String>[
   'watermelder',
   'gasmelder',
   'paniekknop',
+  'sabotage',
 ];
 
 /// Human-readable label for a Satel device type (for dropdowns).
@@ -112,7 +120,16 @@ String satelDeviceTypeLabel(String type) => switch (type) {
       'watermelder'    => 'Watermelder',
       'gasmelder'      => 'Gasdetector',
       'paniekknop'     => 'Paniekknop',
+      'sabotage'       => 'Sabotagecontact',
       _                => type,
+    };
+
+/// Urgency for Satel zones that live under Meldingen (dashboard chip / sirene).
+String satelMeldingUrgency(String deviceType) => switch (deviceType) {
+      'rookmelder' || 'paniekknop' || 'sabotage' || 'gasmelder' || 'watermelder' =>
+        'urgent',
+      'trilcontact' || 'glasbreuk' => 'belangrijk',
+      _ => 'minder_belangrijk',
     };
 
 /// Installer-configured mapping of a Satel zone to a sensor + room.
@@ -457,6 +474,10 @@ class SatelStatus {
   /// Zones coupled to a room, matched on the stable app room id.
   List<SatelZone> zonesForRoomId(String roomId) =>
       allZones.where((z) => z.roomId == roomId).toList();
+
+  /// Zones gekoppeld aan Systeem → Meldingen (brand, water, sabotage, …).
+  List<SatelZone> zonesForMeldingen() =>
+      allZones.where((z) => satelZoneIsMeldingTarget(z.roomId)).toList();
 
   factory SatelStatus.fromJson(Map<String, dynamic> j) => SatelStatus(
         connected: j['connected'] == true,

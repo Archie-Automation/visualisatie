@@ -9,10 +9,12 @@ import '../log_api.dart';
 import '../media_api.dart';
 import '../models.dart';
 import '../room_control_category.dart';
+import '../satel_api.dart';
 import '../system_category.dart';
 import '../theme.dart';
 import 'scope_icons.dart';
 import '../user_favorite_shortcuts.dart';
+import 'alarm_screen.dart' show satelDeviceConfig;
 import 'app_nav.dart';
 import 'responsive.dart';
 import 'widgets/device_widgets.dart';
@@ -175,7 +177,11 @@ class _SystemDevicesBody extends ConsumerWidget {
   final bool activeOnly;
   final VoidCallback onBack;
 
-  String _headerSubtitle(WidgetRef ref, List<Device> visible) {
+  String _headerSubtitle(
+    WidgetRef ref,
+    List<Device> visible, {
+    List<SatelZone> satelZones = const [],
+  }) {
     if (slug == 'meldingen') {
       var items = 0;
       var active = 0;
@@ -185,6 +191,8 @@ class _SystemDevicesBody extends ConsumerWidget {
         items += configured.length;
         active += MeldingTile.activeItemCount(d, busValues);
       }
+      items += satelZones.length;
+      active += satelZones.where((z) => z.violated).length;
       if (items == 0) return 'Geen meldingen geconfigureerd';
       if (active > 0) {
         return active == 1
@@ -222,6 +230,11 @@ class _SystemDevicesBody extends ConsumerWidget {
           )
           .toList();
     }
+    final satelEnabled =
+        slug == 'meldingen' && (ref.watch(satelEnabledProvider).value ?? false);
+    final satelZones = satelEnabled
+        ? ref.watch(satelStatusProvider).zonesForMeldingen()
+        : const <SatelZone>[];
     final floorGroups = _groupByFloorRoom(cfg, visible);
     final placedIds = {
       for (final fg in floorGroups)
@@ -229,6 +242,7 @@ class _SystemDevicesBody extends ConsumerWidget {
           for (final d in re.devices) d.id,
     };
     final unplaced = visible.where((d) => !placedIds.contains(d.id)).toList();
+    final empty = visible.isEmpty && satelZones.isEmpty;
 
     return SafeArea(
       bottom: false,
@@ -238,10 +252,10 @@ class _SystemDevicesBody extends ConsumerWidget {
           FunctionScreenHeader(
             onBack: onBack,
             title: title,
-            subtitle: _headerSubtitle(ref, visible),
+            subtitle: _headerSubtitle(ref, visible, satelZones: satelZones),
           ),
           Expanded(
-            child: visible.isEmpty
+            child: empty
                 ? Center(
                     child: Text(
                       activeOnly
@@ -261,6 +275,17 @@ class _SystemDevicesBody extends ConsumerWidget {
                     ),
                     children: [
                       _AudioGroupSummary(devices: visible, mediaStates: mediaStates),
+                      if (satelZones.isNotEmpty) ...[
+                        const _SectionLabel(
+                          label: 'SATEL ALARM',
+                          brass: true,
+                        ),
+                        for (var i = 0; i < satelZones.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 10),
+                          _SatelMeldingZoneCard(zone: satelZones[i]),
+                        ],
+                        if (visible.isNotEmpty) const SizedBox(height: 22),
+                      ],
                       for (final fg in floorGroups) ...[
                         _SectionLabel(
                           floorIcon: fg.floor.icon,
@@ -281,7 +306,8 @@ class _SystemDevicesBody extends ConsumerWidget {
                         ],
                       ],
                       if (unplaced.isNotEmpty) ...[
-                        if (floorGroups.isNotEmpty) const SizedBox(height: 8),
+                        if (floorGroups.isNotEmpty || satelZones.isNotEmpty)
+                          const SizedBox(height: 8),
                         for (var i = 0; i < unplaced.length; i++) ...[
                           if (i > 0) const SizedBox(height: 18),
                           FavoriteDeviceWrap(
@@ -293,6 +319,65 @@ class _SystemDevicesBody extends ConsumerWidget {
                       ],
                     ],
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SatelMeldingZoneCard extends StatelessWidget {
+  const _SatelMeldingZoneCard({required this.zone});
+  final SatelZone zone;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = zone.violated;
+    final cfg = satelDeviceConfig(zone.deviceType, on);
+    final urgency = satelMeldingUrgency(zone.deviceType);
+    final accent = on
+        ? (urgency == 'urgent'
+            ? const Color(0xFFD32F2F)
+            : urgency == 'belangrijk'
+                ? const Color(0xFFD97706)
+                : const Color(0xFFC08500))
+        : LuxeColors.inkSoft;
+
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      radius: 18,
+      child: Row(
+        children: [
+          Icon(cfg.icon, size: 28, color: accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  zone.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  satelDeviceTypeLabel(zone.deviceType),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: LuxeColors.inkSoft,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            on ? cfg.alertLabel : 'OK',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
           ),
         ],
       ),

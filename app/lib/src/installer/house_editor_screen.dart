@@ -28,6 +28,8 @@ import '../satel_api.dart'
         SatelServiceConfig,
         SatelZoneMapping,
         discoverSatelPanel,
+        kSatelMeldingenRoomId,
+        kSatelMeldingenRoomName,
         mergeImportedSatelPartitions,
         mergeImportedSatelZones,
         satelDeviceTypes,
@@ -38,6 +40,7 @@ import '../satel_api.dart'
         satelPartitionsArePlaceholder,
         satelServiceConfigProvider,
         satelStatusProvider,
+        satelZoneIsMeldingTarget,
         saveSatelPartitions,
         saveSatelZones,
         saveSatelConnection,
@@ -10609,8 +10612,9 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                     'Zonenummer zoals in DLOADX. Alleen partitie-zones binnen '
                     'de fysieke capaciteit (zonder expanders bijv. 1–16). '
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
-                    'Kamer koppel je zelf; opnieuw uitlezen + Opslaan ruimt '
-                    'extra slots op.',
+                    'Kamer koppel je zelf; kies Meldingen voor brand, water, '
+                    'sabotage e.d. (zichtbaar onder Systeem → Meldingen). '
+                    'Opnieuw uitlezen + Opslaan ruimt extra slots op.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10638,10 +10642,14 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
           ]),
           ...List.generate(list.length, (i) {
             final z = list[i];
-            final roomValue =
-                (z.roomId != null && knownRoomIds.contains(z.roomId))
-                    ? z.roomId
-                    : null;
+            final String? roomValue;
+            if (satelZoneIsMeldingTarget(z.roomId)) {
+              roomValue = kSatelMeldingenRoomId;
+            } else if (z.roomId != null && knownRoomIds.contains(z.roomId)) {
+              roomValue = z.roomId;
+            } else {
+              roomValue = null;
+            }
             return Padding(
               key: ValueKey('satel-z-$_formEpoch-${z.zoneNumber}-$i'),
               padding: const EdgeInsets.only(bottom: 8),
@@ -10676,7 +10684,9 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                   Expanded(
                     flex: 2,
                     child: DropdownButtonFormField<String>(
-                      initialValue: z.deviceType,
+                      initialValue: satelDeviceTypes.contains(z.deviceType)
+                          ? z.deviceType
+                          : satelDeviceTypes.first,
                       isExpanded: true,
                       decoration: _satelCellDeco(),
                       items: [
@@ -10708,6 +10718,11 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                           child: Text('Geen kamer',
                               overflow: TextOverflow.ellipsis),
                         ),
+                        const DropdownMenuItem<String?>(
+                          value: kSatelMeldingenRoomId,
+                          child: Text('Meldingen',
+                              overflow: TextOverflow.ellipsis),
+                        ),
                         for (final r in rooms)
                           DropdownMenuItem<String?>(
                             value: r.id,
@@ -10719,6 +10734,11 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                         setState(() {
                           if (v == null) {
                             _local![i] = z.copyWith(clearRoom: true);
+                          } else if (v == kSatelMeldingenRoomId) {
+                            _local![i] = z.copyWith(
+                              roomId: kSatelMeldingenRoomId,
+                              roomName: kSatelMeldingenRoomName,
+                            );
                           } else {
                             final label =
                                 rooms.firstWhere((r) => r.id == v).label;

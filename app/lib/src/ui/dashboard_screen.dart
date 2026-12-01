@@ -2530,6 +2530,20 @@ class _SystemChipState extends ConsumerState<_SystemChip>
         }
       }
     }
+    // Satel-zones gekoppeld aan Meldingen (brand, water, sabotage, …).
+    if (ref.watch(satelEnabledProvider).value ?? false) {
+      for (final z in ref.watch(satelStatusProvider).zonesForMeldingen()) {
+        if (!z.violated) continue;
+        switch (satelMeldingUrgency(z.deviceType)) {
+          case 'urgent':
+            urgent++;
+          case 'belangrijk':
+            belangrijk++;
+          default:
+            minder++;
+        }
+      }
+    }
     final total = urgent + belangrijk + minder;
     if (total == 0) return (0, null);
     final worst = urgent > 0

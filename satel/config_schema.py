@@ -17,6 +17,7 @@ class DeviceType(str, Enum):
     watermelder    = "watermelder"      # Water leakage
     gasmelder      = "gasmelder"        # Gas leak
     paniekknop     = "paniekknop"       # Panic / holdup button
+    sabotage       = "sabotage"         # Tamper / sabotage contact
 
 
 class ZoneMapping(BaseModel):

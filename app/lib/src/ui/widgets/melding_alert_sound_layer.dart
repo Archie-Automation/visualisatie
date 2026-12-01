@@ -7,6 +7,7 @@ import '../../inactivity_controller.dart';
 import '../../melding_alert_sound.dart';
 import '../../melding_nav.dart';
 import '../../proximity_wake.dart';
+import '../../satel_api.dart';
 
 /// App-wide listener: urgent meldingen ring even if the tile is off-screen.
 class MeldingAlertSoundLayer extends ConsumerStatefulWidget {
@@ -49,12 +50,17 @@ class _MeldingAlertSoundLayerState
     if (!mounted) return;
     final cfg = ref.read(configProvider).value;
     final bus = ref.read(busProvider);
+    final satelOn = ref.read(satelEnabledProvider).value ?? false;
+    final satel =
+        satelOn ? ref.read(satelStatusProvider) : null;
     final silenced = ref.read(meldingAlertSilenceProvider);
-    final active = collectActiveUrgentMeldingKeys(cfg, bus.values);
+    final active =
+        collectActiveUrgentMeldingKeys(cfg, bus.values, satelStatus: satel);
     ref.read(meldingAlertSilenceProvider.notifier).retainOnly(active);
     _apply(active.any((k) => !silenced.contains(k)));
-    if (bus.snapshotEpoch == 0) return;
-    final notify = collectActiveNotifyMeldingKeys(cfg, bus.values);
+    if (bus.snapshotEpoch == 0 && satel == null) return;
+    final notify =
+        collectActiveNotifyMeldingKeys(cfg, bus.values, satelStatus: satel);
     if (!_seenSnapshot) {
       _seenSnapshot = true;
       _notifyKeys = notify;
@@ -82,6 +88,8 @@ class _MeldingAlertSoundLayerState
   Widget build(BuildContext context) {
     ref.listen(configProvider, (_, __) => _sync());
     ref.listen(busProvider, (_, __) => _sync());
+    ref.listen(satelEnabledProvider, (_, __) => _sync());
+    ref.listen(satelStatusProvider, (_, __) => _sync());
     ref.listen(meldingAlertSilenceProvider, (_, __) => _sync());
     return widget.child;
   }

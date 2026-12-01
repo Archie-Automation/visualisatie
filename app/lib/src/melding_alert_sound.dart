@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'melding_active.dart';
 import 'models.dart';
+import 'satel_api.dart';
 import '_melding_alert_beep_stub.dart'
     if (dart.library.html) '_melding_alert_beep_web.dart';
 
@@ -23,17 +24,27 @@ List<Map<String, dynamic>> meldingItemsOf(Device device) {
 
 Set<String> collectActiveNotifyMeldingKeys(
   HouseConfig? cfg,
-  Map<String, dynamic> busValues,
-) {
-  if (cfg == null) return {};
+  Map<String, dynamic> busValues, {
+  SatelStatus? satelStatus,
+}) {
   final keys = <String>{};
-  for (final d in cfg.allDevices) {
-    if (d.type != DeviceType.melding) continue;
-    for (final item in meldingItemsOf(d)) {
-      if (!meldingItemNotifies(item)) continue;
-      final ga = item['ga'] as String? ?? '';
-      if (!meldingItemIsActive(item, busValues[ga])) continue;
-      keys.add(meldingItemSoundKey(d.id, item));
+  if (cfg != null) {
+    for (final d in cfg.allDevices) {
+      if (d.type != DeviceType.melding) continue;
+      for (final item in meldingItemsOf(d)) {
+        if (!meldingItemNotifies(item)) continue;
+        final ga = item['ga'] as String? ?? '';
+        if (!meldingItemIsActive(item, busValues[ga])) continue;
+        keys.add(meldingItemSoundKey(d.id, item));
+      }
+    }
+  }
+  if (satelStatus != null) {
+    for (final z in satelStatus.zonesForMeldingen()) {
+      if (!z.violated) continue;
+      // Zelfde drempel als KNX notify: urgent types openen Meldingen.
+      if (satelMeldingUrgency(z.deviceType) != 'urgent') continue;
+      keys.add('satel::${z.zoneNumber}');
     }
   }
   return keys;
@@ -41,17 +52,26 @@ Set<String> collectActiveNotifyMeldingKeys(
 
 Set<String> collectActiveUrgentMeldingKeys(
   HouseConfig? cfg,
-  Map<String, dynamic> busValues,
-) {
-  if (cfg == null) return {};
+  Map<String, dynamic> busValues, {
+  SatelStatus? satelStatus,
+}) {
   final keys = <String>{};
-  for (final d in cfg.allDevices) {
-    if (d.type != DeviceType.melding) continue;
-    for (final item in meldingItemsOf(d)) {
-      if ((item['urgency'] as String? ?? '') != 'urgent') continue;
-      final ga = item['ga'] as String? ?? '';
-      if (!meldingItemIsActive(item, busValues[ga])) continue;
-      keys.add(meldingItemSoundKey(d.id, item));
+  if (cfg != null) {
+    for (final d in cfg.allDevices) {
+      if (d.type != DeviceType.melding) continue;
+      for (final item in meldingItemsOf(d)) {
+        if ((item['urgency'] as String? ?? '') != 'urgent') continue;
+        final ga = item['ga'] as String? ?? '';
+        if (!meldingItemIsActive(item, busValues[ga])) continue;
+        keys.add(meldingItemSoundKey(d.id, item));
+      }
+    }
+  }
+  if (satelStatus != null) {
+    for (final z in satelStatus.zonesForMeldingen()) {
+      if (!z.violated) continue;
+      if (satelMeldingUrgency(z.deviceType) != 'urgent') continue;
+      keys.add('satel::${z.zoneNumber}');
     }
   }
   return keys;

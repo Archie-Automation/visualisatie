@@ -296,6 +296,7 @@ _NAME_TYPE_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "paniekknop",
         ("paniek", "panic", "hold up", "holdup", "overval", "noodknop", "pk", "hu"),
     ),
+    ("sabotage", ("sabotage", "tamper", "manipulatie", "deksel", "sb")),
     ("glasbreuk", ("glasbreuk", "glas", "glass", "break", "gb")),
     ("trilcontact", ("tril", "shock", "vibrat", "schok", "tc")),
     (
