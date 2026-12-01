@@ -498,12 +498,19 @@ class _SatelMainConfig {
       );
 }
 
-/// Fetches satel config (enabled + partitions) from the MAIN backend.
-/// Public endpoint — no auth required.
+/// Fetches satel config (enabled + partitions) from the MAIN backend
+/// (`house.json`). Auth required — same as POST.
 final satelMainConfigProvider = FutureProvider<_SatelMainConfig>((ref) async {
+  final token = ref.watch(authProvider).token;
+  if (token == null || token.isEmpty) {
+    return const _SatelMainConfig(enabled: false, partitions: []);
+  }
   try {
     final res = await http
-        .get(Uri.parse('$apiBase/api/satel-config'))
+        .get(
+          Uri.parse('$apiBase/api/satel-config'),
+          headers: {'authorization': 'Bearer $token'},
+        )
         .timeout(const Duration(seconds: 5));
     if (res.statusCode == 200) {
       return _SatelMainConfig.fromJson(
@@ -513,14 +520,16 @@ final satelMainConfigProvider = FutureProvider<_SatelMainConfig>((ref) async {
   return const _SatelMainConfig(enabled: false, partitions: []);
 });
 
-Future<void> _patchSatelMainConfig({
+Future<({bool ok, String? error})> _patchSatelMainConfig({
   bool? enabled,
   List<SatelPartitionConfig>? partitions,
   String? token,
 }) async {
   try {
     final headers = <String, String>{'content-type': 'application/json'};
-    if (token != null) headers['authorization'] = 'Bearer $token';
+    if (token != null && token.isNotEmpty) {
+      headers['authorization'] = 'Bearer $token';
+    }
     final body = <String, dynamic>{};
     if (enabled != null) body['enabled'] = enabled;
     if (partitions != null) {
@@ -528,11 +537,20 @@ Future<void> _patchSatelMainConfig({
       body['partitions'] =
           partitions.map((p) => {'number': p.number, 'name': p.name}).toList();
     }
-    await http
+    final res = await http
         .post(Uri.parse('$apiBase/api/satel-config'),
             headers: headers, body: jsonEncode(body))
         .timeout(const Duration(seconds: 6));
-  } catch (_) {}
+    if (res.statusCode == 204 || res.statusCode == 200) {
+      return (ok: true, error: null);
+    }
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
+  } catch (e) {
+    return (ok: false, error: e.toString());
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -569,8 +587,13 @@ class SatelEnabledNotifier extends AsyncNotifier<bool> {
     // Optimistic update — UI reacts instantly.
     state = AsyncValue.data(value);
     // Persist to backend and refresh the shared config cache.
-    await _patchSatelMainConfig(
+    final result = await _patchSatelMainConfig(
         enabled: value, token: ref.read(authProvider).token);
+    if (!result.ok) {
+      // Revert optimistic flip when house.json write failed.
+      state = AsyncValue.data(!value);
+      return;
+    }
     ref.invalidate(satelMainConfigProvider);
     // Keep optimistic state — do NOT call invalidateSelf() to avoid reset.
   }
@@ -771,7 +794,9 @@ final satelServiceConfigProvider =
       hasPin: true,
     );
   }
-  // Always load main-backend partitions — these are shared across all devices.
+  // Always load main-backend partitions — these are shared across all devices
+  // and survive Docker rebuilds (house.json). Satel service may be empty after
+  // an update until it is re-seeded.
   final mainCfg = await ref.watch(satelMainConfigProvider.future);
 
   try {
@@ -785,10 +810,26 @@ final satelServiceConfigProvider =
     if (res.statusCode == 200) {
       final cfg = SatelServiceConfig.fromJson(
           jsonDecode(res.body) as Map<String, dynamic>);
-      // Merge: use main-backend partitions when Python service has none.
-      final parts = cfg.partitions.isNotEmpty
-          ? cfg.partitions
-          : mainCfg.partitions;
+      final svcParts = cfg.partitions;
+      final mainParts = mainCfg.partitions;
+      // house.json is source of truth for number/name; keep arm modes from
+      // the Satel service when present. Treat the Python default
+      // ("Geheel huis") as empty so an update never hides real partitions.
+      final List<SatelPartitionConfig> parts;
+      if (mainParts.isNotEmpty &&
+          (svcParts.isEmpty || satelPartitionsArePlaceholder(svcParts))) {
+        parts = mainParts;
+      } else if (mainParts.isNotEmpty) {
+        final byNum = {for (final p in svcParts) p.number: p};
+        parts = mainParts.map((p) {
+          final modes = byNum[p.number]?.armModes;
+          return (modes != null && modes.isNotEmpty)
+              ? p.copyWith(armModes: modes)
+              : p;
+        }).toList();
+      } else {
+        parts = svcParts;
+      }
       return SatelServiceConfig(
         host: cfg.host,
         port: cfg.port,
@@ -834,12 +875,19 @@ Future<SatelServiceConfig?> _loadCachedConfig() async {
 /// optionally the Satel Python service. Main backend is source of truth for all devices.
 Future<({bool ok, String? error})> saveSatelPartitions(
     List<SatelPartitionConfig> partitions, {String? token}) async {
-  // 1. Save to main backend — this is shared across all devices.
-  await _patchSatelMainConfig(partitions: partitions, token: token);
+  // 1. Save to main backend — this is shared across all devices / updates.
+  final main = await _patchSatelMainConfig(
+      partitions: partitions, token: token);
+  if (!main.ok) {
+    return (
+      ok: false,
+      error: main.error ?? 'Opslaan in house.json mislukt.',
+    );
+  }
 
-  // 2. Also try the Satel Python service (best-effort, may not be running).
+  // 2. Also push to the Satel Python service (arm modes + live status list).
   try {
-    await http
+    final res = await http
         .post(
           Uri.parse('$satelBase/satel/config'),
           headers: _satelHeaders(token: token, jsonBody: true),
@@ -849,7 +897,20 @@ Future<({bool ok, String? error})> saveSatelPartitions(
           }),
         )
         .timeout(const Duration(seconds: 4));
-  } catch (_) {}
+    if (res.statusCode != 204 && res.statusCode != 200) {
+      return (
+        ok: false,
+        error: _satelErrorDetail(res.body) ??
+            'Opgeslagen in huis, maar Satel-dienst weigerde (HTTP ${res.statusCode}).',
+      );
+    }
+  } catch (e) {
+    return (
+      ok: false,
+      error:
+          'Opgeslagen in huis, maar Satel-dienst niet bereikbaar: $e',
+    );
+  }
 
   return (ok: true, error: null);
 }

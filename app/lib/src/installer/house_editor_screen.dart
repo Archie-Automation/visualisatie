@@ -35,6 +35,7 @@ import '../satel_api.dart'
         satelDiscoverImportProvider,
         satelEnabledProvider,
         satelMainConfigProvider,
+        satelPartitionsArePlaceholder,
         satelServiceConfigProvider,
         satelStatusProvider,
         saveSatelPartitions,
@@ -10199,15 +10200,22 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   }
 
   Future<void> _load() async {
+    // Drop cached providers so Herladen echt opnieuw van de server haalt.
+    ref.invalidate(satelMainConfigProvider);
+    ref.invalidate(satelServiceConfigProvider);
     // Number + name come from the main backend (shared across devices);
     // arm modes live in the Satel service, so merge them in by number.
     final mainCfg = await ref.read(satelMainConfigProvider.future);
     final svc = await ref.read(satelServiceConfigProvider.future);
     final svcByNum = {for (final p in (svc?.partitions ?? const [])) p.number: p};
 
-    final base = mainCfg.partitions.isNotEmpty
-        ? mainCfg.partitions
-        : (svc?.partitions ?? const <SatelPartitionConfig>[]);
+    final mainParts = mainCfg.partitions;
+    final svcParts = svc?.partitions ?? const <SatelPartitionConfig>[];
+    final base = mainParts.isNotEmpty
+        ? mainParts
+        : (svcParts.isEmpty || satelPartitionsArePlaceholder(svcParts)
+            ? const <SatelPartitionConfig>[]
+            : svcParts);
 
     var merged = base.map((p) {
       final modes = svcByNum[p.number]?.armModes;
@@ -10220,7 +10228,13 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       merged = mergeImportedSatelPartitions(merged, import.data.partitions);
       _appliedImportSeq = import.seq;
     }
-    if (mounted) setState(() => _local = merged);
+    if (mounted) {
+      setState(() {
+        _formEpoch++;
+        _local = merged;
+        _error = null;
+      });
+    }
   }
 
   Future<void> _save() async {
@@ -10501,6 +10515,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
   }
 
   Future<void> _load() async {
+    ref.invalidate(satelServiceConfigProvider);
     setState(() => _error = null);
     final cfg = await ref.read(satelServiceConfigProvider.future);
     var list = List<SatelZoneMapping>.of(cfg?.zoneMappings ?? const []);
@@ -10510,7 +10525,10 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
       _appliedImportSeq = import.seq;
     }
     if (mounted) {
-      setState(() => _local = list);
+      setState(() {
+        _formEpoch++;
+        _local = list;
+      });
     }
   }
 

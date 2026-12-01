@@ -2,6 +2,7 @@
  *  127.0.0.1 en heeft zelf geen login. Alleen deze proxy mag erbij. */
 import { spawn, type ChildProcess } from "node:child_process";
 import type { Request, Response } from "express";
+import { getConfig } from "./config";
 import { logger } from "./logger";
 
 const SATEL_URL = (process.env.SATEL_URL ?? "http://127.0.0.1:8001").replace(/\/+$/, "");
@@ -23,13 +24,95 @@ function satelPort(): string {
   }
 }
 
+function isPlaceholderPartitions(
+  partitions: Array<{ number?: number; name?: string }> | undefined
+): boolean {
+  if (!partitions || partitions.length === 0) return true;
+  return (
+    partitions.length === 1 &&
+    partitions[0]?.number === 1 &&
+    partitions[0]?.name === "Geheel huis"
+  );
+}
+
+/** Push house.json partitions into the Satel service when it has none/placeholder. */
+async function seedPartitionsFromHouse(): Promise<void> {
+  const houseParts = getConfig().satel?.partitions;
+  if (!houseParts || houseParts.length === 0) return;
+
+  let cfg: { partitions?: Array<{ number?: number; name?: string }> } | null =
+    null;
+  try {
+    const res = await fetch(`${SATEL_URL}/satel/config`, {
+      signal: AbortSignal.timeout(3_000)
+    });
+    if (!res.ok) return;
+    cfg = (await res.json()) as {
+      partitions?: Array<{ number?: number; name?: string }>;
+    };
+  } catch {
+    return;
+  }
+
+  if (!isPlaceholderPartitions(cfg?.partitions)) return;
+
+  try {
+    const res = await fetch(`${SATEL_URL}/satel/config`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        host: "keep",
+        partitions: houseParts.map((p) => ({
+          number: p.number,
+          name: p.name
+        }))
+      }),
+      signal: AbortSignal.timeout(4_000)
+    });
+    if (res.ok || res.status === 204) {
+      logger.info(
+        { count: houseParts.length },
+        "Satel-partities hersteld uit house.json"
+      );
+    } else {
+      logger.warn(
+        { status: res.status },
+        "Satel-partities seed uit house.json geweigerd"
+      );
+    }
+  } catch (err) {
+    logger.warn({ err }, "Satel-partities seed uit house.json mislukt");
+  }
+}
+
+function scheduleSeedFromHouse(): void {
+  // Dienst start async; probeer een paar keer tot hij luistert.
+  const delays = [1_500, 3_000, 6_000, 12_000];
+  for (const ms of delays) {
+    setTimeout(() => {
+      if (stopping) return;
+      void seedPartitionsFromHouse();
+    }, ms);
+  }
+}
+
 function launch(): void {
   const python = process.env.SATEL_PYTHON?.trim() || "python3";
   const cwd = process.env.SATEL_DIR?.trim() || process.cwd();
   const proc = spawn(
     python,
     ["-m", "uvicorn", "satel.app:app", "--host", "127.0.0.1", "--port", satelPort()],
-    { cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }
+    {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      env: {
+        ...process.env,
+        // Zorg dat de child dezelfde persistente config gebruikt.
+        SATEL_CONFIG_PATH:
+          process.env.SATEL_CONFIG_PATH?.trim() || "/data/satel-config.json"
+      }
+    }
   );
   child = proc;
   const pipe = (buf: Buffer) => {
@@ -51,10 +134,14 @@ function launch(): void {
     restartDelay = Math.min(restartDelay * 2, 60_000);
     logger.warn({ code, signal, delayMs: delay }, "Satel-dienst gestopt, herstart");
     setTimeout(() => {
-      if (!stopping && !child) launch();
+      if (!stopping && !child) {
+        launch();
+        scheduleSeedFromHouse();
+      }
     }, delay);
   });
   logger.info({ cwd, port: satelPort() }, "Satel-dienst gestart door backend");
+  scheduleSeedFromHouse();
 }
 
 export function startSatelService(): void {
