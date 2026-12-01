@@ -132,7 +132,9 @@ CMD_NEW_DATA              = 0xEF   # RESULT / command response
 
 # 0xEE device types (ETHM-1 integration protocol).
 NAME_TYPE_PARTITION = 0
-NAME_TYPE_ZONE      = 1
+NAME_TYPE_ZONE = 1
+# Zone + 21e byte = partitienummer (1–32). Zo filteren we ongebruikte zones.
+NAME_TYPE_ZONE_WITH_PART = 5
 
 # Arm-mode write command per mode index (0-3).
 CMD_ARM_MODE = {0: 0x80, 1: 0x81, 2: 0x82, 3: 0x83}
@@ -323,6 +325,8 @@ class DeviceName:
     number: int
     function: int
     name: str
+    # Alleen bij type 5: partitie 1–32, of 0 = niet toegewezen.
+    partition: int | None = None
 
 
 @dataclass(frozen=True)
@@ -353,11 +357,15 @@ def parse_device_name(body: bytes) -> DeviceName | None:
     if len(data) < 19:
         return None
     number = 256 if data[1] == 0 else data[1]
+    partition: int | None = None
+    if data[0] == NAME_TYPE_ZONE_WITH_PART and len(data) >= 20:
+        partition = data[19]
     return DeviceName(
         device_type=data[0],
         number=number,
         function=data[2],
         name=_decode_satel_name(bytes(data[3:19])),
+        partition=partition,
     )
 
 
@@ -505,29 +513,56 @@ class SatelClient:
                         PanelPartition(number=dn.number, name=dn.name)
                     )
 
-            zones: list[PanelZone] = []
-            timeouts = 0
-            for n in range(1, _MAX_ZONES + 1):
-                dn = await self._read_device_name_locked(NAME_TYPE_ZONE, n)
-                if dn is None:
-                    timeouts += 1
-                    # Do not abort the whole zone scan after a short blip —
-                    # unused high numbers often time out on some firmwares.
-                    if timeouts >= 16 and n > 32 and not zones:
-                        break
-                    if timeouts >= 24:
-                        break
-                    continue
-                timeouts = 0
-                if dn.name:
-                    zones.append(PanelZone(
-                        zone_number=dn.number,
-                        name=dn.name,
-                        reaction=dn.function,
-                        device_type=infer_device_type(dn.name, dn.function),
-                    ))
-
+            zones = await self._read_zones_locked()
             return PanelLayout(partitions=partitions, zones=zones)
+
+    async def _read_zones_locked(self) -> list[PanelZone]:
+        """Zones met naam; bij type 5 alleen die aan een partitie hangen.
+
+        Probeert eerst 0xEE type 5 (partitietoewijzing). Werkt dat niet op
+        oudere firmware, valt terug op type 1 (alleen niet-lege namen).
+        Caller moet ``_io_lock`` vasthouden.
+        """
+        zones, saw_part = await self._scan_zones_locked(NAME_TYPE_ZONE_WITH_PART)
+        if saw_part or zones:
+            return zones
+        log.info("Satel: zone type 5 niet bruikbaar, terugval op type 1")
+        zones, _ = await self._scan_zones_locked(NAME_TYPE_ZONE)
+        return zones
+
+    async def _scan_zones_locked(
+        self, zone_type: int
+    ) -> tuple[list[PanelZone], bool]:
+        zones: list[PanelZone] = []
+        timeouts = 0
+        saw_partition_byte = False
+        require_partition = zone_type == NAME_TYPE_ZONE_WITH_PART
+        for n in range(1, _MAX_ZONES + 1):
+            dn = await self._read_device_name_locked(zone_type, n)
+            if dn is None:
+                timeouts += 1
+                if timeouts >= 16 and n > 32 and not zones:
+                    break
+                if timeouts >= 24:
+                    break
+                continue
+            timeouts = 0
+            if dn.partition is not None:
+                saw_partition_byte = True
+            if not dn.name:
+                continue
+            # Type 5: partitie 0 of buiten 1–32 = niet in gebruik.
+            if require_partition:
+                part = dn.partition
+                if part is None or part < 1 or part > 32:
+                    continue
+            zones.append(PanelZone(
+                zone_number=dn.number,
+                name=dn.name,
+                reaction=dn.function,
+                device_type=infer_device_type(dn.name, dn.function),
+            ))
+        return zones, saw_partition_byte
 
     async def _send_action(self, cmd: int, payload: bytes) -> bool:
         if self._writer is None or not self._connected:

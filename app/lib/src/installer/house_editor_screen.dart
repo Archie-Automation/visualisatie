@@ -9845,7 +9845,7 @@ class _SatelInstallerPanel extends ConsumerWidget {
                   body:
                       'Koppeling met een Satel INTEGRA via ETHM-1 / INT-ETHER. '
                       'Zet aan, vul IP-adres en poort in (standaard 7094). '
-                      'Partities en zones kun je uitlezen uit DLOADX; kamers koppel je zelf.',
+                      'Partities en gebruikte zones kun je uitlezen uit de alarmcentrale; kamers koppel je zelf.',
                 ),
               ),
               if (loading)
@@ -10123,13 +10123,13 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
       children: [
         const LuxeSectionTitle(
           icon: Icons.download_outlined,
-          title: 'Uitlezen van paneel',
+          title: 'Uitlezen alarmcentrale',
           trailing: LuxeInfoIconButton(
-            title: 'Uitlezen',
+            title: 'Uitlezen alarmcentrale',
             body:
-                'Haalt partitie- en zonenamen uit DLOADX (ETHM-1). '
-                'Type wordt uit de naam gehaald (PIR, deur, raam, rook, …); '
-                'klopt het niet, pas je het hierna aan. Kamers koppel je zelf. '
+                'Haalt partities en alleen zones die aan een partitie hangen '
+                'uit de Integra via ETHM-1. Type volgt uit de programmeernaam '
+                '(PIR, MC, deur, …). Kamers koppel je zelf. '
                 'Daarna Partities én Zones apart Opslaan.',
           ),
         ),
@@ -10143,7 +10143,7 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
         Align(
           alignment: Alignment.centerLeft,
           child: LuxePrimaryButton(
-            label: _busy ? 'Uitlezen…' : 'Uitlezen van paneel',
+            label: _busy ? 'Uitlezen…' : 'Uitlezen alarmcentrale',
             icon: Icons.download_outlined,
             busy: _busy,
             onPressed: _run,
@@ -10274,7 +10274,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                 body:
                     'Nummer zoals in DLOADX (1–32). '
                     'Inschakelmodi: 0 = volledig, 1–3 = deelinschakeling uit DLOADX. '
-                    'Uitlezen van paneel vult nummers en namen; daarna finetunen.',
+                    'Uitlezen alarmcentrale vult nummers en namen; daarna finetunen.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10587,8 +10587,9 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                 title: 'Zones',
                 body:
                     'Zonenummer zoals in DLOADX (1–128). '
-                    'Uitlezen vult namen én type uit de programmeernaam '
-                    '(PIR, deur, raam, rook, …). Kamer koppel je zelf; daarna Opslaan.',
+                    'Alleen zones die aan een partitie hangen. '
+                    'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
+                    'Kamer koppel je zelf; daarna Opslaan.',
               ),
               if (list != null)
                 TextButton.icon(

@@ -1,6 +1,12 @@
 """Quick checks for DLOADX name → device type inference."""
 
-from satel.protocol import device_type_from_name, infer_device_type
+from satel.protocol import (
+    CMD_READ_NAME,
+    NAME_TYPE_ZONE_WITH_PART,
+    device_type_from_name,
+    infer_device_type,
+    parse_device_name,
+)
 
 
 def test_name_hints() -> None:
@@ -31,7 +37,19 @@ def test_infer_prefers_name() -> None:
     assert infer_device_type("Onbekend", reaction=0) == "magneetcontact"
 
 
+def test_parse_zone_with_partition() -> None:
+    # 0xEE, type 5, zone 3, reaction 0, 16 name bytes "MC hal", pad, partition 2
+    name = b"MC hal".ljust(16, b" ")
+    body = bytes([CMD_READ_NAME, NAME_TYPE_ZONE_WITH_PART, 3, 0]) + name + bytes([2])
+    dn = parse_device_name(body)
+    assert dn is not None
+    assert dn.number == 3
+    assert dn.name == "MC hal"
+    assert dn.partition == 2
+
+
 if __name__ == "__main__":
     test_name_hints()
     test_infer_prefers_name()
+    test_parse_zone_with_partition()
     print("ok")
