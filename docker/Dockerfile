@@ -42,18 +42,30 @@ ENV FFMPEG_PATH=/usr/bin/ffmpeg
 ENV LOG_STORE_PATH=/data/logs.db
 ENV HVAC_LOCK_STORE_PATH=/data/hvac-locks.json
 ENV SPOTIFY_STORE_PATH=/data/spotify.json
+# Satel INTEGRA: Python-dienst op 127.0.0.1:8001, gestart door de Node-backend.
+ENV SATEL_AUTO_START=1
+ENV SATEL_DIR=/app
+ENV SATEL_PYTHON=/app/satel-venv/bin/python
+ENV SATEL_CONFIG_PATH=/data/satel-config.json
 
 # asterisk: SIP-server voor intercoms; de backend start hem zelf (ASTERISK_AUTO_START).
 # asterisk-srtp: DTLS/SRTP voor WebRTC-toestellen (panelen/app).
-RUN apk add --no-cache ffmpeg tini openssl iproute2 asterisk asterisk-srtp \
-  && mkdir -p /app/web /media /data
+# python3 blijft staan voor de Satel-dienst (venv hieronder).
+RUN apk add --no-cache ffmpeg tini openssl iproute2 asterisk asterisk-srtp python3 \
+  && mkdir -p /app/web /media /data /app/satel
 
 COPY --from=alexxit/go2rtc:latest /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 
 COPY backend/package*.json ./
-RUN apk add --no-cache python3 make g++ \
+# better-sqlite3: compileer native; Satel: venv + deps. Build-tools daarna weg.
+COPY satel/requirements.txt /tmp/satel-requirements.txt
+RUN apk add --no-cache make g++ python3-dev gcc musl-dev libffi-dev py3-pip py3-virtualenv \
   && npm ci --omit=dev \
-  && apk del python3 make g++
+  && virtualenv /app/satel-venv \
+  && /app/satel-venv/bin/pip install --no-cache-dir -r /tmp/satel-requirements.txt \
+  && rm -f /tmp/satel-requirements.txt \
+  && apk del make g++ python3-dev gcc musl-dev libffi-dev py3-pip py3-virtualenv
+COPY satel/__init__.py satel/app.py satel/config_schema.py satel/encryption.py satel/protocol.py /app/satel/
 COPY --from=backend-build /app/dist ./dist
 COPY --from=flutter /src/app/build/web /app/web
 COPY --from=flutter /tmp/app_version.txt /app/APP_VERSION

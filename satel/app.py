@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -37,7 +38,7 @@ logging.basicConfig(
 log = logging.getLogger("satel.app")
 
 _HERE       = Path(__file__).parent
-CONFIG_FILE = _HERE / "config.json"
+CONFIG_FILE = Path(os.environ.get("SATEL_CONFIG_PATH") or _HERE / "config.json")
 
 _client: SatelClient | None = None
 _config: SatelConfig | None = None
@@ -61,6 +62,7 @@ def _load_config() -> SatelConfig | None:
 
 
 def _save_config(cfg: SatelConfig) -> None:
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(cfg.model_dump_json(indent=2), encoding="utf-8")
 
 

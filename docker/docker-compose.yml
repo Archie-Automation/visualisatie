@@ -28,6 +28,10 @@ services:
       - WEB_ROOT=/app/web
       - GO2RTC_CONFIG_PATH=/media/go2rtc.yaml
       - GO2RTC_AUTO_START=1
+      - SATEL_AUTO_START=1
+      - SATEL_DIR=/app
+      - SATEL_PYTHON=/app/satel-venv/bin/python
+      - SATEL_CONFIG_PATH=/data/satel-config.json
       - LOG_STORE_PATH=/data/logs.db
       - HVAC_LOCK_STORE_PATH=/data/hvac-locks.json
       - SPOTIFY_STORE_PATH=/data/spotify.json

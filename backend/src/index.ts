@@ -17,6 +17,7 @@ import { attachWebSocket } from "./ws";
 import { writeGo2rtcConfig } from "./cameras";
 import { startCameraSnapshotWarmer } from "./cameraSnapshot";
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
+import { startSatelService } from "./satelBridge";
 import { MediaManager } from "./media/manager";
 import { attachMediaKnxBridge } from "./media/knxBridge";
 import { LutronIntegrationManager } from "./lutron/manager";
@@ -48,6 +49,7 @@ function main() {
     logger.warn({ err }, "go2rtc-config schrijven mislukt - backend start verder zonder");
   }
   syncGo2rtcProcessAfterConfigWritten(go2rtcYaml);
+  startSatelService();
 
   const knxEnabled = cfg.knx !== undefined && cfg.knx.enabled !== false;
   const host = process.env.KNX_GATEWAY_HOST ?? cfg.knx?.gateway?.host ?? "127.0.0.1";

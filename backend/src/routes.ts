@@ -18,7 +18,8 @@ import {
   writeSessionCookie,
   type AuthedRequest
 } from "./auth";
-import { isStaffRole, normalizeRole } from "./roles";
+import { isInstallerRole, isStaffRole, normalizeRole } from "./roles";
+import { proxySatel, satelOpLevel } from "./satelBridge";
 import {
   assertUsersMutation,
   canonicalizeStoredUser,
@@ -784,6 +785,21 @@ export function buildRouter(
       houseFunctionAllowed(u?.access, "alarm")
     );
   }
+
+  r.all("/satel/:op", requireAuth, (req: AuthedRequest, res) => {
+    const op = req.params.op;
+    const level = satelOpLevel(req.method, op);
+    if (!level) {
+      res.status(404).json({ detail: "Onbekende alarmopdracht." });
+      return;
+    }
+    const ok = level === "installer" ? isInstallerRole(req.user?.role) : alarmAllowed(req);
+    if (!ok) {
+      res.status(403).json({ detail: "Geen toegang tot het alarm." });
+      return;
+    }
+    void proxySatel(req, res, op);
+  });
 
   /** Naam van het ingelogde account, voor de begroeting na uitschakelen met de huiscode. */
   function accountName(req: AuthedRequest): string | undefined {

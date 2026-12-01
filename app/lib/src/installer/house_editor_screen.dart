@@ -9969,7 +9969,11 @@ class _SatelConnectionCardState extends ConsumerState<_SatelConnectionCard> {
       _error = null;
       _success = null;
     });
-    final result = await saveSatelConnection(host: host, port: port);
+    final result = await saveSatelConnection(
+      host: host,
+      port: port,
+      token: ref.read(authProvider).token,
+    );
     if (!mounted) return;
     setState(() {
       _saving = false;
@@ -10083,7 +10087,8 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
       _error = null;
       _ok = null;
     });
-    final result = await discoverSatelPanel();
+    final result =
+        await discoverSatelPanel(token: ref.read(authProvider).token);
     if (!mounted) return;
     if (!result.ok || result.data == null) {
       setState(() {
@@ -10502,7 +10507,10 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
   Future<void> _save() async {
     if (_local == null) return;
     setState(() { _saving = true; _error = null; });
-    final result = await saveSatelZones(_local!);
+    final result = await saveSatelZones(
+      _local!,
+      token: ref.read(authProvider).token,
+    );
     if (!mounted) return;
     setState(() => _saving = false);
     if (!result.ok) {
@@ -10771,7 +10779,8 @@ class _SatelPinCardState extends ConsumerState<_SatelPinCard> {
       return;
     }
     setState(() { _saving = true; _error = null; _success = null; });
-    final result = await saveSatelPin(p1);
+    final result =
+        await saveSatelPin(p1, token: ref.read(authProvider).token);
     if (!mounted) return;
     setState(() {
       _saving = false;
@@ -10910,7 +10919,10 @@ class _SatelEncryptionCardState extends ConsumerState<_SatelEncryptionCard> {
 
   Future<void> _saveKey(String key) async {
     setState(() { _saving = true; _error = null; _success = null; });
-    final result = await saveSatelEncryptionKey(key);
+    final result = await saveSatelEncryptionKey(
+      key,
+      token: ref.read(authProvider).token,
+    );
     if (!mounted) return;
     setState(() {
       _saving = false;

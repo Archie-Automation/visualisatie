@@ -1,33 +1,59 @@
 /// Satel INTEGRA alarm integration — data models, polling provider, and
 /// arm/disarm commands.
 ///
-/// The Satel Python FastAPI service runs separately (default port 8001).
-/// Set SATEL_BASE at build time to point to a different address:
-///   flutter build web --dart-define=SATEL_BASE=https://myhome.local:8001
+/// Normal traffic goes through the main backend proxy at `$apiBase/api/satel/…`
+/// (auth required). The Python service itself stays on 127.0.0.1:8001.
+///
+/// Direct Python access (local satel-only debug):
+///   flutter run --dart-define=SATEL_BASE=http://localhost:8001
 library;
 
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'api.dart'; // authProvider
+import 'api.dart'; // authProvider, apiBase
 import 'demo/demo_session.dart';
 
 // ---------------------------------------------------------------------------
 // Base URL
 // ---------------------------------------------------------------------------
 
+/// Base for Satel paths (`/satel/<op>`). Defaults to the authenticated
+/// backend proxy; override with SATEL_BASE only for direct Python access.
 String get satelBase {
-  if (kIsWeb && kReleaseMode) {
-    final origin = Uri.base.origin;
-    return origin.endsWith('/') ? origin.substring(0, origin.length - 1) : origin;
+  const override = String.fromEnvironment('SATEL_BASE');
+  if (override.isNotEmpty) {
+    return override.endsWith('/')
+        ? override.substring(0, override.length - 1)
+        : override;
   }
-  return const String.fromEnvironment('SATEL_BASE',
-      defaultValue: 'http://localhost:8001');
+  return '$apiBase/api';
+}
+
+Map<String, String> _satelHeaders({String? token, bool jsonBody = false}) {
+  final headers = <String, String>{};
+  if (jsonBody) headers['content-type'] = 'application/json';
+  if (token != null && token.isNotEmpty) {
+    headers['authorization'] = 'Bearer $token';
+  }
+  return headers;
+}
+
+/// FastAPI `{detail}` when present; never throws on HTML/plain bodies.
+String? _satelErrorDetail(String body) {
+  if (body.isEmpty) return null;
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map) {
+      final detail = decoded['detail'];
+      if (detail is String && detail.isNotEmpty) return detail;
+    }
+  } catch (_) {}
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -606,10 +632,11 @@ class _SatelStatusNotifier extends Notifier<SatelStatus> {
 
   Future<void> _poll(String? token) async {
     try {
-      final headers = <String, String>{};
-      if (token != null) headers['authorization'] = 'Bearer $token';
       final res = await http
-          .get(Uri.parse('$satelBase/satel/status'), headers: headers)
+          .get(
+            Uri.parse('$satelBase/satel/status'),
+            headers: _satelHeaders(token: token),
+          )
           .timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
         state = SatelStatus.fromJson(
@@ -648,15 +675,13 @@ Future<({bool ok, String? error})> _satelAction(
   String? token,
 }) async {
   try {
-    final headers = <String, String>{'content-type': 'application/json'};
-    if (token != null) headers['authorization'] = 'Bearer $token';
     final body = <String, dynamic>{'partition': partition};
     if (mode != null) body['mode'] = mode;
     if (pin != null && pin.isNotEmpty) body['pin'] = pin;
     final res = await http
         .post(
           Uri.parse('$satelBase$path'),
-          headers: headers,
+          headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 6));
@@ -664,11 +689,10 @@ Future<({bool ok, String? error})> _satelAction(
     if (res.statusCode == 401 || res.statusCode == 403) {
       return (ok: false, error: 'Ongeldige code');
     }
-    final resBody = res.body;
-    final msg = resBody.isNotEmpty
-        ? ((jsonDecode(resBody) as Map<String, dynamic>)['detail'] as String?)
-        : null;
-    return (ok: false, error: msg ?? 'Uitschakelen mislukt.');
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'Uitschakelen mislukt.',
+    );
   } catch (e) {
     return (ok: false, error: 'Verbinding met alarm mislukt.');
   }
@@ -681,23 +705,20 @@ Future<({bool ok, String? error})> satelBypass(
     return DemoAlarm.instance.tryBypass(zones, bypass: bypass, pin: pin);
   }
   try {
-    final headers = <String, String>{'content-type': 'application/json'};
-    if (token != null) headers['authorization'] = 'Bearer $token';
     final body = <String, dynamic>{'zones': zones, 'bypass': bypass};
     if (pin != null && pin.isNotEmpty) body['pin'] = pin;
     final res = await http
         .post(
           Uri.parse('$satelBase/satel/bypass'),
-          headers: headers,
+          headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 6));
     if (res.statusCode == 204) return (ok: true, error: null);
-    final resBody = res.body;
-    final msg = resBody.isNotEmpty
-        ? ((jsonDecode(resBody) as Map<String, dynamic>)['detail'] as String?)
-        : null;
-    return (ok: false, error: msg ?? 'HTTP ${res.statusCode}');
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
   } catch (e) {
     return (ok: false, error: e.toString());
   }
@@ -735,9 +756,12 @@ final satelServiceConfigProvider =
   final mainCfg = await ref.watch(satelMainConfigProvider.future);
 
   try {
-    // Try the Satel Python service for live has_pin + host info.
+    // Live host/PIN/zones via authenticated backend → Python proxy.
     final res = await http
-        .get(Uri.parse('$satelBase/satel/config'))
+        .get(
+          Uri.parse('$satelBase/satel/config'),
+          headers: _satelHeaders(token: token),
+        )
         .timeout(const Duration(seconds: 3));
     if (res.statusCode == 200) {
       final cfg = SatelServiceConfig.fromJson(
@@ -799,7 +823,7 @@ Future<({bool ok, String? error})> saveSatelPartitions(
     await http
         .post(
           Uri.parse('$satelBase/satel/config'),
-          headers: {'content-type': 'application/json'},
+          headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode({
             'host': 'keep',
             'partitions': partitions.map((p) => p.toJson()).toList(),
@@ -815,21 +839,21 @@ Future<({bool ok, String? error})> saveSatelPartitions(
 Future<({bool ok, String? error})> saveSatelConnection({
   required String host,
   required int port,
+  String? token,
 }) async {
   try {
     final res = await http
         .post(
           Uri.parse('$satelBase/satel/config'),
-          headers: {'content-type': 'application/json'},
+          headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode({'host': host.trim(), 'port': port}),
         )
         .timeout(const Duration(seconds: 6));
     if (res.statusCode == 204) return (ok: true, error: null);
-    final body = res.body;
-    final msg = body.isNotEmpty
-        ? ((jsonDecode(body) as Map<String, dynamic>)['detail'] as String?)
-        : null;
-    return (ok: false, error: msg ?? 'HTTP ${res.statusCode}');
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
   } catch (e) {
     return (ok: false, error: e.toString());
   }
@@ -838,12 +862,12 @@ Future<({bool ok, String? error})> saveSatelConnection({
 /// Save the zone → sensor → room mapping to the Satel service.
 /// Sends `host: 'keep'` so the service preserves host/partitions/PIN.
 Future<({bool ok, String? error})> saveSatelZones(
-    List<SatelZoneMapping> zones) async {
+    List<SatelZoneMapping> zones, {String? token}) async {
   try {
     final res = await http
         .post(
           Uri.parse('$satelBase/satel/config'),
-          headers: {'content-type': 'application/json'},
+          headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode({
             'host': 'keep',
             'zone_mapping': zones.map((z) => z.toJson()).toList(),
@@ -851,11 +875,10 @@ Future<({bool ok, String? error})> saveSatelZones(
         )
         .timeout(const Duration(seconds: 6));
     if (res.statusCode == 204) return (ok: true, error: null);
-    final body = res.body;
-    final msg = body.isNotEmpty
-        ? ((jsonDecode(body) as Map<String, dynamic>)['detail'] as String?)
-        : null;
-    return (ok: false, error: msg ?? 'HTTP ${res.statusCode}');
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
   } catch (e) {
     return (ok: false, error: e.toString());
   }
@@ -864,21 +887,21 @@ Future<({bool ok, String? error})> saveSatelZones(
 /// Set or clear the AES integration key on the Satel service.
 /// Pass an empty string to disable encryption (plain-text connection).
 /// The key is write-only: the server never returns it via the API.
-Future<({bool ok, String? error})> saveSatelEncryptionKey(String key) async {
+Future<({bool ok, String? error})> saveSatelEncryptionKey(
+    String key, {String? token}) async {
   try {
     final res = await http
         .post(
           Uri.parse('$satelBase/satel/config'),
-          headers: {'content-type': 'application/json'},
+          headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode({'host': 'keep', 'integration_key': key}),
         )
         .timeout(const Duration(seconds: 6));
     if (res.statusCode == 204) return (ok: true, error: null);
-    final body = res.body;
-    final msg = body.isNotEmpty
-        ? ((jsonDecode(body) as Map<String, dynamic>)['detail'] as String?)
-        : null;
-    return (ok: false, error: msg ?? 'HTTP ${res.statusCode}');
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
   } catch (e) {
     return (ok: false, error: e.toString());
   }
@@ -886,10 +909,13 @@ Future<({bool ok, String? error})> saveSatelEncryptionKey(String key) async {
 
 /// Read partition + zone names from the panel. Does not save.
 Future<({bool ok, String? error, SatelDiscoverResult? data})>
-    discoverSatelPanel() async {
+    discoverSatelPanel({String? token}) async {
   try {
     final res = await http
-        .get(Uri.parse('$satelBase/satel/discover'))
+        .get(
+          Uri.parse('$satelBase/satel/discover'),
+          headers: _satelHeaders(token: token),
+        )
         .timeout(const Duration(seconds: 90));
     if (res.statusCode == 200) {
       return (
@@ -899,16 +925,11 @@ Future<({bool ok, String? error, SatelDiscoverResult? data})>
             jsonDecode(res.body) as Map<String, dynamic>),
       );
     }
-    final body = res.body;
-    String? msg;
-    if (body.isNotEmpty) {
-      try {
-        msg = (jsonDecode(body) as Map<String, dynamic>)['detail'] as String?;
-      } catch (_) {
-        msg = null;
-      }
-    }
-    return (ok: false, error: msg ?? 'HTTP ${res.statusCode}', data: null);
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+      data: null,
+    );
   } catch (e) {
     return (ok: false, error: e.toString(), data: null);
   }
@@ -916,21 +937,21 @@ Future<({bool ok, String? error, SatelDiscoverResult? data})>
 
 /// Set or overwrite the stored arm/disarm PIN on the server.
 /// The PIN is write-only: the server never returns it via the API.
-Future<({bool ok, String? error})> saveSatelPin(String pin) async {
+Future<({bool ok, String? error})> saveSatelPin(
+    String pin, {String? token}) async {
   try {
     final res = await http
         .post(
           Uri.parse('$satelBase/satel/pin'),
-          headers: {'content-type': 'application/json'},
+          headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode({'pin': pin}),
         )
         .timeout(const Duration(seconds: 6));
     if (res.statusCode == 204) return (ok: true, error: null);
-    final body = res.body;
-    final msg = body.isNotEmpty
-        ? ((jsonDecode(body) as Map<String, dynamic>)['detail'] as String?)
-        : null;
-    return (ok: false, error: msg ?? 'HTTP ${res.statusCode}');
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
   } catch (e) {
     return (ok: false, error: e.toString());
   }
