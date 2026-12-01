@@ -139,54 +139,15 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
     return result;
   }
 
-  Future<String?> _pickMode() {
-    return showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: LuxeColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
-              child: Text(
-                'Kies inschakelmodus',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: LuxeColors.ink,
-                ),
-              ),
-            ),
-            for (final mode in const [
-              ('aanwezig', 'Aanwezig'),
-              ('afwezig', 'Afwezig'),
-            ])
-              ListTile(
-                leading: Icon(Icons.shield_outlined, color: LuxeColors.brass),
-                title: Text(mode.$2, style: TextStyle(color: LuxeColors.ink)),
-                onTap: () => Navigator.of(ctx).pop(mode.$1),
-              ),
-            const SizedBox(height: 10),
-          ],
-        ),
-      ),
-    );
+  Future<void> _armKnx(String mode) async {
+    if (_pin.length < _minPin || _busy) return;
+    await _run(knxAlarmArm(mode, _pin, ref.read(authProvider).token));
   }
 
-  Future<void> _confirm(KnxAlarmStatus status) async {
+  Future<void> _disarmKnx() async {
     if (_pin.length < _minPin || _busy) return;
-    final token = ref.read(authProvider).token;
-    if (status.phase == 'off') {
-      final mode = await _pickMode();
-      if (mode == null || !mounted) return;
-      await _run(knxAlarmArm(mode, _pin, token));
-      return;
-    }
-    final result = await _run(knxAlarmDisarm(_pin, token));
+    final result =
+        await _run(knxAlarmDisarm(_pin, ref.read(authProvider).token));
     if (result != null && result.ok && mounted) {
       _greet(result.status?['by'] as String?);
     }
@@ -312,7 +273,6 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
                     busy: _busy,
                     feedback: _feedback,
                     canConfirm: _pin.length >= _minPin,
-                    arming: status.phase == 'off',
                     onDigit: (d) {
                       if (_pin.length >= _maxPin) return;
                       setState(() {
@@ -324,7 +284,26 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
                       if (_pin.isEmpty) return;
                       setState(() => _pin = _pin.substring(0, _pin.length - 1));
                     },
-                    onConfirm: () => _confirm(status),
+                    actions: status.phase == 'off'
+                        ? [
+                            AlarmConfirmAction(
+                              label: 'Inschakelen · Aanwezig',
+                              arming: true,
+                              onPressed: () => _armKnx('aanwezig'),
+                            ),
+                            AlarmConfirmAction(
+                              label: 'Inschakelen · Afwezig',
+                              arming: true,
+                              onPressed: () => _armKnx('afwezig'),
+                            ),
+                          ]
+                        : [
+                            AlarmConfirmAction(
+                              label: 'Uitschakelen',
+                              arming: false,
+                              onPressed: _disarmKnx,
+                            ),
+                          ],
                   ),
                   const SizedBox(height: 16),
                 ],
@@ -349,7 +328,6 @@ class _AlarmBody extends ConsumerStatefulWidget {
 }
 
 class _AlarmBodyState extends ConsumerState<_AlarmBody> {
-  int _selectedPartitionIdx = 0;
   String _pin = '';
   bool _busy = false;
   String? _feedback;
@@ -378,6 +356,42 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     return const [SatelArmMode(mode: 0, name: 'Volledig')];
   }
 
+  /// Installer-config + live state: alle geconfigureerde blokken blijven zichtbaar.
+  List<SatelPartitionInfo> _resolvedPartitions(SatelStatus status) {
+    final liveByNum = {for (final p in status.partitions) p.number: p};
+    final mainParts =
+        ref.read(satelMainConfigProvider).value?.partitions ?? const [];
+    final svcParts =
+        ref.read(satelServiceConfigProvider).value?.partitions ?? const [];
+    final cfg = mainParts.isNotEmpty ? mainParts : svcParts;
+    if (cfg.isEmpty) return List.of(status.partitions);
+
+    final seen = <int>{};
+    final out = <SatelPartitionInfo>[];
+    for (final c in cfg) {
+      seen.add(c.number);
+      final live = liveByNum[c.number];
+      out.add(
+        live != null
+            ? SatelPartitionInfo(
+                number: live.number,
+                name: c.name,
+                state: live.state,
+                exitFinal: live.exitFinal,
+              )
+            : SatelPartitionInfo(
+                number: c.number,
+                name: c.name,
+                state: SatelPartitionState.disarmed,
+              ),
+      );
+    }
+    for (final p in status.partitions) {
+      if (seen.add(p.number)) out.add(p);
+    }
+    return out;
+  }
+
   Future<void> _toggleArm(SatelPartitionInfo partition) async {
     if (_pin.length < _minPinLen) return;
     final token = ref.read(authProvider).token;
@@ -389,12 +403,11 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       return;
     }
 
-    // Arming: let the user pick a mode when more than one is configured.
     final modes = _armModesFor(partition.number);
-    int mode = modes.isNotEmpty ? modes.first.mode : 0;
+    var mode = modes.isNotEmpty ? modes.first.mode : 0;
     if (modes.length > 1) {
       final chosen = await _pickArmMode(modes);
-      if (chosen == null) return; // cancelled
+      if (chosen == null) return;
       mode = chosen;
     }
     await _runAction(
@@ -435,17 +448,18 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     );
   }
 
-  Future<void> _runAction(
+  Future<bool> _runAction(
       Future<({bool ok, String? error})> Function() action) async {
     setState(() { _busy = true; _feedback = null; });
     final result = await action();
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() {
       _busy = false;
       _pin  = '';
       _feedback = result.ok ? null : (result.error ?? 'Onbekende fout.');
     });
     if (result.ok) HapticFeedback.lightImpact();
+    return result.ok;
   }
 
   Future<void> _toggleBypass(SatelZone zone) =>
@@ -481,34 +495,11 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(satelStatusProvider);
-
-    // Use live partitions when connected; otherwise fall back to the
-    // installer-configured partition names (house.json) so the screen still
-    // shows the correct structure before/without a live connection.
-    List<SatelPartitionInfo> partitions = status.partitions;
-    if (partitions.isEmpty) {
-      final mainParts = ref.watch(satelMainConfigProvider).value?.partitions;
-      final svcParts  = ref.watch(satelServiceConfigProvider).value?.partitions;
-      final cfgParts  = (mainParts != null && mainParts.isNotEmpty)
-          ? mainParts
-          : svcParts;
-      if (cfgParts != null && cfgParts.isNotEmpty) {
-        partitions = cfgParts
-            .map((p) => SatelPartitionInfo(
-                  number: p.number,
-                  name: p.name,
-                  state: SatelPartitionState.disarmed,
-                ))
-            .toList();
-      }
-    }
+    // Watch configs so installer partition names refresh the button list.
+    ref.watch(satelMainConfigProvider);
+    ref.watch(satelServiceConfigProvider);
+    final partitions = _resolvedPartitions(status);
     final hp = context.hPad;
-
-    if (_selectedPartitionIdx >= partitions.length && partitions.isNotEmpty) {
-      _selectedPartitionIdx = 0;
-    }
-    final partition =
-        partitions.isNotEmpty ? partitions[_selectedPartitionIdx] : null;
 
     return Column(
       children: [
@@ -528,38 +519,37 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
               child: Column(
                 children: [
                   const SizedBox(height: 20),
-                  if (partitions.length > 1) ...[
-                    _PartitionTabBar(
-                      partitions: partitions,
-                      selectedIdx: _selectedPartitionIdx,
-                      onSelect: (i) => setState(() {
-                        _selectedPartitionIdx = i;
-                        _feedback = null;
-                        _pin = '';
-                      }),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  _PartitionCard(
-                    partition: partition ??
-                        const SatelPartitionInfo(
-                          number: 1,
-                          name: '—',
-                          state: SatelPartitionState.disarmed,
-                        ),
-                  ),
+                  if (partitions.isEmpty)
+                    const _PartitionCard(
+                      partition: SatelPartitionInfo(
+                        number: 1,
+                        name: '—',
+                        state: SatelPartitionState.disarmed,
+                      ),
+                    )
+                  else
+                    for (var i = 0; i < partitions.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      _PartitionCard(partition: partitions[i]),
+                    ],
                   const SizedBox(height: 28),
                   AlarmPinSection(
                     pin: _pin,
                     busy: _busy,
                     feedback: _feedback,
                     canConfirm: _pin.length >= _minPinLen,
-                    partition: partition,
                     onDigit: _digit,
                     onBackspace: _backspace,
-                    onConfirm: partition != null
-                        ? () => _toggleArm(partition)
-                        : null,
+                    actions: [
+                      for (final p in partitions)
+                        AlarmConfirmAction(
+                          label: (p.isDisarmed || p.isExitDelay)
+                              ? 'Inschakelen · ${p.name}'
+                              : 'Uitschakelen · ${p.name}',
+                          arming: p.isDisarmed || p.isExitDelay,
+                          onPressed: () => _toggleArm(p),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 16),
                 ],
@@ -574,84 +564,6 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           onBypassAll: (zones) => _bypassZones(zones, bypass: true),
         ),
       ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Partition tab bar
-// ---------------------------------------------------------------------------
-
-class _PartitionTabBar extends StatelessWidget {
-  const _PartitionTabBar({
-    required this.partitions,
-    required this.selectedIdx,
-    required this.onSelect,
-  });
-
-  final List<SatelPartitionInfo> partitions;
-  final int selectedIdx;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: List.generate(partitions.length, (i) {
-          final p        = partitions[i];
-          final selected = i == selectedIdx;
-          final cfg      = _stateConfig(p.state, dark: dark);
-          final fill = selected
-              ? Color.alphaBlend(
-                  cfg.color.withValues(alpha: dark ? 0.22 : 0.12),
-                  LuxeColors.surface,
-                )
-              : LuxeColors.surface;
-          final rim = selected
-              ? LuxeBorders.solid(
-                  cfg.color.withValues(alpha: dark ? 0.75 : 0.55),
-                )
-              : LuxeBorders.solid(
-                  LuxeColors.ink.withValues(alpha: dark ? 0.22 : 0.14),
-                );
-          return GestureDetector(
-            onTap: () => onSelect(i),
-            child: AnimatedContainer(
-              duration: Duration(milliseconds: 200),
-              margin: const EdgeInsets.only(right: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              decoration: BoxDecoration(
-                color: fill,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: rim, width: selected ? 1.5 : 1),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    p.name,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: selected ? LuxeColors.ink : LuxeColors.inkSoft,
-                    ),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    cfg.label,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: selected ? cfg.color : LuxeColors.inkFaint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }),
-      ),
     );
   }
 }

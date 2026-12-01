@@ -1,9 +1,21 @@
 import 'package:flutter/material.dart';
 
-import '../../satel_api.dart';
 import '../../theme.dart';
 
-/// Zelfde codepaneel als het Satel-alarm: punten, toetsen, in- of uitschakelen.
+/// Eén bevestigingsknop onder het codepaneel (per partitie/blok).
+class AlarmConfirmAction {
+  const AlarmConfirmAction({
+    required this.label,
+    required this.arming,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool arming;
+  final VoidCallback? onPressed;
+}
+
+/// Zelfde codepaneel als het Satel-alarm: punten, toetsen, in-/uitschakelen.
 class AlarmPinSection extends StatelessWidget {
   const AlarmPinSection({
     super.key,
@@ -13,31 +25,25 @@ class AlarmPinSection extends StatelessWidget {
     required this.canConfirm,
     required this.onDigit,
     required this.onBackspace,
-    required this.onConfirm,
-    this.partition,
-    this.arming,
+    required this.actions,
   });
 
   final String pin;
   final bool busy;
   final String? feedback;
   final bool canConfirm;
-  final SatelPartitionInfo? partition;
-
-  /// Zet dit alleen als de knop niet uit de partitiestatus mag komen.
-  final bool? arming;
   final ValueChanged<String> onDigit;
   final VoidCallback onBackspace;
-  final VoidCallback? onConfirm;
+  final List<AlarmConfirmAction> actions;
+
+  static const _arm = Color(0xFFD64545);
+  static const _disarm = Color(0xFF4CAF50);
 
   @override
   Widget build(BuildContext context) {
-    final doArm = arming ??
-        (partition == null ||
-            partition!.isDisarmed ||
-            partition!.isExitDelay);
-    final label = doArm ? 'Inschakelen' : 'Uitschakelen';
-    final color = doArm ? const Color(0xFFD64545) : const Color(0xFF4CAF50);
+    final accent = actions.isEmpty
+        ? _arm
+        : (actions.every((a) => !a.arming) ? _disarm : _arm);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 320),
@@ -62,7 +68,7 @@ class AlarmPinSection extends StatelessWidget {
                       height: 12,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: color,
+                        color: accent,
                       ),
                     ),
                   ),
@@ -72,50 +78,14 @@ class AlarmPinSection extends StatelessWidget {
           const SizedBox(height: 16),
           AlarmNumPad(onDigit: onDigit, onBackspace: onBackspace),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: Material(
-              color: canConfirm
-                  ? color.withValues(alpha: 0.12)
-                  : LuxeColors.surfaceDim,
-              borderRadius: BorderRadius.circular(16),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: (busy || !canConfirm || onConfirm == null)
-                    ? null
-                    : onConfirm,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: canConfirm
-                          ? color.withValues(alpha: 0.40)
-                          : LuxeColors.line,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: busy
-                      ? SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: color,
-                          ),
-                        )
-                      : Text(
-                          label,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: canConfirm ? color : LuxeColors.inkFaint,
-                          ),
-                        ),
-                ),
-              ),
+          for (var i = 0; i < actions.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _ConfirmButton(
+              action: actions[i],
+              busy: busy,
+              canConfirm: canConfirm,
             ),
-          ),
+          ],
           if (feedback != null) ...[
             const SizedBox(height: 10),
             Text(
@@ -128,6 +98,73 @@ class AlarmPinSection extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _ConfirmButton extends StatelessWidget {
+  const _ConfirmButton({
+    required this.action,
+    required this.busy,
+    required this.canConfirm,
+  });
+
+  final AlarmConfirmAction action;
+  final bool busy;
+  final bool canConfirm;
+
+  static const _arm = Color(0xFFD64545);
+  static const _disarm = Color(0xFF4CAF50);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = action.arming ? _arm : _disarm;
+    final enabled = canConfirm && !busy && action.onPressed != null;
+
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: Material(
+        color: enabled
+            ? color.withValues(alpha: 0.12)
+            : LuxeColors.surfaceDim,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: enabled ? action.onPressed : null,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: enabled
+                    ? color.withValues(alpha: 0.40)
+                    : LuxeColors.line,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: busy
+                ? SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: color,
+                    ),
+                  )
+                : Text(
+                    action.label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: enabled ? color : LuxeColors.inkFaint,
+                    ),
+                  ),
+          ),
+        ),
       ),
     );
   }
