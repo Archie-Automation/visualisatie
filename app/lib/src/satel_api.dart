@@ -391,17 +391,41 @@ bool satelPartitionsArePlaceholder(List<SatelPartitionConfig> partitions) =>
     partitions.first.number == 1 &&
     partitions.first.name == 'Geheel huis';
 
+/// True when [name] is empty, a factory default, or looks like a knoptekst
+/// accidentally stored as partition name (Aanwezig/Afwezig/…).
+bool satelPartitionNameIsGeneric(String name, int number) {
+  final t = name.trim().toLowerCase();
+  if (t.isEmpty) return true;
+  if (t == 'geheel huis') return true;
+  if (t == 'partitie $number' || t == 'partition $number') return true;
+  if (RegExp(r'^partitie\s*\d+$').hasMatch(t)) return true;
+  // Arm-mode button labels must never stick as partition titles.
+  const knopLabels = {
+    'aanwezig',
+    'afwezig',
+    'nacht',
+    'deel 1',
+    'deel 2',
+    'volledig',
+    'modus 0',
+    'modus 1',
+    'modus 2',
+    'modus 3',
+  };
+  return knopLabels.contains(t);
+}
+
 /// Merge a panel dump into the installer list.
 ///
-/// Names (and newly found numbers) come from the panel. Existing arm-mode
-/// buttons are kept; new partitions get [kDefaultSatelArmModes].
+/// - New partition numbers → added with panel name + default knoppen.
+/// - Existing rows keep their name and arm-mode buttons, unless the stored
+///   name is generic/corrupt (then the panel name wins).
 List<SatelPartitionConfig> mergeImportedSatelPartitions(
   List<SatelPartitionConfig> existing,
   List<SatelPartitionConfig> discovered,
 ) {
   if (discovered.isEmpty) return List.of(existing);
   if (existing.isEmpty || satelPartitionsArePlaceholder(existing)) {
-    // Panel only supplies names — app button labels are installer defaults.
     return [
       for (final p in discovered)
         SatelPartitionConfig(
@@ -417,18 +441,21 @@ List<SatelPartitionConfig> mergeImportedSatelPartitions(
   for (final d in discovered) {
     seen.add(d.number);
     final prev = prevByNum[d.number];
-    final name = d.name.trim().isNotEmpty ? d.name.trim() : (prev?.name ?? d.name);
+    final panelName =
+        d.name.trim().isEmpty ? 'Partitie ${d.number}' : d.name.trim();
     if (prev == null) {
       out.add(SatelPartitionConfig(
         number: d.number,
-        name: name,
+        name: panelName,
         armModes: kDefaultSatelArmModes,
       ));
+    } else if (satelPartitionNameIsGeneric(prev.name, prev.number)) {
+      out.add(prev.copyWith(name: panelName));
     } else {
-      out.add(prev.copyWith(name: name));
+      // Keep installer label (e.g. Woning / Kantoor) and knoppen.
+      out.add(prev);
     }
   }
-  // Keep manually added partitions that the panel did not report.
   for (final p in existing) {
     if (seen.add(p.number)) out.add(p);
   }

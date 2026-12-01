@@ -10207,8 +10207,9 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _formEpoch++;
       _local = mergeImportedSatelPartitions(_local!, data.partitions);
       _info =
-          '${data.partitions.length} partities uit alarmcentrale overgenomen '
-          '(namen bijgewerkt). Nog Opslaan om te bewaren.';
+          '${data.partitions.length} partities uit alarmcentrale. '
+          'Bestaande namen (bijv. Woning) blijven; alleen lege/foutieve '
+          'namen worden vernieuwd. Nog Opslaan om te bewaren.';
       _error = null;
     });
     return true;
@@ -10416,9 +10417,9 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           ...List.generate(list.length, (i) {
             final p = list[i];
             return Padding(
-              key: ValueKey(
-                'satel-p-$_formEpoch-${p.number}-${p.name}-$i',
-              ),
+              // Epoch only — do not put [name] in the key (typing would remount
+              // the field and can mix knoptekst into the partitienaam).
+              key: ValueKey('satel-p-$_formEpoch-${p.number}-$i'),
               padding: const EdgeInsets.only(bottom: 14),
               child: _PartitionEditorCard(
                 partition: p,
@@ -10503,6 +10504,7 @@ class _PartitionEditorCard extends StatelessWidget {
               SizedBox(
                 width: 56,
                 child: TextFormField(
+                  key: ValueKey('satel-pn-${partition.number}'),
                   initialValue: '${partition.number}',
                   enabled: enabled,
                   keyboardType: TextInputType.number,
@@ -10518,9 +10520,12 @@ class _PartitionEditorCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: TextFormField(
+                  key: ValueKey('satel-pname-${partition.number}'),
                   initialValue: partition.name,
                   enabled: enabled,
-                  decoration: _satelCellDeco().copyWith(labelText: 'Naam'),
+                  decoration: _satelCellDeco().copyWith(
+                    labelText: 'Partitienaam',
+                  ),
                   onChanged: (v) => onChanged(partition.copyWith(name: v)),
                 ),
               ),
@@ -10534,7 +10539,7 @@ class _PartitionEditorCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Knoppen bedienpaneel',
+            'Knoppen bedienpaneel (los van de partitienaam)',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: LuxeColors.inkSoft,
                   fontWeight: FontWeight.w600,
@@ -10549,6 +10554,9 @@ class _PartitionEditorCard extends StatelessWidget {
                 Expanded(
                   flex: 2,
                   child: TextFormField(
+                    key: ValueKey(
+                      'satel-pbtn-${partition.number}-$j-${modes[j].mode}',
+                    ),
                     initialValue: modes[j].name,
                     enabled: enabled,
                     decoration: _satelCellDeco().copyWith(
@@ -10565,6 +10573,9 @@ class _PartitionEditorCard extends StatelessWidget {
                 Expanded(
                   flex: 3,
                   child: DropdownButtonFormField<int>(
+                    key: ValueKey(
+                      'satel-pmode-${partition.number}-$j-${modes[j].mode}',
+                    ),
                     initialValue: modes[j].mode,
                     isExpanded: true,
                     decoration: _satelCellDeco().copyWith(
