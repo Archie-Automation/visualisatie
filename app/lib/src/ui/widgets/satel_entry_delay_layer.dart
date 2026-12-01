@@ -1,6 +1,5 @@
-/// Piept tijdens in- en uitloop zoals Satel-bediendelen, en opent de
-/// alarmpagina bij inloop of alarm. Geen eigen scherm: dezelfde route als
-/// Systemen → Alarm.
+/// Piept tijdens in-/uitloop zoals Satel-bediendelen (ook voor KNX-alarm),
+/// en opent de alarmpagina bij inloop of alarm.
 library;
 
 import 'dart:async';
@@ -35,6 +34,7 @@ class SatelEntryDelayLayer extends ConsumerStatefulWidget {
 
 class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   Timer? _fastTimer;
+  Timer? _postAckTimer;
   String? _lastKey;
   String? _exitPhase; // 'slow' | 'fast'
   DateTime? _trackedDeadline;
@@ -42,8 +42,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   DateTime? _lastOpenAttempt;
   bool _openScheduled = false;
 
-  /// Satel: laatste 10 s uitloop = snelle korte piepen (cmd 0x10 / exitFinal).
+  /// Satel: laatste 10 s uitloop = snelle korte piepen.
   static const _exitFastTail = Duration(seconds: 10);
+  /// Na 3 korte piepen (arm-start) even wachten voor de uitloop-loop.
+  static const _afterArmAck = Duration(milliseconds: 520);
   static const _reopenEvery = Duration(seconds: 2);
 
   @override
@@ -58,12 +60,11 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   @override
   void dispose() {
     _fastTimer?.cancel();
+    _postAckTimer?.cancel();
     alarmDelayStop();
     super.dispose();
   }
 
-  /// Zelfde bestemming als Systemen → Alarm. `go` i.p.v. `push`: forceert het
-  /// paneel ook als een eerdere navigatie tijdens de listen faalde (Android).
   void _ensureAlarmPageOpen() {
     if (!mounted) return;
     final uri = widget.router.state.uri;
@@ -114,12 +115,12 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final knxEntry = knxOn && knx.phase == 'entry';
     final knxExit = knxOn && knx.phase == 'exit';
     final knxAlarm = knxOn && knx.phase == 'alarm';
+    final knxArmed = knxOn && knx.phase == 'armed';
     final satelEntry = satel.isEntryDelay;
     final needPanel = knxEntry || knxAlarm || satelEntry;
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
     final key = knxOn ? 'knx:${knx.phase}' : 'satel:${worst.name}';
 
-    // Zolang inloop/alarm actief is: paneel open houden / opnieuw forceren.
     if (needPanel) {
       _ensureAlarmPageOpen();
     }
@@ -130,43 +131,53 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
 
       _fastTimer?.cancel();
       _fastTimer = null;
+      _postAckTimer?.cancel();
+      _postAckTimer = null;
       _trackedDeadline = null;
       _panelDeadline = null;
       _exitPhase = null;
       alarmDelayStop();
 
-      if (knxEntry) {
-        // KNX heeft geen Satel-entry-patroon; zelfde inloop-piep gebruiken.
+      // Zelfde Satel-cadans voor KNX én Integra.
+      if (knxEntry || worst == SatelPartitionState.entryDelay) {
         alarmDelayEntry();
       } else if (knxExit) {
-        _startExit(deadline: _deadline(knx.deadlineMs), exitFinal: false);
-      } else if (worst == SatelPartitionState.entryDelay) {
-        alarmDelayEntry();
+        _beginExit(
+          expectedKey: key,
+          deadline: _deadline(knx.deadlineMs),
+          exitFinal: _deadlineInFinal(_deadline(knx.deadlineMs)),
+        );
       } else if (worst == SatelPartitionState.exitDelay) {
-        _startExit(
+        _beginExit(
+          expectedKey: key,
           deadline: satel.exitDeadline,
           exitFinal: satel.exitFinal,
         );
-      } else if (prev != null &&
-          key == 'knx:off' &&
-          prev.startsWith('knx:') &&
-          prev != 'knx:off') {
-        alarmDelayTriple();
-      } else if (prev != null && _turnedOff(prev, key)) {
-        // Satel bediendeel: 3 korte piepen bij uitschakelen / alarm wissen.
+      } else if (prev != null && _disarmed(prev, key)) {
+        // Uitschakelen / alarm wissen: 3 korte piepen.
         alarmDelayTriple();
       } else if (prev != null && _armedAfterExit(prev, key)) {
-        // Einde uitloop: 1 lange piep (zoals Satel).
+        // Einde uitloop: 1 lange piep.
         alarmDelayArmed();
+      } else if (prev != null && _armedInstant(prev, key, knxArmed, worst)) {
+        // Direct inschakelen (geen uitloop): 3 korte piepen.
+        alarmDelayTriple();
       }
     }
 
+    // Niet tijdens de 3 korte arm-piepen de uitloop-loop al starten.
+    if (_postAckTimer != null) {
+      return;
+    }
     if (!knxOn && worst == SatelPartitionState.exitDelay) {
-      _syncExitCountdown(satel);
+      _syncSatelExitCountdown(satel);
     } else if (knxExit) {
       final deadline = _deadline(knx.deadlineMs);
       if (deadline != _trackedDeadline) {
-        _armExitFast(deadline, exitFinal: false);
+        _armExitFast(
+          deadline,
+          exitFinal: _deadlineInFinal(deadline),
+        );
       }
     }
   }
@@ -174,15 +185,55 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   DateTime? _deadline(int? ms) =>
       ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
 
-  bool _turnedOff(String prev, String key) {
-    return key == 'satel:disarmed' &&
+  bool _deadlineInFinal(DateTime? deadline) {
+    if (deadline == null) return false;
+    return !deadline.difference(DateTime.now()).isNegative &&
+        deadline.difference(DateTime.now()) <= _exitFastTail;
+  }
+
+  bool _disarmed(String prev, String key) {
+    final knxOff = key == 'knx:off' &&
+        prev.startsWith('knx:') &&
+        prev != 'knx:off';
+    final satelOff = key == 'satel:disarmed' &&
         prev.startsWith('satel:') &&
         prev != 'satel:disarmed';
+    return knxOff || satelOff;
   }
 
   bool _armedAfterExit(String prev, String key) {
     return (prev == 'knx:exit' && key == 'knx:armed') ||
         (prev == 'satel:exitDelay' && key == 'satel:armed');
+  }
+
+  bool _armedInstant(
+    String prev,
+    String key,
+    bool knxArmed,
+    SatelPartitionState worst,
+  ) {
+    final knx = knxArmed && prev == 'knx:off' && key == 'knx:armed';
+    final satel = worst == SatelPartitionState.armed &&
+        prev == 'satel:disarmed' &&
+        key == 'satel:armed';
+    return knx || satel;
+  }
+
+  /// Satel: bij starten inschakelen eerst 3 korte piepen, daarna uitloop-loop.
+  void _beginExit({
+    required String expectedKey,
+    required DateTime? deadline,
+    required bool exitFinal,
+  }) {
+    alarmDelayTriple();
+    _postAckTimer?.cancel();
+    _postAckTimer = Timer(_afterArmAck, () {
+      if (!mounted || _lastKey != expectedKey) return;
+      _startExit(
+        deadline: deadline,
+        exitFinal: exitFinal || _deadlineInFinal(deadline),
+      );
+    });
   }
 
   void _startExit({required DateTime? deadline, required bool exitFinal}) {
@@ -194,10 +245,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     _armExitFast(deadline, exitFinal: false);
   }
 
-  void _syncExitCountdown(SatelStatus status) {
+  void _syncSatelExitCountdown(SatelStatus status) {
     if (status.worstState != SatelPartitionState.exitDelay) return;
 
-    // Paneel meldt zelf de laatste 10 s (0x10) — dat is leidend.
     if (status.exitFinal) {
       _setExitPhase('fast');
       return;
@@ -210,7 +260,6 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       return;
     }
 
-    // Geen deadline van de backend: als exitFinal nog niet komt, schat 8 s.
     if (_panelDeadline == null) {
       _panelDeadline = DateTime.now().add(const Duration(seconds: 8));
       _armExitFast(_panelDeadline, exitFinal: false);
