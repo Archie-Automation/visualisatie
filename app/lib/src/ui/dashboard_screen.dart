@@ -35,6 +35,7 @@ import 'scope_icons.dart';
 import 'widgets/luxe_backdrop.dart';
 import 'widgets/scene_strip.dart';
 import 'widgets/software_update_indicator.dart';
+import 'alarm_screen.dart' show satelDeviceConfig;
 import '../floor_order.dart';
 import '../building_order.dart';
 import '../room_order.dart';
@@ -3032,6 +3033,11 @@ class _RoomActivityBadges extends ConsumerWidget {
     final bus = ref.watch(busProvider);
     final mediaStates = ref.watch(mediaStateProvider);
     final fireplaceVirtual = ref.watch(fireplaceVirtualProvider);
+    final violatedZones = ref
+        .watch(satelStatusProvider)
+        .zonesForRoomId(room.id)
+        .where((z) => z.violated)
+        .toList();
 
     bool lightsOn = false;
     bool mediaPlaying = false;
@@ -3068,6 +3074,7 @@ class _RoomActivityBadges extends ConsumerWidget {
     final windowOpen = meldingWindow != null;
     final doorOpen = meldingDoor != null;
     final garageDoorOpen = meldingGarage != null;
+    final alarmActive = violatedZones.isNotEmpty;
 
     final any = lightsOn ||
         mediaPlaying ||
@@ -3076,7 +3083,8 @@ class _RoomActivityBadges extends ConsumerWidget {
         acOn ||
         windowOpen ||
         doorOpen ||
-        garageDoorOpen;
+        garageDoorOpen ||
+        alarmActive;
 
     if (!any) return const SizedBox.shrink();
 
@@ -3086,6 +3094,7 @@ class _RoomActivityBadges extends ConsumerWidget {
     final slot = phone ? 44.0 : 48.0;
     final badge = phone ? 28.0 : 34.0;
     final color = _statusGlyphColor();
+    const alarmColor = Color(0xFFD64545);
 
     Widget tap(Widget child, String categorySlug) => GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -3143,6 +3152,26 @@ class _RoomActivityBadges extends ConsumerWidget {
             ),
           if (mediaPlaying)
             tap(EqualizerIcon(size: glyph, color: color), 'audio'),
+          for (final z in violatedZones)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => appOpen(context, '/alarm'),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
+                child: SizedBox(
+                  width: badge,
+                  height: badge,
+                  child: Center(
+                    child: Icon(
+                      satelDeviceConfig(z.deviceType, true).icon,
+                      size: glyph,
+                      color: alarmColor,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

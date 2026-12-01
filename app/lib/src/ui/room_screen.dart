@@ -220,10 +220,10 @@ class _RoomStickyHeader extends SliverPersistentHeaderDelegate {
             children: [
               IgnorePointer(
                 child: Padding(
-                  // Extra rechts: sensor-icoontjes + favorietenster.
+                  // Extra rechts: grotere sensor-icoontjes + favorietenster.
                   padding: EdgeInsets.only(
                     left: HeaderIconButton.size + 8,
-                    right: HeaderIconButton.size + 8 + (isPhone ? 72 : 96),
+                    right: HeaderIconButton.size + 8 + (isPhone ? 110 : 140),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
