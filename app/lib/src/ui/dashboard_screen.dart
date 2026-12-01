@@ -1967,9 +1967,16 @@ class _Systemen extends ConsumerWidget {
     }
 
     // Overige systemen (vaste tegels + extra tegels uit de configuratie).
+    final satelEnabledEarly = ref.watch(satelEnabledProvider).value ?? false;
+    final satelMeldingenZones = satelEnabledEarly
+        ? ref.watch(satelStatusProvider).zonesForMeldingen()
+        : const <SatelZone>[];
     for (final sys in allHouseSystems(cfg)) {
       final devices = devicesForHouseSystem(cfg, sys, buildingId: buildingId);
-      if (devices.isEmpty) continue;
+      // Meldingen ook tonen als er alleen Satel-zones op Meldingen staan.
+      final satelOnlyMeldingen =
+          sys.slug == 'meldingen' && satelMeldingenZones.isNotEmpty;
+      if (devices.isEmpty && !satelOnlyMeldingen) continue;
       chips.add(_SystemChipData(
         slug: sys.slug,
         name: sys.name,
@@ -1979,7 +1986,7 @@ class _Systemen extends ConsumerWidget {
     }
 
     // Alarmtegel: Satel of KNX-alarm. Zonder tegel is er geen in- of uitschakelen.
-    final satelEnabled = ref.watch(satelEnabledProvider).value ?? false;
+    final satelEnabled = satelEnabledEarly;
     final knxAlarmOn = cfg.knxAlarmEnabled ||
         ref.watch(knxAlarmStatusProvider.select((s) => s.enabled));
     if (satelEnabled || knxAlarmOn) {

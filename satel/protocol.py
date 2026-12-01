@@ -246,8 +246,9 @@ def _le_bitmask(numbers: list[int], nbytes: int) -> bytes:
 # Async client
 # ---------------------------------------------------------------------------
 
-_POLL_INTERVAL    = 1.5   # seconds between full query cycles (exit_final ≤10s)
-_POLL_READ_WINDOW = 0.8   # seconds to collect status replies while holding the IO lock
+_POLL_INTERVAL      = 1.5   # seconds between full query cycles (idle)
+_POLL_INTERVAL_EXIT = 0.4   # sneller tijdens uitloop → exit_final (0x10) op tijd
+_POLL_READ_WINDOW   = 0.8   # seconds to collect status replies while holding the IO lock
 _CONNECT_RETRY    = 5.0   # seconds before reconnect after failure
 _READ_TIMEOUT     = 10.0  # seconds before assuming connection is dead
 _NAME_READ_TIMEOUT = 1.5  # seconds to wait for one 0xEE reply
@@ -741,7 +742,12 @@ class SatelClient:
                     writer.write(_build_frame(cmd))
                 await writer.drain()
                 await self._collect_plain(_POLL_READ_WINDOW)
-            await asyncio.sleep(_POLL_INTERVAL)
+            delay = (
+                _POLL_INTERVAL_EXIT
+                if self.state.partitions_exit
+                else _POLL_INTERVAL
+            )
+            await asyncio.sleep(delay)
 
     async def _collect_plain(self, window: float) -> None:
         """Read plaintext frames for ``window`` seconds. Caller holds ``_io_lock``."""
@@ -771,7 +777,12 @@ class SatelClient:
             for cmd in _QUERY_CMDS:
                 async with self._io_lock:
                     await self._exchange_encrypted(cmd)
-            await asyncio.sleep(_POLL_INTERVAL)
+            delay = (
+                _POLL_INTERVAL_EXIT
+                if self.state.partitions_exit
+                else _POLL_INTERVAL
+            )
+            await asyncio.sleep(delay)
 
     async def _request(self, cmd: int, payload: bytes = b'') -> list[bytes]:
         """Send one command and return response frames. Serialised on ``_io_lock``."""

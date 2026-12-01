@@ -10741,7 +10741,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
           ...List.generate(list.length, (i) {
             final z = list[i];
             final String? roomValue;
-            if (satelZoneIsMeldingTarget(z.roomId)) {
+            if (satelZoneIsMeldingTarget(z.roomId, z.roomName)) {
               roomValue = kSatelMeldingenRoomId;
             } else if (z.roomId != null && knownRoomIds.contains(z.roomId)) {
               roomValue = z.roomId;

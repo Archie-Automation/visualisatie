@@ -94,8 +94,9 @@ class SatelZone {
 const kSatelMeldingenRoomId = '__meldingen__';
 const kSatelMeldingenRoomName = 'Meldingen';
 
-bool satelZoneIsMeldingTarget(String? roomId) =>
-    roomId == kSatelMeldingenRoomId;
+bool satelZoneIsMeldingTarget(String? roomId, [String roomName = '']) =>
+    roomId == kSatelMeldingenRoomId ||
+    roomName.trim().toLowerCase() == 'meldingen';
 
 /// Allowed Satel sensor device types (must match the Python DeviceType enum).
 const satelDeviceTypes = <String>[
@@ -451,14 +452,28 @@ class SatelStatus {
       partitions.any((p) => p.isExitDelay && p.exitFinal);
 
   /// Worst state across all partitions (for the dashboard chip animation).
+  /// Priority: inloop > uitloop > ingeschakeld > uit — anders maskeert een
+  /// al-armed partitie de uitloop van een andere (piep stopt te vroeg).
   SatelPartitionState get worstState {
-    SatelPartitionState w = SatelPartitionState.disarmed;
+    var hasEntry = false;
+    var hasExit = false;
+    var hasArmed = false;
     for (final p in partitions) {
-      if (p.state == SatelPartitionState.entryDelay) return SatelPartitionState.entryDelay;
-      if (p.state == SatelPartitionState.armed      && w != SatelPartitionState.entryDelay) w = SatelPartitionState.armed;
-      if (p.state == SatelPartitionState.exitDelay  && w == SatelPartitionState.disarmed)   w = SatelPartitionState.exitDelay;
+      switch (p.state) {
+        case SatelPartitionState.entryDelay:
+          hasEntry = true;
+        case SatelPartitionState.exitDelay:
+          hasExit = true;
+        case SatelPartitionState.armed:
+          hasArmed = true;
+        case SatelPartitionState.disarmed:
+          break;
+      }
     }
-    return w;
+    if (hasEntry) return SatelPartitionState.entryDelay;
+    if (hasExit) return SatelPartitionState.exitDelay;
+    if (hasArmed) return SatelPartitionState.armed;
+    return SatelPartitionState.disarmed;
   }
 
   // Convenience getters derived from worstState.
@@ -482,8 +497,9 @@ class SatelStatus {
       allZones.where((z) => z.roomId == roomId).toList();
 
   /// Zones gekoppeld aan Systeem → Meldingen (brand, water, sabotage, …).
-  List<SatelZone> zonesForMeldingen() =>
-      allZones.where((z) => satelZoneIsMeldingTarget(z.roomId)).toList();
+  List<SatelZone> zonesForMeldingen() => allZones
+      .where((z) => satelZoneIsMeldingTarget(z.roomId, z.room))
+      .toList();
 
   factory SatelStatus.fromJson(Map<String, dynamic> j) => SatelStatus(
         connected: j['connected'] == true,
@@ -684,10 +700,10 @@ class _SatelStatusNotifier extends Notifier<SatelStatus> {
     }
     _unbindDemoAlarm();
 
-    // ── Live: start periodic polling. ───────────────────────────────────
+    // ── Live: start periodic polling (sneller tijdens uitloop). ─────────
     _poll(token);
     _pollTimer = Timer.periodic(
-      const Duration(milliseconds: 1500),
+      const Duration(milliseconds: 800),
       (_) => _poll(token),
     );
 

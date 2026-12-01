@@ -38,11 +38,14 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   String? _lastKey;
   String? _exitPhase; // 'slow' | 'fast'
   DateTime? _trackedDeadline;
+  DateTime? _satelExitStarted;
   DateTime? _lastOpenAttempt;
   bool _openScheduled = false;
 
   /// Satel: laatste 10 s uitloop = snelle korte piepen (cmd 0x10 / exitFinal).
   static const _exitFastTail = Duration(seconds: 10);
+  /// Als het paneel geen exit_final stuurt: ga uit van 30 s uitloop → snel na 20 s.
+  static const _assumedExit = Duration(seconds: 30);
   /// Na 3 korte piepen (arm-start) even wachten voor de uitloop-loop.
   static const _afterArmAck = Duration(milliseconds: 520);
   static const _reopenEvery = Duration(seconds: 2);
@@ -118,8 +121,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final satelEntry = satel.isEntryDelay;
     final needPanel = knxEntry || knxAlarm || satelEntry;
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
-    // worstState alleen: exitFinal wisselt binnen dezelfde exitDelay-fase.
-    final key = knxOn ? 'knx:${knx.phase}' : 'satel:${worst.name}';
+    // exitFinal in de key: wissel slow→fast zonder fase-verandering te missen.
+    final key = knxOn
+        ? 'knx:${knx.phase}'
+        : 'satel:${worst.name}:${satel.exitFinal}';
 
     if (needPanel) {
       _ensureAlarmPageOpen();
@@ -127,35 +132,60 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
 
     if (key != _lastKey) {
       final prev = _lastKey;
+      final prevPhase = prev == null
+          ? null
+          : (prev.startsWith('satel:exitDelay')
+              ? 'exit'
+              : prev.startsWith('satel:')
+                  ? prev.split(':').skip(1).first
+                  : prev);
+      final sameExit = prev != null &&
+          prev.startsWith('satel:exitDelay') &&
+          key.startsWith('satel:exitDelay');
       _lastKey = key;
 
-      _fastTimer?.cancel();
-      _fastTimer = null;
-      _postAckTimer?.cancel();
-      _postAckTimer = null;
-      _trackedDeadline = null;
-      _exitPhase = null;
-      alarmDelayStop();
+      if (!sameExit) {
+        _fastTimer?.cancel();
+        _fastTimer = null;
+        _postAckTimer?.cancel();
+        _postAckTimer = null;
+        _trackedDeadline = null;
+        if (!key.startsWith('satel:exitDelay') && !knxExit) {
+          _satelExitStarted = null;
+        }
+        _exitPhase = null;
+        alarmDelayStop();
+      }
 
       if (knxEntry || worst == SatelPartitionState.entryDelay) {
         alarmDelayEntry();
       } else if (knxExit) {
-        _beginExit(
-          expectedKey: key,
-          deadline: _deadline(knx.deadlineMs),
-          exitFinal: _deadlineInFinal(_deadline(knx.deadlineMs)),
-        );
+        if (!sameExit) {
+          _beginExit(
+            expectedKey: key,
+            deadline: _deadline(knx.deadlineMs),
+            exitFinal: _deadlineInFinal(_deadline(knx.deadlineMs)),
+          );
+        }
       } else if (worst == SatelPartitionState.exitDelay) {
-        _beginExit(
-          expectedKey: key,
-          deadline: satel.exitDeadline,
-          exitFinal: satel.exitFinal,
-        );
-      } else if (prev != null && _disarmed(prev, key)) {
+        if (sameExit) {
+          // Alleen exitFinal gewisseld → sync cadence.
+          _syncSatelExitCountdown(satel);
+        } else {
+          _satelExitStarted = DateTime.now();
+          _beginExit(
+            expectedKey: key,
+            deadline: satel.exitDeadline,
+            exitFinal: satel.exitFinal,
+          );
+        }
+      } else if (prev != null && _disarmed(prevPhase ?? prev, key)) {
         alarmDelayTriple();
-      } else if (prev != null && _armedAfterExit(prev, key)) {
+      } else if (prev != null &&
+          _armedAfterExit(prevPhase ?? prev, key)) {
         alarmDelayArmed();
-      } else if (prev != null && _armedInstant(prev, key, knxArmed, worst)) {
+      } else if (prev != null &&
+          _armedInstant(prevPhase ?? prev, key, knxArmed, worst)) {
         alarmDelayTriple();
       }
     }
@@ -189,15 +219,20 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final knxOff = key == 'knx:off' &&
         prev.startsWith('knx:') &&
         prev != 'knx:off';
-    final satelOff = key == 'satel:disarmed' &&
-        prev.startsWith('satel:') &&
-        prev != 'satel:disarmed';
+    final satelOff = key.startsWith('satel:disarmed') &&
+        (prev == 'exit' ||
+            prev == 'armed' ||
+            prev == 'entryDelay' ||
+            prev.startsWith('satel:exitDelay') ||
+            prev.startsWith('satel:armed') ||
+            prev.startsWith('satel:entryDelay'));
     return knxOff || satelOff;
   }
 
   bool _armedAfterExit(String prev, String key) {
     return (prev == 'knx:exit' && key == 'knx:armed') ||
-        (prev == 'satel:exitDelay' && key == 'satel:armed');
+        ((prev == 'exit' || prev.startsWith('satel:exitDelay')) &&
+            key.startsWith('satel:armed'));
   }
 
   bool _armedInstant(
@@ -208,8 +243,8 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   ) {
     final knx = knxArmed && prev == 'knx:off' && key == 'knx:armed';
     final satel = worst == SatelPartitionState.armed &&
-        prev == 'satel:disarmed' &&
-        key == 'satel:armed';
+        (prev == 'disarmed' || prev.startsWith('satel:disarmed')) &&
+        key.startsWith('satel:armed');
     return knx || satel;
   }
 
@@ -221,11 +256,24 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   }) {
     alarmDelayTriple();
     _postAckTimer?.cancel();
+    final exitPrefix = expectedKey.startsWith('satel:exitDelay')
+        ? 'satel:exitDelay'
+        : expectedKey.startsWith('knx:exit')
+            ? 'knx:exit'
+            : expectedKey;
     _postAckTimer = Timer(_afterArmAck, () {
-      if (!mounted || _lastKey != expectedKey) return;
+      // Prefix: exitFinal in de key mag wisselen tijdens de 3 piepen.
+      if (!mounted) return;
+      final now = _lastKey;
+      if (now == null || !now.startsWith(exitPrefix)) return;
+      final live = ref.read(satelStatusProvider);
+      final knx = ref.read(knxAlarmStatusProvider);
+      final liveFinal = exitPrefix.startsWith('satel:')
+          ? live.exitFinal
+          : _deadlineInFinal(_deadline(knx.deadlineMs));
       _startExit(
         deadline: deadline,
-        exitFinal: exitFinal || _deadlineInFinal(deadline),
+        exitFinal: exitFinal || liveFinal || _deadlineInFinal(deadline),
       );
     });
   }
@@ -241,8 +289,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     }
   }
 
-  /// Live Integra: geen deadline — snelle fase alleen via paneel `exit_final`
-  /// (cmd 0x10, laatste 10 s). Geen geschatte timer (die ging te vroeg naar fast).
+  /// Live Integra: bij voorkeur paneel `exit_final` (cmd 0x10).
+  /// Fallback: 30 s-uitloop aannemen → laatste 10 s snel (sommige panels
+  /// sturen 0x10 niet betrouwbaar).
   void _syncSatelExitCountdown(SatelStatus status) {
     if (status.worstState != SatelPartitionState.exitDelay) return;
 
@@ -258,10 +307,19 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       return;
     }
 
-    // Blijf langzaam tot het paneel exit_final meldt.
-    if (_exitPhase != 'fast') {
-      _setExitPhase('slow');
+    _satelExitStarted ??= DateTime.now();
+    final elapsed = DateTime.now().difference(_satelExitStarted!);
+    final untilFast = _assumedExit - _exitFastTail;
+    if (elapsed >= untilFast) {
+      _setExitPhase('fast');
+      return;
     }
+    _setExitPhase('slow');
+    _fastTimer?.cancel();
+    _fastTimer = Timer(untilFast - elapsed, () {
+      if (!mounted) return;
+      _setExitPhase('fast');
+    });
   }
 
   void _armExitFast(DateTime? deadline, {required bool exitFinal}) {
