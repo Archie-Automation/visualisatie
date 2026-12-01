@@ -246,7 +246,7 @@ def _le_bitmask(numbers: list[int], nbytes: int) -> bytes:
 # Async client
 # ---------------------------------------------------------------------------
 
-_POLL_INTERVAL    = 3.0   # seconds between full query cycles
+_POLL_INTERVAL    = 1.5   # seconds between full query cycles (exit_final ≤10s)
 _POLL_READ_WINDOW = 0.8   # seconds to collect status replies while holding the IO lock
 _CONNECT_RETRY    = 5.0   # seconds before reconnect after failure
 _READ_TIMEOUT     = 10.0  # seconds before assuming connection is dead
@@ -862,10 +862,16 @@ class SatelClient:
         self.state.partitions_armed = union
 
     def _update_exit(self, cmd: int, value: set[int]) -> None:
+        """Merge 0x0F (>10 s) and 0x10 (<10 s) exit bitmasks.
+
+        Last 10 seconds live only in 0x10; that drives ``exit_final`` so the
+        app can switch to the rapid short-beep cadence like a real keypad.
+        """
         self._exit_by_cmd[cmd] = value
-        union: set[int] = set()
-        for s in self._exit_by_cmd.values():
-            union |= s
-        self.state.partitions_exit = union
-        if cmd == CMD_PART_EXIT_UNDER_10:
-            self.state.partitions_exit_under_10 = value
+        over = set(self._exit_by_cmd.get(CMD_PART_EXIT_OVER_10, set()))
+        under = set(self._exit_by_cmd.get(CMD_PART_EXIT_UNDER_10, set()))
+        # Mutual exclusion: under-10 wins if a bit somehow appears in both.
+        over -= under
+        self._exit_by_cmd[CMD_PART_EXIT_OVER_10] = over
+        self.state.partitions_exit = over | under
+        self.state.partitions_exit_under_10 = under

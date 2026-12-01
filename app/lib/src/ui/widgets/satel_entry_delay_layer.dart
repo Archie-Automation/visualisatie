@@ -38,11 +38,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   String? _lastKey;
   String? _exitPhase; // 'slow' | 'fast'
   DateTime? _trackedDeadline;
-  DateTime? _panelDeadline;
   DateTime? _lastOpenAttempt;
   bool _openScheduled = false;
 
-  /// Satel: laatste 10 s uitloop = snelle korte piepen.
+  /// Satel: laatste 10 s uitloop = snelle korte piepen (cmd 0x10 / exitFinal).
   static const _exitFastTail = Duration(seconds: 10);
   /// Na 3 korte piepen (arm-start) even wachten voor de uitloop-loop.
   static const _afterArmAck = Duration(milliseconds: 520);
@@ -119,6 +118,7 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final satelEntry = satel.isEntryDelay;
     final needPanel = knxEntry || knxAlarm || satelEntry;
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
+    // worstState alleen: exitFinal wisselt binnen dezelfde exitDelay-fase.
     final key = knxOn ? 'knx:${knx.phase}' : 'satel:${worst.name}';
 
     if (needPanel) {
@@ -134,11 +134,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       _postAckTimer?.cancel();
       _postAckTimer = null;
       _trackedDeadline = null;
-      _panelDeadline = null;
       _exitPhase = null;
       alarmDelayStop();
 
-      // Zelfde Satel-cadans voor KNX én Integra.
       if (knxEntry || worst == SatelPartitionState.entryDelay) {
         alarmDelayEntry();
       } else if (knxExit) {
@@ -154,26 +152,22 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
           exitFinal: satel.exitFinal,
         );
       } else if (prev != null && _disarmed(prev, key)) {
-        // Uitschakelen / alarm wissen: 3 korte piepen.
         alarmDelayTriple();
       } else if (prev != null && _armedAfterExit(prev, key)) {
-        // Einde uitloop: 1 lange piep.
         alarmDelayArmed();
       } else if (prev != null && _armedInstant(prev, key, knxArmed, worst)) {
-        // Direct inschakelen (geen uitloop): 3 korte piepen.
         alarmDelayTriple();
       }
     }
 
     // Niet tijdens de 3 korte arm-piepen de uitloop-loop al starten.
-    if (_postAckTimer != null) {
-      return;
-    }
+    if (_postAckTimer != null) return;
+
     if (!knxOn && worst == SatelPartitionState.exitDelay) {
       _syncSatelExitCountdown(satel);
     } else if (knxExit) {
       final deadline = _deadline(knx.deadlineMs);
-      if (deadline != _trackedDeadline) {
+      if (deadline != _trackedDeadline || _deadlineInFinal(deadline)) {
         _armExitFast(
           deadline,
           exitFinal: _deadlineInFinal(deadline),
@@ -187,8 +181,8 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
 
   bool _deadlineInFinal(DateTime? deadline) {
     if (deadline == null) return false;
-    return !deadline.difference(DateTime.now()).isNegative &&
-        deadline.difference(DateTime.now()) <= _exitFastTail;
+    final left = deadline.difference(DateTime.now());
+    return !left.isNegative && left <= _exitFastTail;
   }
 
   bool _disarmed(String prev, String key) {
@@ -242,9 +236,13 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       return;
     }
     _setExitPhase('slow');
-    _armExitFast(deadline, exitFinal: false);
+    if (deadline != null) {
+      _armExitFast(deadline, exitFinal: false);
+    }
   }
 
+  /// Live Integra: geen deadline — snelle fase alleen via paneel `exit_final`
+  /// (cmd 0x10, laatste 10 s). Geen geschatte timer (die ging te vroeg naar fast).
   void _syncSatelExitCountdown(SatelStatus status) {
     if (status.worstState != SatelPartitionState.exitDelay) return;
 
@@ -260,9 +258,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       return;
     }
 
-    if (_panelDeadline == null) {
-      _panelDeadline = DateTime.now().add(const Duration(seconds: 8));
-      _armExitFast(_panelDeadline, exitFinal: false);
+    // Blijf langzaam tot het paneel exit_final meldt.
+    if (_exitPhase != 'fast') {
+      _setExitPhase('slow');
     }
   }
 

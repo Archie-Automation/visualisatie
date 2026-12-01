@@ -64,7 +64,8 @@ def _exit_slow_loop() -> np.ndarray:
 
 def _exit_fast_loop() -> np.ndarray:
     """Series of short beeps (Satel exit delay final 10 s)."""
-    return _pad_to_period(_tone(0.08), 0.22)
+    # Duidelijk sneller dan de 1×/3s lange piep van de vroege uitloop.
+    return _pad_to_period(_tone(0.06), 0.16)
 
 
 def _triple() -> np.ndarray:
