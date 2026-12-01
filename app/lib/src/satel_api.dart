@@ -435,6 +435,16 @@ class SatelStatus {
   bool get isArmed      => worstState == SatelPartitionState.armed;
   bool get isDisarmed   => worstState == SatelPartitionState.disarmed;
 
+  /// Namen van partities in [state], voor de alarm-chip (i.p.v. generiek "Aan").
+  String partitionNamesInState(SatelPartitionState state) {
+    final names = partitions
+        .where((p) => p.state == state)
+        .map((p) => p.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toList();
+    return names.join(', ');
+  }
+
   /// Zones coupled to a room, matched on the stable app room id.
   List<SatelZone> zonesForRoomId(String roomId) =>
       allZones.where((z) => z.roomId == roomId).toList();

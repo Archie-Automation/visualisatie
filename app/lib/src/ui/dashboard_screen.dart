@@ -2576,11 +2576,19 @@ class _SystemChipState extends ConsumerState<_SystemChip>
       SatelPartitionState.exitDelay  => const Color(0xFFE07A3F),
       _                              => LuxeColors.brass,
     };
+    // Satel: partitienaam i.p.v. generiek "Aan". KNX heeft geen partities.
+    final satelEnabled = isAlarm && (ref.watch(satelEnabledProvider).value ?? false);
+    final satelStatus = satelEnabled ? ref.watch(satelStatusProvider) : null;
+    String? satelPartLabel(SatelPartitionState s) {
+      final names = satelStatus?.partitionNamesInState(s) ?? '';
+      return names.isEmpty ? null : names;
+    }
     final alarmLabel = switch (alarmState) {
-      SatelPartitionState.armed      => 'Aan',
+      SatelPartitionState.armed =>
+        satelPartLabel(SatelPartitionState.armed) ?? 'Aan',
       SatelPartitionState.entryDelay => 'Inloop!',
-      SatelPartitionState.exitDelay  => 'Uitloop',
-      _                              => null, // no sub-label when disarmed
+      SatelPartitionState.exitDelay => 'Uitloop',
+      _ => null, // no sub-label when disarmed
     };
 
     // Override accent to alert color when there are active meldingen.
@@ -2757,6 +2765,8 @@ class _SystemChipState extends ConsumerState<_SystemChip>
                     if (isAlarm && alarmLabel != null)
                       Text(
                         alarmLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 10,
                           color: alarmAccent,
