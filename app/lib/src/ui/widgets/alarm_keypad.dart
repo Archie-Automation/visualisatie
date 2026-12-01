@@ -2,20 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../../theme.dart';
 
-/// Eén bevestigingsknop onder het codepaneel (per partitie/blok).
+/// Eén bevestigingsknop onder het codepaneel.
 class AlarmConfirmAction {
   const AlarmConfirmAction({
     required this.label,
-    required this.arming,
     required this.onPressed,
   });
 
   final String label;
-  final bool arming;
   final VoidCallback? onPressed;
 }
 
-/// Zelfde codepaneel als het Satel-alarm: punten, toetsen, in-/uitschakelen.
+/// Codepaneel: neutrale pin-punten en knoppen (geen rood/groen tijdens intoetsen).
 class AlarmPinSection extends StatelessWidget {
   const AlarmPinSection({
     super.key,
@@ -36,15 +34,8 @@ class AlarmPinSection extends StatelessWidget {
   final VoidCallback onBackspace;
   final List<AlarmConfirmAction> actions;
 
-  static const _arm = Color(0xFFD64545);
-  static const _disarm = Color(0xFF4CAF50);
-
   @override
   Widget build(BuildContext context) {
-    final accent = actions.isEmpty
-        ? _arm
-        : (actions.every((a) => !a.arming) ? _disarm : _arm);
-
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 320),
       child: Column(
@@ -68,7 +59,7 @@ class AlarmPinSection extends StatelessWidget {
                       height: 12,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: accent,
+                        color: LuxeColors.ink,
                       ),
                     ),
                   ),
@@ -114,12 +105,8 @@ class _ConfirmButton extends StatelessWidget {
   final bool busy;
   final bool canConfirm;
 
-  static const _arm = Color(0xFFD64545);
-  static const _disarm = Color(0xFF4CAF50);
-
   @override
   Widget build(BuildContext context) {
-    final color = action.arming ? _arm : _disarm;
     final enabled = canConfirm && !busy && action.onPressed != null;
 
     return SizedBox(
@@ -127,7 +114,7 @@ class _ConfirmButton extends StatelessWidget {
       height: 54,
       child: Material(
         color: enabled
-            ? color.withValues(alpha: 0.12)
+            ? LuxeColors.brass.withValues(alpha: 0.10)
             : LuxeColors.surfaceDim,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
@@ -138,7 +125,7 @@ class _ConfirmButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: enabled
-                    ? color.withValues(alpha: 0.40)
+                    ? LuxeColors.brass.withValues(alpha: 0.45)
                     : LuxeColors.line,
               ),
             ),
@@ -149,7 +136,7 @@ class _ConfirmButton extends StatelessWidget {
                     height: 22,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.5,
-                      color: color,
+                      color: LuxeColors.brass,
                     ),
                   )
                 : Text(
@@ -160,7 +147,7 @@ class _ConfirmButton extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: enabled ? color : LuxeColors.inkFaint,
+                      color: enabled ? LuxeColors.ink : LuxeColors.inkFaint,
                     ),
                   ),
           ),

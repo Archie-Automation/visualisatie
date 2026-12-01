@@ -200,17 +200,28 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
         _ => SatelPartitionState.disarmed,
       };
 
-  String _name(KnxAlarmStatus status, int? left) {
-    final mode = switch (status.mode) {
-      'aanwezig' => 'Aanwezig',
-      'afwezig' => 'Afwezig',
-      _ => 'Alarm',
-    };
-    if ((status.phase == 'entry' || status.phase == 'exit') && left != null) {
-      return '$mode · ${left}s';
+  String _statusTitle(KnxAlarmStatus status, int? left) {
+    switch (status.phase) {
+      case 'entry':
+        return left != null ? 'Inlooptijd · ${left}s' : 'Inlooptijd';
+      case 'exit':
+        return left != null ? 'Uitlooptijd · ${left}s' : 'Uitlooptijd';
+      case 'armed':
+      case 'alarm':
+        return switch (status.mode) {
+          'aanwezig' => 'Ingeschakeld · Aanwezig',
+          'afwezig' => 'Ingeschakeld · Afwezig',
+          _ => 'Ingeschakeld',
+        };
+      default:
+        if (!status.pinSet) return 'Nog geen code';
+        return 'Uitgeschakeld';
     }
-    if (!status.pinSet && status.phase == 'off') return 'Nog geen code';
-    return mode;
+  }
+
+  String _statusSubtitle(KnxAlarmStatus status) {
+    if (status.phase == 'off' && _greeting != null) return _greeting!;
+    return 'Alarm';
   }
 
   SatelStatus _zones(KnxAlarmStatus status) {
@@ -244,10 +255,11 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
     final left = _secondsLeft(status.deadlineMs);
     final partition = SatelPartitionInfo(
       number: 1,
-      name: _name(status, left),
+      name: 'Alarm',
       state: _stateFor(status.phase),
     );
     final hp = context.hPad;
+    final off = status.phase == 'off';
     return Column(
       children: [
         FunctionScreenHeader(
@@ -263,9 +275,10 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
               child: Column(
                 children: [
                   const SizedBox(height: 20),
-                  _PartitionCard(
+                  _StatusCard(
                     partition: partition,
-                    greeting: status.phase == 'off' ? _greeting : null,
+                    title: _statusTitle(status, left),
+                    subtitle: _statusSubtitle(status),
                   ),
                   const SizedBox(height: 28),
                   AlarmPinSection(
@@ -284,23 +297,20 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
                       if (_pin.isEmpty) return;
                       setState(() => _pin = _pin.substring(0, _pin.length - 1));
                     },
-                    actions: status.phase == 'off'
+                    actions: off
                         ? [
                             AlarmConfirmAction(
-                              label: 'Inschakelen · Aanwezig',
-                              arming: true,
+                              label: 'Aanwezig',
                               onPressed: () => _armKnx('aanwezig'),
                             ),
                             AlarmConfirmAction(
-                              label: 'Inschakelen · Afwezig',
-                              arming: true,
+                              label: 'Afwezig',
                               onPressed: () => _armKnx('afwezig'),
                             ),
                           ]
                         : [
                             AlarmConfirmAction(
                               label: 'Uitschakelen',
-                              arming: false,
                               onPressed: _disarmKnx,
                             ),
                           ],
@@ -331,6 +341,8 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   String _pin = '';
   bool _busy = false;
   String? _feedback;
+  /// Laatst gekozen inschakelmodus (voor status "Ingeschakeld · Aanwezig").
+  String? _lastArmModeName;
 
   static const int _minPinLen = 4;
   static const int _maxPinLen = 8;
@@ -392,60 +404,110 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     return out;
   }
 
-  Future<void> _toggleArm(SatelPartitionInfo partition) async {
-    if (_pin.length < _minPinLen) return;
-    final token = ref.read(authProvider).token;
-    final doArm = partition.isDisarmed || partition.isExitDelay;
-
-    if (!doArm) {
-      await _runAction(
-          () => satelDisarm(partition.number, pin: _pin, token: token));
-      return;
+  List<SatelArmMode> _armModes(List<SatelPartitionInfo> partitions) {
+    if (partitions.isEmpty) {
+      return const [
+        SatelArmMode(mode: 2, name: 'Aanwezig'),
+        SatelArmMode(mode: 0, name: 'Afwezig'),
+      ];
     }
-
-    final modes = _armModesFor(partition.number);
-    var mode = modes.isNotEmpty ? modes.first.mode : 0;
-    if (modes.length > 1) {
-      final chosen = await _pickArmMode(modes);
-      if (chosen == null) return;
-      mode = chosen;
+    final modes = _armModesFor(partitions.first.number);
+    if (modes.length >= 2) return modes;
+    // Eén geconfigureerde modus: toch Aanwezig/Afwezig tonen als labels ontbreken.
+    if (modes.length == 1) {
+      final only = modes.first;
+      final n = only.name.toLowerCase();
+      if (n.contains('aanwezig') || n.contains('afwezig')) return modes;
     }
-    await _runAction(
-        () => satelArm(partition.number, mode: mode, pin: _pin, token: token));
+    return const [
+      SatelArmMode(mode: 2, name: 'Aanwezig'),
+      SatelArmMode(mode: 0, name: 'Afwezig'),
+    ];
   }
 
-  Future<int?> _pickArmMode(List<SatelArmMode> modes) {
-    return showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: LuxeColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 6),
-              child: Text('Kies inschakelmodus',
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: LuxeColors.ink)),
-            ),
-            for (final m in modes)
-              ListTile(
-                leading: Icon(Icons.shield_outlined,
-                    color: LuxeColors.brass),
-                title: Text(m.name,
-                    style: TextStyle(color: LuxeColors.ink)),
-                onTap: () => Navigator.of(ctx).pop(m.mode),
-              ),
-            const SizedBox(height: 10),
-          ],
-        ),
-      ),
+  Future<void> _armMode(
+    SatelArmMode mode,
+    List<SatelPartitionInfo> partitions,
+  ) async {
+    if (_pin.length < _minPinLen) return;
+    final token = ref.read(authProvider).token;
+    final targets =
+        partitions.where((p) => p.isDisarmed || p.isExitDelay).toList();
+    if (targets.isEmpty) {
+      setState(() => _feedback = 'Geen uitgeschakeld blok om in te schakelen.');
+      return;
+    }
+    setState(() => _lastArmModeName = mode.name);
+    for (final p in targets) {
+      final ok = await _runAction(
+          () => satelArm(p.number, mode: mode.mode, pin: _pin, token: token));
+      if (!ok) return;
+    }
+  }
+
+  Future<void> _disarmAll(List<SatelPartitionInfo> partitions) async {
+    if (_pin.length < _minPinLen) return;
+    final token = ref.read(authProvider).token;
+    final targets = partitions.where((p) => !p.isDisarmed).toList();
+    if (targets.isEmpty) {
+      setState(() => _feedback = 'Geen ingeschakeld blok om uit te schakelen.');
+      return;
+    }
+    for (final p in targets) {
+      final ok = await _runAction(
+          () => satelDisarm(p.number, pin: _pin, token: token));
+      if (!ok) return;
+    }
+    if (mounted) setState(() => _lastArmModeName = null);
+  }
+
+  String _satelStatusTitle(List<SatelPartitionInfo> partitions) {
+    if (partitions.isEmpty) return 'Uitgeschakeld';
+    final worst = partitions.fold<SatelPartitionState>(
+      SatelPartitionState.disarmed,
+      (w, p) {
+        if (p.state == SatelPartitionState.entryDelay) {
+          return SatelPartitionState.entryDelay;
+        }
+        if (p.state == SatelPartitionState.exitDelay &&
+            w != SatelPartitionState.entryDelay) {
+          return SatelPartitionState.exitDelay;
+        }
+        if (p.state == SatelPartitionState.armed &&
+            w == SatelPartitionState.disarmed) {
+          return SatelPartitionState.armed;
+        }
+        return w;
+      },
     );
+    return switch (worst) {
+      SatelPartitionState.entryDelay => 'Inlooptijd',
+      SatelPartitionState.exitDelay => 'Uitlooptijd',
+      SatelPartitionState.armed => _lastArmModeName == null
+          ? 'Ingeschakeld'
+          : 'Ingeschakeld · $_lastArmModeName',
+      SatelPartitionState.disarmed => 'Uitgeschakeld',
+    };
+  }
+
+  String _satelStatusSubtitle(List<SatelPartitionInfo> partitions) {
+    if (partitions.isEmpty) return 'Alarm';
+    if (partitions.length == 1) return partitions.first.name;
+    return partitions.map((p) => p.name).join(' · ');
+  }
+
+  SatelPartitionState _satelWorstState(List<SatelPartitionInfo> partitions) {
+    if (partitions.isEmpty) return SatelPartitionState.disarmed;
+    for (final p in partitions) {
+      if (p.isEntryDelay) return SatelPartitionState.entryDelay;
+    }
+    for (final p in partitions) {
+      if (p.isExitDelay) return SatelPartitionState.exitDelay;
+    }
+    for (final p in partitions) {
+      if (p.isArmed) return SatelPartitionState.armed;
+    }
+    return SatelPartitionState.disarmed;
   }
 
   Future<bool> _runAction(
@@ -495,10 +557,13 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(satelStatusProvider);
-    // Watch configs so installer partition names refresh the button list.
     ref.watch(satelMainConfigProvider);
     ref.watch(satelServiceConfigProvider);
     final partitions = _resolvedPartitions(status);
+    final worst = _satelWorstState(partitions);
+    final canArm = partitions.any((p) => p.isDisarmed || p.isExitDelay);
+    final canDisarm = partitions.any((p) => !p.isDisarmed);
+    final modes = _armModes(partitions);
     final hp = context.hPad;
 
     return Column(
@@ -519,19 +584,15 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
               child: Column(
                 children: [
                   const SizedBox(height: 20),
-                  if (partitions.isEmpty)
-                    const _PartitionCard(
-                      partition: SatelPartitionInfo(
-                        number: 1,
-                        name: '—',
-                        state: SatelPartitionState.disarmed,
-                      ),
-                    )
-                  else
-                    for (var i = 0; i < partitions.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 10),
-                      _PartitionCard(partition: partitions[i]),
-                    ],
+                  _StatusCard(
+                    partition: SatelPartitionInfo(
+                      number: 1,
+                      name: _satelStatusSubtitle(partitions),
+                      state: worst,
+                    ),
+                    title: _satelStatusTitle(partitions),
+                    subtitle: _satelStatusSubtitle(partitions),
+                  ),
                   const SizedBox(height: 28),
                   AlarmPinSection(
                     pin: _pin,
@@ -541,13 +602,16 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                     onDigit: _digit,
                     onBackspace: _backspace,
                     actions: [
-                      for (final p in partitions)
+                      if (canArm)
+                        for (final m in modes)
+                          AlarmConfirmAction(
+                            label: m.name,
+                            onPressed: () => _armMode(m, partitions),
+                          ),
+                      if (canDisarm)
                         AlarmConfirmAction(
-                          label: (p.isDisarmed || p.isExitDelay)
-                              ? 'Inschakelen · ${p.name}'
-                              : 'Uitschakelen · ${p.name}',
-                          arming: p.isDisarmed || p.isExitDelay,
-                          onPressed: () => _toggleArm(p),
+                          label: 'Uitschakelen',
+                          onPressed: () => _disarmAll(partitions),
                         ),
                     ],
                   ),
@@ -569,7 +633,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
 }
 
 // ---------------------------------------------------------------------------
-// Partition status card
+// Status card (één venster bovenin)
 // ---------------------------------------------------------------------------
 
 /// Begroeting op het display na uitschakelen.
@@ -581,11 +645,16 @@ String alarmGreeting(DateTime now) {
   return 'Goedenavond';
 }
 
-class _PartitionCard extends StatelessWidget {
-  const _PartitionCard({required this.partition, this.greeting});
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.partition,
+    required this.title,
+    required this.subtitle,
+  });
+
   final SatelPartitionInfo partition;
-  /// Even na uitschakelen: "Goedemorgen, naam" in plaats van de status.
-  final String? greeting;
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -638,11 +707,11 @@ class _PartitionCard extends StatelessWidget {
                           children: [...previous, if (current != null) current],
                         ),
                         child: Column(
-                          key: ValueKey(greeting ?? cfg.label),
+                          key: ValueKey('$title|$subtitle'),
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              greeting ?? cfg.label,
+                              title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -654,11 +723,9 @@ class _PartitionCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              greeting != null
-                                  ? 'Alarm uitgeschakeld'
-                                  : partition.name.trim().isNotEmpty
-                                      ? partition.name
-                                      : 'Partitie ${partition.number}',
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
                                 color: LuxeColors.inkSoft,
