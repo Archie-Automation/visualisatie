@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import struct
 from dataclasses import dataclass
 
@@ -244,15 +245,19 @@ def reaction_to_device_type(reaction: int) -> str | None:
     return None
 
 
-# DLOADX-namen (NL/EN) die installateurs vaak in de zonenaam zetten.
+# DLOADX-namen (NL/EN) + afkortingen die installateurs in de zonenaam zetten.
 # Eerste match wint — specifieke termen vóór generieke.
+# Needles ≤3 tekens: alleen als heel woord/token (anders matcht "mc" te los).
 _NAME_TYPE_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("rookmelder", ("rook", "smoke", "brandmelder", "fire")),
-    ("watermelder", ("water", "lek", "flood", "overstrom")),
-    ("gasmelder", ("gas", "co2", "koolmonoxide", "co melder")),
-    ("paniekknop", ("paniek", "panic", "hold up", "holdup", "overval", "noodknop")),
-    ("glasbreuk", ("glasbreuk", "glas", "glass", "break")),
-    ("trilcontact", ("tril", "shock", "vibrat", "schok")),
+    ("rookmelder", ("rook", "smoke", "brandmelder", "fire", "rm", "sm", "sd")),
+    ("watermelder", ("water", "lek", "flood", "overstrom", "wm")),
+    ("gasmelder", ("gas", "co2", "koolmonoxide", "co melder", "gm")),
+    (
+        "paniekknop",
+        ("paniek", "panic", "hold up", "holdup", "overval", "noodknop", "pk", "hu"),
+    ),
+    ("glasbreuk", ("glasbreuk", "glas", "glass", "break", "gb")),
+    ("trilcontact", ("tril", "shock", "vibrat", "schok", "tc")),
     (
         "pir_beweging",
         (
@@ -261,6 +266,7 @@ _NAME_TYPE_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "motion",
             "infra",
             "melder",  # vaak "bewegingsmelder"; rook/water/gas staan hierboven
+            "bm",
         ),
     ),
     (
@@ -274,19 +280,30 @@ _NAME_TYPE_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "magnet",
             "door",
             "window",
+            "mc",  # magneetcontact
+            "dc",  # door contact
         ),
     ),
 )
 
 
 def device_type_from_name(name: str) -> str | None:
-    """Afleiden uit DLOADX-zonenaam (bv. 'PIR woonkamer', 'Achterdeur')."""
-    n = " ".join(name.casefold().replace("_", " ").replace("-", " ").split())
+    """Afleiden uit DLOADX-zonenaam (bv. 'PIR woonkamer', 'MC achterdeur')."""
+    raw = name.casefold()
+    n = " ".join(raw.replace("_", " ").replace("-", " ").replace("/", " ").split())
     if not n:
         return None
+    # Tokens: "MC-hal", "m.c.", "PIR_woon" → mc, hal, pir, woon
+    tokens = {t for t in re.findall(r"[a-z0-9]+", raw) if t}
     for dtype, needles in _NAME_TYPE_HINTS:
         for needle in needles:
-            if needle in n:
+            if " " in needle:
+                if needle in n:
+                    return dtype
+            elif len(needle) <= 3:
+                if needle in tokens:
+                    return dtype
+            elif needle in n:
                 return dtype
     return None
 

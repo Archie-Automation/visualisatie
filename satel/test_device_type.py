@@ -15,7 +15,14 @@ def test_name_hints() -> None:
     assert device_type_from_name("Glasbreuk woon") == "glasbreuk"
     assert device_type_from_name("Trilcontact raam") == "trilcontact"
     assert device_type_from_name("Gas keuken") == "gasmelder"
+    assert device_type_from_name("MC achterdeur") == "magneetcontact"
+    assert device_type_from_name("mc-hal") == "magneetcontact"
+    assert device_type_from_name("BM overloop") == "pir_beweging"
+    assert device_type_from_name("RM zolder") == "rookmelder"
+    assert device_type_from_name("GB woon") == "glasbreuk"
     assert device_type_from_name("Zone 12") is None
+    # "mc" alleen als token, niet als substring van een langer woord
+    assert device_type_from_name("MCextra") is None
 
 
 def test_infer_prefers_name() -> None:
