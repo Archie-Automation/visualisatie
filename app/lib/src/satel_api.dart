@@ -254,7 +254,7 @@ class SatelArmMode {
 
   factory SatelArmMode.fromJson(Map<String, dynamic> j) => SatelArmMode(
         mode: (j['mode'] as num?)?.toInt() ?? 0,
-        name: j['name'] as String? ?? 'Volledig',
+        name: j['name'] as String? ?? 'Afwezig',
       );
 
   Map<String, dynamic> toJson() => {'mode': mode, 'name': name};
@@ -265,7 +265,10 @@ class SatelPartitionConfig {
   const SatelPartitionConfig({
     required this.number,
     required this.name,
-    this.armModes = const [SatelArmMode(mode: 0, name: 'Volledig')],
+    this.armModes = const [
+      SatelArmMode(mode: 2, name: 'Aanwezig'),
+      SatelArmMode(mode: 0, name: 'Afwezig'),
+    ],
   });
   final int number;
   final String name;
@@ -337,6 +340,9 @@ class SatelDiscoverImportNotifier extends Notifier<SatelDiscoverImport?> {
   void publish(SatelDiscoverResult data) {
     state = SatelDiscoverImport(seq: (state?.seq ?? 0) + 1, data: data);
   }
+
+  /// Drop pending panel dump (after Opslaan, or before echte Herladen).
+  void clear() => state = null;
 }
 
 final satelDiscoverImportProvider =

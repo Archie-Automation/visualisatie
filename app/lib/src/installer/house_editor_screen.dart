@@ -10115,7 +10115,8 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
       _busy = false;
       _ok =
           '${data.partitions.length} partities, ${data.zones.length} zones. '
-          'Koppel kamers en sla daarna op. Bestaande rijen blijven staan.';
+          'Zet onder Partities én Zones op Opslaan — anders zijn ze na '
+          'Herladen of een update weer weg.';
     });
   }
 
@@ -10183,7 +10184,9 @@ class _SatelPartitionsCard extends ConsumerStatefulWidget {
 class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   List<SatelPartitionConfig>? _local; // null = not yet loaded / editing
   bool _saving = false;
+  bool _reloading = false;
   String? _error;
+  String? _info;
   int _formEpoch = 0;
   int _appliedImportSeq = 0;
 
@@ -10199,68 +10202,122 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     setState(() {
       _formEpoch++;
       _local = mergeImportedSatelPartitions(_local!, data.partitions);
+      _info =
+          '${data.partitions.length} partities uit alarmcentrale overgenomen. '
+          'Nog Opslaan om te bewaren.';
+      _error = null;
     });
   }
 
-  Future<void> _load() async {
-    // Drop cached providers so Herladen echt opnieuw van de server haalt.
-    ref.invalidate(satelMainConfigProvider);
-    ref.invalidate(satelServiceConfigProvider);
-    // Number + name come from the main backend (shared across devices);
-    // arm modes live in the Satel service, so merge them in by number.
-    final mainCfg = await ref.read(satelMainConfigProvider.future);
-    final svc = await ref.read(satelServiceConfigProvider.future);
-    final svcByNum = {for (final p in (svc?.partitions ?? const [])) p.number: p};
+  /// [fromServerOnly]: negeer tijdelijke uitlees-import (echte Herladen).
+  Future<void> _load({bool fromServerOnly = false}) async {
+    if (_reloading) return;
+    setState(() {
+      _reloading = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      // Drop cached providers so we echt opnieuw van de server halen.
+      ref.invalidate(satelMainConfigProvider);
+      ref.invalidate(satelServiceConfigProvider);
+      // Number + name come from the main backend (shared across devices);
+      // arm modes live in the Satel service, so merge them in by number.
+      final mainCfg = await ref.read(satelMainConfigProvider.future);
+      final svc = await ref.read(satelServiceConfigProvider.future);
+      final svcByNum = {
+        for (final p in (svc?.partitions ?? const [])) p.number: p
+      };
 
-    final mainParts = mainCfg.partitions;
-    final svcParts = svc?.partitions ?? const <SatelPartitionConfig>[];
-    final base = mainParts.isNotEmpty
-        ? mainParts
-        : (svcParts.isEmpty || satelPartitionsArePlaceholder(svcParts)
-            ? const <SatelPartitionConfig>[]
-            : svcParts);
+      final mainParts = mainCfg.partitions;
+      final svcParts = svc?.partitions ?? const <SatelPartitionConfig>[];
+      final base = mainParts.isNotEmpty
+          ? mainParts
+          : (svcParts.isEmpty || satelPartitionsArePlaceholder(svcParts)
+              ? const <SatelPartitionConfig>[]
+              : svcParts);
 
-    var merged = base.map((p) {
-      final modes = svcByNum[p.number]?.armModes;
-      return p.copyWith(
-        armModes: (modes != null && modes.isNotEmpty) ? modes : p.armModes,
-      );
-    }).toList();
-    final import = ref.read(satelDiscoverImportProvider);
-    if (import != null) {
-      merged = mergeImportedSatelPartitions(merged, import.data.partitions);
-      _appliedImportSeq = import.seq;
-    }
-    if (mounted) {
+      var merged = base.map((p) {
+        final modes = svcByNum[p.number]?.armModes;
+        return p.copyWith(
+          armModes: (modes != null && modes.isNotEmpty) ? modes : p.armModes,
+        );
+      }).toList();
+
+      if (!fromServerOnly) {
+        final import = ref.read(satelDiscoverImportProvider);
+        if (import != null) {
+          merged = mergeImportedSatelPartitions(merged, import.data.partitions);
+          _appliedImportSeq = import.seq;
+        }
+      }
+
+      if (!mounted) return;
       setState(() {
         _formEpoch++;
         _local = merged;
-        _error = null;
+        _reloading = false;
+        if (merged.isEmpty) {
+          _info = fromServerOnly
+              ? 'Geen opgeslagen partities. Gebruik Uitlezen alarmcentrale, '
+                  'daarna Opslaan.'
+              : 'Geen partities. Gebruik Uitlezen alarmcentrale.';
+        } else if (fromServerOnly) {
+          _info = merged.length == 1
+              ? '1 partitie herladen van server.'
+              : '${merged.length} partities herladen van server.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _reloading = false;
+        _error = 'Herladen mislukt: $e';
       });
     }
   }
 
   Future<void> _save() async {
     if (_local == null) return;
-    setState(() { _saving = true; _error = null; });
+    setState(() {
+      _saving = true;
+      _error = null;
+      _info = null;
+    });
     final token = ref.read(authProvider).token;
     final result = await saveSatelPartitions(_local!, token: token);
     if (!mounted) return;
-    setState(() { _saving = false; });
+    setState(() => _saving = false);
     if (!result.ok) {
       setState(() => _error = result.error ?? 'Onbekende fout');
     } else {
-      // Re-fetch config so all devices see the updated partition list.
+      // Uitlees-buffer weg: Herladen moet daarna de opgeslagen server tonen.
+      ref.read(satelDiscoverImportProvider.notifier).clear();
       ref.invalidate(satelMainConfigProvider);
       ref.invalidate(satelServiceConfigProvider);
+      setState(() {
+        _info = _local!.length == 1
+            ? '1 partitie opgeslagen.'
+            : '${_local!.length} partities opgeslagen.';
+      });
     }
   }
 
   void _add() {
     setState(() {
-      final next = (_local!.isEmpty ? 0 : _local!.map((p) => p.number).reduce((a,b) => a>b?a:b)) + 1;
+      final next = (_local!.isEmpty
+              ? 0
+              : _local!.map((p) => p.number).reduce((a, b) => a > b ? a : b)) +
+          1;
       if (next > 32) return;
-      _local!.add(SatelPartitionConfig(number: next, name: 'Partitie $next'));
+      _local!.add(SatelPartitionConfig(
+        number: next,
+        name: 'Partitie $next',
+        armModes: const [
+          SatelArmMode(mode: 2, name: 'Aanwezig'),
+          SatelArmMode(mode: 0, name: 'Afwezig'),
+        ],
+      ));
     });
   }
 
@@ -10292,31 +10349,36 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                 title: 'Partities',
                 body:
                     'Nummer zoals in DLOADX (1–32). '
-                    'Inschakelmodi: 0 = volledig, 1–3 = deelinschakeling uit DLOADX. '
-                    'Uitlezen alarmcentrale vult nummers en namen; daarna finetunen.',
+                    'Uitlezen haalt namen uit de centrale; Herladen haalt wat '
+                    'je eerder hebt Opgeslagen. '
+                    'Knoppen: tekst op het bedienpaneel (bijv. Aanwezig). '
+                    'Satel-modus: 0 = volledig, 1–3 = deelinschakeling uit DLOADX.',
               ),
               if (list != null)
                 TextButton.icon(
                   icon: const Icon(Icons.add, size: 16),
                   label: const Text('Toevoegen'),
-                  onPressed: list.length < 32 ? _add : null,
+                  onPressed:
+                      (_reloading || list.length >= 32) ? null : _add,
                 ),
             ],
           ),
         ),
-        if (list == null)
+        if (list == null || (_reloading && list.isEmpty))
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           )
         else if (list.isEmpty)
-          Text('Geen partities.',
-              style: Theme.of(context).textTheme.bodySmall)
+          Text(
+            'Geen partities. Gebruik Uitlezen alarmcentrale, daarna Opslaan.',
+            style: Theme.of(context).textTheme.bodySmall,
+          )
         else ...[
           const _SatelTableHeader([
             (label: 'Nr.', flex: 0, width: 56.0),
             (label: 'Naam', flex: 2, width: null),
-            (label: 'Inschakelmodi', flex: 4, width: null),
+            (label: 'Knoppen in app', flex: 4, width: null),
             (label: '', flex: 0, width: 40.0),
           ]),
           ...List.generate(list.length, (i) {
@@ -10365,7 +10427,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                     child: IconButton(
                       icon: const Icon(Icons.delete_outline, size: 18),
                       color: LuxeColors.inkSoft,
-                      onPressed: () => _remove(i),
+                      onPressed: _reloading ? null : () => _remove(i),
                     ),
                   ),
                 ],
@@ -10378,6 +10440,11 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           Text(_error!,
               style: TextStyle(color: LuxeColors.danger, fontSize: 12)),
         ],
+        if (_info != null) ...[
+          const SizedBox(height: 8),
+          Text(_info!,
+              style: TextStyle(color: LuxeColors.inkSoft, fontSize: 12)),
+        ],
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,
@@ -10387,11 +10454,21 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
               label: 'Opslaan',
               icon: Icons.save_outlined,
               busy: _saving,
-              onPressed: (list == null || _saving) ? null : _save,
+              onPressed:
+                  (list == null || _saving || _reloading) ? null : _save,
             ),
-            TextButton(
-              onPressed: list == null ? null : _load,
-              child: const Text('Herladen'),
+            TextButton.icon(
+              onPressed: (list == null || _reloading || _saving)
+                  ? null
+                  : () => _load(fromServerOnly: true),
+              icon: _reloading
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh, size: 16),
+              label: Text(_reloading ? 'Herladen…' : 'Herladen'),
             ),
           ],
         ),
@@ -10400,16 +10477,24 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   }
 }
 
-/// Editor for a partition's arm modes (Satel mode 0-3 + installer-chosen name).
+/// Knoptekst op het bedienpaneel + welke Satel-modus (DLOADX 0–3) die stuurt.
 class _ArmModesEditor extends StatelessWidget {
   const _ArmModesEditor({required this.modes, required this.onChanged});
   final List<SatelArmMode> modes;
   final ValueChanged<List<SatelArmMode>> onChanged;
 
   static String _defaultName(int n) => switch (n) {
-        0 => 'Volledig',
+        0 => 'Afwezig',
         1 => 'Nacht',
-        2 => 'Dag',
+        2 => 'Aanwezig',
+        _ => 'Deel $n',
+      };
+
+  static String _satelModeLabel(int n) => switch (n) {
+        0 => '0 · Volledig',
+        1 => '1 · Deel 1',
+        2 => '2 · Deel 2',
+        3 => '3 · Deel 3',
         _ => 'Modus $n',
       };
 
@@ -10423,16 +10508,41 @@ class _ArmModesEditor extends StatelessWidget {
             child: Row(
               children: [
                 for (var j = 0; j < modes.length; j++) ...[
-                  if (j > 0) const SizedBox(width: 8),
+                  if (j > 0) const SizedBox(width: 10),
                   SizedBox(
-                    width: 108,
+                    width: 118,
+                    child: TextFormField(
+                      initialValue: modes[j].name,
+                      decoration: _satelCellDeco().copyWith(
+                        labelText: 'Knoptekst',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                      ),
+                      onChanged: (v) {
+                        final copy = [...modes];
+                        copy[j] = SatelArmMode(mode: modes[j].mode, name: v);
+                        onChanged(copy);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 128,
                     child: DropdownButtonFormField<int>(
                       initialValue: modes[j].mode,
                       isExpanded: true,
-                      decoration: _satelCellDeco(),
+                      decoration: _satelCellDeco().copyWith(
+                        labelText: 'Satel',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                      ),
                       items: [
                         for (final n in [0, 1, 2, 3])
-                          DropdownMenuItem(value: n, child: Text('Modus $n')),
+                          DropdownMenuItem(
+                            value: n,
+                            child: Text(
+                              _satelModeLabel(n),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                       onChanged: (v) {
                         if (v == null) return;
@@ -10442,23 +10552,11 @@ class _ArmModesEditor extends StatelessWidget {
                       },
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    width: 120,
-                    child: TextFormField(
-                      initialValue: modes[j].name,
-                      decoration: _satelCellDeco(),
-                      onChanged: (v) {
-                        final copy = [...modes];
-                        copy[j] = SatelArmMode(mode: modes[j].mode, name: v);
-                        onChanged(copy);
-                      },
-                    ),
-                  ),
                   if (modes.length > 1)
                     IconButton(
                       icon: const Icon(Icons.close, size: 16),
                       color: LuxeColors.inkSoft,
+                      tooltip: 'Knop verwijderen',
                       visualDensity: VisualDensity.compact,
                       onPressed: () => onChanged([...modes]..removeAt(j)),
                     ),
@@ -10469,7 +10567,7 @@ class _ArmModesEditor extends StatelessWidget {
         ),
         IconButton(
           icon: const Icon(Icons.add, size: 16),
-          tooltip: 'Modus',
+          tooltip: 'Knop toevoegen',
           onPressed: modes.length >= 4
               ? null
               : () {
