@@ -129,10 +129,12 @@ CMD_PART_EXIT_OVER_10     = 0x0F
 CMD_PART_EXIT_UNDER_10    = 0x10
 CMD_READ_NAME             = 0xEE   # read device name (partition / zone)
 CMD_NEW_DATA              = 0xEF   # RESULT / command response
+CMD_INTEGRA_VERSION       = 0x7E   # panel type + firmware date
 
 # 0xEE device types (ETHM-1 integration protocol).
 NAME_TYPE_PARTITION = 0
 NAME_TYPE_ZONE = 1
+NAME_TYPE_EXPANDER = 3
 # Zone + 21e byte = partitienummer (1–32). Zo filteren we ongebruikte zones.
 NAME_TYPE_ZONE_WITH_PART = 5
 
@@ -141,6 +143,36 @@ CMD_ARM_MODE = {0: 0x80, 1: 0x81, 2: 0x82, 3: 0x83}
 CMD_DISARM        = 0x84
 CMD_ZONES_BYPASS  = 0x86
 CMD_ZONES_UNBYP   = 0x87
+
+# 0x7E panel type → (onboard zones, max with expanders).
+# Zonder zone-expanders zijn alleen de onboard-zones fysiek aanwezig
+# (bijv. Integra 64: 16 onboard, slots 17–64 pas met uitbreidingen).
+_PANEL_ZONE_CAPACITY: dict[int, tuple[int, int]] = {
+    0: (24, 24),      # INTEGRA 24
+    1: (32, 32),      # INTEGRA 32
+    2: (16, 64),      # INTEGRA 64
+    3: (16, 128),     # INTEGRA 128
+    4: (16, 128),     # INTEGRA 128-WRL SIM300
+    132: (16, 128),   # INTEGRA 128-WRL LEON
+    66: (16, 64),     # INTEGRA 64 Plus
+    67: (16, 128),    # INTEGRA 128 Plus
+    72: (16, 256),    # INTEGRA 256 Plus
+}
+
+# 0xEE type 3 expander codes that add wired zones (zones per module).
+_ZONE_EXPANDER_ZONES: dict[int, int] = {
+    2: 8,    # CA-64 E
+    4: 8,    # CA-64 EPS
+    13: 8,   # INT-IORS
+    14: 8,   # CA-64 Ei
+    18: 8,   # CA-64 EPSi
+    25: 8,   # INT-PP
+    26: 8,   # INT-ORSPS
+    27: 8,   # INT-IORSPS
+}
+
+_EXPANDER_ADDR_FIRST = 129
+_EXPANDER_ADDR_LAST = 192
 
 # Full query list we send after every successful connection / poll cycle.
 _QUERY_CMDS = [
@@ -221,6 +253,12 @@ _READ_TIMEOUT     = 10.0  # seconds before assuming connection is dead
 _NAME_READ_TIMEOUT = 1.5  # seconds to wait for one 0xEE reply
 _MAX_PARTITIONS   = 32
 _MAX_ZONES        = 128
+
+
+def panel_zone_capacity(panel_type: int, expander_zone_slots: int = 0) -> int:
+    """Fysieke zone-capaciteit: onboard + expanders, begrensd door paneel-max."""
+    onboard, maximum = _PANEL_ZONE_CAPACITY.get(panel_type, (16, _MAX_ZONES))
+    return max(1, min(maximum, onboard + max(0, expander_zone_slots)))
 
 
 def _decode_satel_name(raw: bytes) -> str:
@@ -482,7 +520,7 @@ class SatelClient:
         return None
 
     async def read_panel_layout(self) -> PanelLayout:
-        """Dump named partitions (1–32) and zones (1–128). Skips empty slots.
+        """Dump named partitions and used zones within physical capacity.
 
         Holds ``_io_lock`` for the whole dump so the status poller cannot
         inject query frames between 0xEE reads (that used to yield partitions
@@ -494,6 +532,8 @@ class SatelClient:
         async with self._io_lock:
             # Drop leftovers from the last poll cycle before the name dump.
             self._buf.clear()
+
+            zone_limit = await self._zone_capacity_locked()
 
             partitions: list[PanelPartition] = []
             timeouts = 0
@@ -513,31 +553,78 @@ class SatelClient:
                         PanelPartition(number=dn.number, name=dn.name)
                     )
 
-            zones = await self._read_zones_locked()
+            zones = await self._read_zones_locked(zone_limit)
             return PanelLayout(partitions=partitions, zones=zones)
 
-    async def _read_zones_locked(self) -> list[PanelZone]:
-        """Zones met naam; bij type 5 alleen die aan een partitie hangen.
+    async def _zone_capacity_locked(self) -> int:
+        """Onboard + zone-expanders, capped by panel max. Caller holds lock."""
+        panel_type = await self._read_panel_type_locked()
+        if panel_type is None:
+            log.info(
+                "Satel: paneeltype onbekend – zone-scan tot %s",
+                _MAX_ZONES,
+            )
+            return _MAX_ZONES
 
-        Probeert eerst 0xEE type 5 (partitietoewijzing). Werkt dat niet op
-        oudere firmware, valt terug op type 1 (alleen niet-lege namen).
+        expander_slots = await self._count_expander_zone_slots_locked()
+        capacity = panel_zone_capacity(panel_type, expander_slots)
+        log.info(
+            "Satel: paneeltype=%s expanders_zones=%s → zone-capaciteit=%s",
+            panel_type,
+            expander_slots,
+            capacity,
+        )
+        return capacity
+
+    async def _read_panel_type_locked(self) -> int | None:
+        """0x7E → Integra type byte, or None on failure."""
+        if self._crypto is not None:
+            frames = await self._exchange_encrypted(CMD_INTEGRA_VERSION)
+        else:
+            frames = await self._exchange_plain(CMD_INTEGRA_VERSION)
+        for frame in frames:
+            if frame and frame[0] == CMD_INTEGRA_VERSION and len(frame) >= 2:
+                return frame[1]
+        return None
+
+    async def _count_expander_zone_slots_locked(self) -> int:
+        """Som van zone-slots op aangesloten zone-expanders (0xEE type 3)."""
+        total = 0
+        for addr in range(_EXPANDER_ADDR_FIRST, _EXPANDER_ADDR_LAST + 1):
+            dn = await self._read_device_name_locked(NAME_TYPE_EXPANDER, addr)
+            if dn is None or not dn.name:
+                continue
+            added = _ZONE_EXPANDER_ZONES.get(dn.function, 0)
+            if added:
+                total += added
+        return total
+
+    async def _read_zones_locked(self, zone_limit: int) -> list[PanelZone]:
+        """Zones met naam binnen capaciteit; type 5 = alleen met partitie.
+
+        Probeert eerst 0xEE type 5 (partitietoewijzing). Alleen terugval op
+        type 1 als type 5 echt niet ondersteund wordt — niet als alle zones
+        partitie 0 hebben (dat zijn juist ongebruikte slots).
         Caller moet ``_io_lock`` vasthouden.
         """
-        zones, saw_part = await self._scan_zones_locked(NAME_TYPE_ZONE_WITH_PART)
-        if saw_part or zones:
+        limit = max(1, min(zone_limit, _MAX_ZONES))
+        zones, type5_ok = await self._scan_zones_locked(
+            NAME_TYPE_ZONE_WITH_PART, limit
+        )
+        if type5_ok:
             return zones
         log.info("Satel: zone type 5 niet bruikbaar, terugval op type 1")
-        zones, _ = await self._scan_zones_locked(NAME_TYPE_ZONE)
+        zones, _ = await self._scan_zones_locked(NAME_TYPE_ZONE, limit)
         return zones
 
     async def _scan_zones_locked(
-        self, zone_type: int
+        self, zone_type: int, zone_limit: int
     ) -> tuple[list[PanelZone], bool]:
         zones: list[PanelZone] = []
         timeouts = 0
-        saw_partition_byte = False
+        type5_supported = False
         require_partition = zone_type == NAME_TYPE_ZONE_WITH_PART
-        for n in range(1, _MAX_ZONES + 1):
+        for n in range(1, zone_limit + 1):
             dn = await self._read_device_name_locked(zone_type, n)
             if dn is None:
                 timeouts += 1
@@ -547,11 +634,13 @@ class SatelClient:
                     break
                 continue
             timeouts = 0
+            # Echte type-5-frames hebben een partitiebyte (ook 0 = ongebruikt).
+            # 0xEF-leegtes echoën device_type=5 zonder partitie → telt niet mee.
             if dn.partition is not None:
-                saw_partition_byte = True
+                type5_supported = True
             if not dn.name:
                 continue
-            # Type 5: partitie 0 of buiten 1–32 = niet in gebruik.
+            # Type 5: partitie 0 of buiten 1–32 = niet toegewezen / niet gebruikt.
             if require_partition:
                 part = dn.partition
                 if part is None or part < 1 or part > 32:
@@ -562,7 +651,7 @@ class SatelClient:
                 reaction=dn.function,
                 device_type=infer_device_type(dn.name, dn.function),
             ))
-        return zones, saw_partition_byte
+        return zones, type5_supported
 
     async def _send_action(self, cmd: int, payload: bytes) -> bool:
         if self._writer is None or not self._connected:

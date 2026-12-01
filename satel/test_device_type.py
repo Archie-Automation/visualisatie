@@ -1,10 +1,11 @@
-"""Quick checks for DLOADX name → device type inference."""
+"""Quick checks for DLOADX name → device type inference + zone capacity."""
 
 from satel.protocol import (
     CMD_READ_NAME,
     NAME_TYPE_ZONE_WITH_PART,
     device_type_from_name,
     infer_device_type,
+    panel_zone_capacity,
     parse_device_name,
 )
 
@@ -48,8 +49,29 @@ def test_parse_zone_with_partition() -> None:
     assert dn.partition == 2
 
 
+def test_parse_zone_unused_partition_zero() -> None:
+    name = b"Zone 17".ljust(16, b" ")
+    body = bytes([CMD_READ_NAME, NAME_TYPE_ZONE_WITH_PART, 17, 5]) + name + bytes([0])
+    dn = parse_device_name(body)
+    assert dn is not None
+    assert dn.partition == 0
+
+
+def test_panel_zone_capacity() -> None:
+    # Integra 64: 16 onboard, max 64 with expanders
+    assert panel_zone_capacity(2, 0) == 16
+    assert panel_zone_capacity(2, 8) == 24
+    assert panel_zone_capacity(2, 64) == 64
+    # Integra 24: all onboard
+    assert panel_zone_capacity(0, 0) == 24
+    # Unknown type → conservative onboard default via (16, 128) fallback in helper
+    assert panel_zone_capacity(999, 0) == 16
+
+
 if __name__ == "__main__":
     test_name_hints()
     test_infer_prefers_name()
     test_parse_zone_with_partition()
+    test_parse_zone_unused_partition_zero()
+    test_panel_zone_capacity()
     print("ok")

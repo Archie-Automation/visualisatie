@@ -10127,10 +10127,12 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
           trailing: LuxeInfoIconButton(
             title: 'Uitlezen alarmcentrale',
             body:
-                'Haalt partities en alleen zones die aan een partitie hangen '
-                'uit de Integra via ETHM-1. Type volgt uit de programmeernaam '
-                '(PIR, MC, deur, …). Kamers koppel je zelf. '
-                'Daarna Partities én Zones apart Opslaan.',
+                'Haalt partities en alleen gebruikte zones binnen de '
+                'fysieke capaciteit (onboard + zone-expanders). Slots zonder '
+                'partitie of zonder uitbreiding blijven weg. Type volgt uit '
+                'de programmeernaam (PIR, MC, deur, …). Kamers koppel je zelf. '
+                'Opnieuw uitlezen ruimt ghost-zones op; daarna Partities én '
+                'Zones apart Opslaan.',
           ),
         ),
         if (!connected) ...[
@@ -10586,10 +10588,11 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
               const LuxeInfoIconButton(
                 title: 'Zones',
                 body:
-                    'Zonenummer zoals in DLOADX (1–128). '
-                    'Alleen zones die aan een partitie hangen. '
+                    'Zonenummer zoals in DLOADX. Alleen partitie-zones binnen '
+                    'de fysieke capaciteit (zonder expanders bijv. 1–16). '
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
-                    'Kamer koppel je zelf; daarna Opslaan.',
+                    'Kamer koppel je zelf; opnieuw uitlezen + Opslaan ruimt '
+                    'extra slots op.',
               ),
               if (list != null)
                 TextButton.icon(

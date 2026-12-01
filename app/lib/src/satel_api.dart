@@ -350,15 +350,24 @@ List<SatelPartitionConfig> mergeImportedSatelPartitions(
   return out;
 }
 
+/// Sync installer zones to a panel dump: keep room links for matching
+/// numbers, refresh name/type from the panel, drop slots the panel no
+/// longer reports (e.g. ghost zones beyond physical capacity).
 List<SatelZoneMapping> mergeImportedSatelZones(
   List<SatelZoneMapping> existing,
   List<SatelZoneMapping> discovered,
 ) {
+  if (discovered.isEmpty) return List.of(existing);
   if (existing.isEmpty) return List.of(discovered);
-  final have = existing.map((z) => z.zoneNumber).toSet();
-  final out = List<SatelZoneMapping>.of(existing);
-  for (final z in discovered) {
-    if (!have.contains(z.zoneNumber)) out.add(z);
+  final prevByNum = {for (final z in existing) z.zoneNumber: z};
+  final out = <SatelZoneMapping>[];
+  for (final d in discovered) {
+    final prev = prevByNum[d.zoneNumber];
+    out.add(
+      prev == null
+          ? d
+          : d.copyWith(roomId: prev.roomId, roomName: prev.roomName),
+    );
   }
   out.sort((a, b) => a.zoneNumber.compareTo(b.zoneNumber));
   return out;
