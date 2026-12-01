@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,7 +17,15 @@ import '../../satel_api.dart';
 import 'alarm_delay_sound.dart';
 
 class SatelEntryDelayLayer extends ConsumerStatefulWidget {
-  const SatelEntryDelayLayer({super.key, required this.child});
+  const SatelEntryDelayLayer({
+    super.key,
+    required this.router,
+    required this.child,
+  });
+
+  /// Expliciet: in [MaterialApp.router] `builder` vindt `GoRouter.maybeOf`
+  /// de router niet, waardoor inloop stil faalde.
+  final GoRouter router;
   final Widget child;
 
   @override
@@ -36,6 +45,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   void initState() {
     super.initState();
     alarmDelayPrepare();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _sync();
+    });
   }
 
   @override
@@ -46,8 +58,8 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   }
 
   void _openAlarmPage() {
-    final router = GoRouter.maybeOf(context);
-    if (router == null || !mounted) return;
+    if (!mounted) return;
+    final router = widget.router;
     final uri = router.state.uri;
     if (uri.path == '/alarm' ||
         uri.path == '/splash' ||
@@ -56,12 +68,16 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       return;
     }
     final from = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
-    router.push(
-      Uri(
-        path: '/alarm',
-        queryParameters: {'from': from.isEmpty ? '/' : from},
-      ).toString(),
-    );
+    final dest = Uri(
+      path: '/alarm',
+      queryParameters: {'from': from.isEmpty ? '/' : from},
+    ).toString();
+    // Zelfde navigatie als Systemen → Alarm ([appOpen]).
+    if (kIsWeb) {
+      router.replace(dest);
+    } else {
+      router.push(dest);
+    }
     HapticFeedback.mediumImpact();
     ProximityWake.wakeScreen();
     ref.read(inactivityControllerProvider.notifier).hideScreensaver();
@@ -75,12 +91,13 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final knxEntry = knxOn && knx.phase == 'entry';
     final knxExit = knxOn && knx.phase == 'exit';
     final knxAlarm = knxOn && knx.phase == 'alarm';
+    final satelEntry = satel.isEntryDelay;
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
     final key = knxOn ? 'knx:${knx.phase}' : 'satel:${worst.name}';
     if (key != _lastKey) {
       final prev = _lastKey;
       _lastKey = key;
-      if (knxEntry || knxAlarm || worst == SatelPartitionState.entryDelay) {
+      if (knxEntry || knxAlarm || satelEntry) {
         _openAlarmPage();
       }
 

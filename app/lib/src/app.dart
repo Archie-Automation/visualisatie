@@ -345,6 +345,7 @@ class _ArchieOsAppState extends ConsumerState<ArchieOsApp>
         // Warm the version check (server + GitHub latest) early.
         ref.watch(softwareVersionStatusProvider);
         final layered = SatelEntryDelayLayer(
+          router: _router,
           child: KnxSabotageNotice(
             child: MeldingAlertSoundLayer(
               child: InactivityLayer(
