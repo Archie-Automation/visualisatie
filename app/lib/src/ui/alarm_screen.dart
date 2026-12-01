@@ -357,16 +357,12 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
 
-  /// Arm modes configured for a partition (from the Satel service config).
-  List<SatelArmMode> _armModesFor(int number) {
-    final svc = ref.read(satelServiceConfigProvider).value;
-    if (svc != null) {
-      for (final p in svc.partitions) {
-        if (p.number == number) return p.armModes;
-      }
-    }
-    return const [SatelArmMode(mode: 0, name: 'Volledig')];
-  }
+  /// Vaste bediening zoals een Satel-bediendeel: Aanwezig / Afwezig.
+  /// Mode 2 = deelinschakeling (thuis), mode 0 = volledig (weg) in DLOADX.
+  static const _panelArmModes = <SatelArmMode>[
+    SatelArmMode(mode: 2, name: 'Aanwezig'),
+    SatelArmMode(mode: 0, name: 'Afwezig'),
+  ];
 
   /// Installer-config + live state: alle geconfigureerde blokken blijven zichtbaar.
   List<SatelPartitionInfo> _resolvedPartitions(SatelStatus status) {
@@ -402,27 +398,6 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       if (seen.add(p.number)) out.add(p);
     }
     return out;
-  }
-
-  List<SatelArmMode> _armModes(List<SatelPartitionInfo> partitions) {
-    if (partitions.isEmpty) {
-      return const [
-        SatelArmMode(mode: 2, name: 'Aanwezig'),
-        SatelArmMode(mode: 0, name: 'Afwezig'),
-      ];
-    }
-    final modes = _armModesFor(partitions.first.number);
-    if (modes.length >= 2) return modes;
-    // Eén geconfigureerde modus: toch Aanwezig/Afwezig tonen als labels ontbreken.
-    if (modes.length == 1) {
-      final only = modes.first;
-      final n = only.name.toLowerCase();
-      if (n.contains('aanwezig') || n.contains('afwezig')) return modes;
-    }
-    return const [
-      SatelArmMode(mode: 2, name: 'Aanwezig'),
-      SatelArmMode(mode: 0, name: 'Afwezig'),
-    ];
   }
 
   Future<void> _armMode(
@@ -588,7 +563,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final worst = _satelWorstState(partitions);
     final canArm = partitions.any((p) => p.isDisarmed || p.isExitDelay);
     final canDisarm = partitions.any((p) => !p.isDisarmed);
-    final modes = _armModes(partitions);
+    const modes = _panelArmModes;
     final hp = context.hPad;
 
     return Column(

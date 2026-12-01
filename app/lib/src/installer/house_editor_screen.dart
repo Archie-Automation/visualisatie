@@ -10284,8 +10284,17 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _error = null;
       _info = null;
     });
+    // Altijd vaste bedienpaneel-knoppen meekrijgen naar de Satel-dienst.
+    const panelModes = <SatelArmMode>[
+      SatelArmMode(mode: 2, name: 'Aanwezig'),
+      SatelArmMode(mode: 0, name: 'Afwezig'),
+    ];
+    final toSave = [
+      for (final p in _local!) p.copyWith(armModes: panelModes),
+    ];
+    _local = toSave;
     final token = ref.read(authProvider).token;
-    final result = await saveSatelPartitions(_local!, token: token);
+    final result = await saveSatelPartitions(toSave, token: token);
     if (!mounted) return;
     setState(() => _saving = false);
     if (!result.ok) {
@@ -10348,11 +10357,10 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
               const LuxeInfoIconButton(
                 title: 'Partities',
                 body:
-                    'Nummer zoals in DLOADX (1–32). '
-                    'Uitlezen haalt namen uit de centrale; Herladen haalt wat '
-                    'je eerder hebt Opgeslagen. '
-                    'Knoppen: tekst op het bedienpaneel (bijv. Aanwezig). '
-                    'Satel-modus: 0 = volledig, 1–3 = deelinschakeling uit DLOADX.',
+                    'Nummer en naam zoals in DLOADX (1–32). '
+                    'Uitlezen haalt ze uit de centrale; daarna Opslaan. '
+                    'Op het bedienpaneel staan vaste knoppen: Aanwezig '
+                    '(deelinschakeling) en Afwezig (volledig), plus Uitschakelen.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10375,10 +10383,17 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
             style: Theme.of(context).textTheme.bodySmall,
           )
         else ...[
+          Text(
+            'Bedienpaneel: Aanwezig · Afwezig · Uitschakelen '
+            '(zoals een Satel-bediendeel).',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: LuxeColors.inkSoft,
+                ),
+          ),
+          const SizedBox(height: 10),
           const _SatelTableHeader([
             (label: 'Nr.', flex: 0, width: 56.0),
-            (label: 'Naam', flex: 2, width: null),
-            (label: 'Knoppen in app', flex: 4, width: null),
+            (label: 'Naam', flex: 1, width: null),
             (label: '', flex: 0, width: 40.0),
           ]),
           ...List.generate(list.length, (i) {
@@ -10405,21 +10420,11 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    flex: 2,
                     child: TextFormField(
                       initialValue: p.name,
                       decoration: _satelCellDeco(),
                       onChanged: (v) => setState(
                           () => _local![i] = p.copyWith(name: v)),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 4,
-                    child: _ArmModesEditor(
-                      modes: p.armModes,
-                      onChanged: (m) => setState(
-                          () => _local![i] = p.copyWith(armModes: m)),
                     ),
                   ),
                   SizedBox(
@@ -10471,114 +10476,6 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
               label: Text(_reloading ? 'Herladen…' : 'Herladen'),
             ),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Knoptekst op het bedienpaneel + welke Satel-modus (DLOADX 0–3) die stuurt.
-class _ArmModesEditor extends StatelessWidget {
-  const _ArmModesEditor({required this.modes, required this.onChanged});
-  final List<SatelArmMode> modes;
-  final ValueChanged<List<SatelArmMode>> onChanged;
-
-  static String _defaultName(int n) => switch (n) {
-        0 => 'Afwezig',
-        1 => 'Nacht',
-        2 => 'Aanwezig',
-        _ => 'Deel $n',
-      };
-
-  static String _satelModeLabel(int n) => switch (n) {
-        0 => '0 · Volledig',
-        1 => '1 · Deel 1',
-        2 => '2 · Deel 2',
-        3 => '3 · Deel 3',
-        _ => 'Modus $n',
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var j = 0; j < modes.length; j++) ...[
-                  if (j > 0) const SizedBox(width: 10),
-                  SizedBox(
-                    width: 118,
-                    child: TextFormField(
-                      initialValue: modes[j].name,
-                      decoration: _satelCellDeco().copyWith(
-                        labelText: 'Knoptekst',
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                      ),
-                      onChanged: (v) {
-                        final copy = [...modes];
-                        copy[j] = SatelArmMode(mode: modes[j].mode, name: v);
-                        onChanged(copy);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  SizedBox(
-                    width: 128,
-                    child: DropdownButtonFormField<int>(
-                      initialValue: modes[j].mode,
-                      isExpanded: true,
-                      decoration: _satelCellDeco().copyWith(
-                        labelText: 'Satel',
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                      ),
-                      items: [
-                        for (final n in [0, 1, 2, 3])
-                          DropdownMenuItem(
-                            value: n,
-                            child: Text(
-                              _satelModeLabel(n),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v == null) return;
-                        final copy = [...modes];
-                        copy[j] = SatelArmMode(mode: v, name: modes[j].name);
-                        onChanged(copy);
-                      },
-                    ),
-                  ),
-                  if (modes.length > 1)
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 16),
-                      color: LuxeColors.inkSoft,
-                      tooltip: 'Knop verwijderen',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => onChanged([...modes]..removeAt(j)),
-                    ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.add, size: 16),
-          tooltip: 'Knop toevoegen',
-          onPressed: modes.length >= 4
-              ? null
-              : () {
-                  final used = modes.map((m) => m.mode).toSet();
-                  final next = [0, 1, 2, 3]
-                      .firstWhere((n) => !used.contains(n), orElse: () => 0);
-                  onChanged([
-                    ...modes,
-                    SatelArmMode(mode: next, name: _defaultName(next)),
-                  ]);
-                },
         ),
       ],
     );
