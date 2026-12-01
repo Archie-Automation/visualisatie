@@ -131,15 +131,6 @@ class RoomScreen extends ConsumerWidget {
             ),
           ),
 
-        // ── Satel sensors for this room ───────────────────────────────────
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-                context.isPhone ? 14 : 28, 0, context.isPhone ? 14 : 28, 0),
-            child: SatelRoomSensors(roomId: room.id),
-          ),
-        ),
-
         // ── Device tiles ──────────────────────────────────────────────────
         if (visibleDevices.isEmpty)
           SliverToBoxAdapter(
@@ -229,8 +220,11 @@ class _RoomStickyHeader extends SliverPersistentHeaderDelegate {
             children: [
               IgnorePointer(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: HeaderIconButton.size + 8),
+                  // Extra rechts: sensor-icoontjes + favorietenster.
+                  padding: EdgeInsets.only(
+                    left: HeaderIconButton.size + 8,
+                    right: HeaderIconButton.size + 8 + (isPhone ? 72 : 96),
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -265,43 +259,49 @@ class _RoomStickyHeader extends SliverPersistentHeaderDelegate {
               Align(
                 alignment: Alignment.centerRight,
                 child: Consumer(
-                builder: (context, ref, _) {
-                  final fav = ref.watch(userFavoriteShortcutsProvider);
-                  final on = userHasRoomFavorite(fav, floor.id, room.id);
-                  return IconButton(
-                    tooltip: on
-                        ? 'Verwijder kamer uit favorieten'
-                        : 'Voeg kamer toe aan favorieten',
-                    iconSize: isPhone ? 24 : 26,
-                    padding: EdgeInsets.zero,
-                    constraints: BoxConstraints(
-                      minWidth: backSize,
-                      minHeight: backSize,
-                    ),
-                    icon: Icon(
-                      on
-                          ? Icons.star_rounded
-                          : Icons.star_outline_rounded,
-                      color: on ? LuxeColors.brass : LuxeColors.inkSoft,
-                    ),
-                    onPressed: () async {
-                      final was = on;
-                      await toggleUserFavoriteRoom(
-                          ref, cfg, floor.id, room.id);
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          behavior: SnackBarBehavior.floating,
-                          content: Text(
-                            was
-                                ? 'Kamer verwijderd uit favorieten.'
-                                : 'Kamer toegevoegd aan favorieten.',
+                  builder: (context, ref, _) {
+                    final fav = ref.watch(userFavoriteShortcutsProvider);
+                    final on = userHasRoomFavorite(fav, floor.id, room.id);
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SatelRoomHeaderSensors(roomId: room.id),
+                        IconButton(
+                          tooltip: on
+                              ? 'Verwijder kamer uit favorieten'
+                              : 'Voeg kamer toe aan favorieten',
+                          iconSize: isPhone ? 24 : 26,
+                          padding: EdgeInsets.zero,
+                          constraints: BoxConstraints(
+                            minWidth: backSize,
+                            minHeight: backSize,
                           ),
+                          icon: Icon(
+                            on
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            color: on ? LuxeColors.brass : LuxeColors.inkSoft,
+                          ),
+                          onPressed: () async {
+                            final was = on;
+                            await toggleUserFavoriteRoom(
+                                ref, cfg, floor.id, room.id);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                behavior: SnackBarBehavior.floating,
+                                content: Text(
+                                  was
+                                      ? 'Kamer verwijderd uit favorieten.'
+                                      : 'Kamer toegevoegd aan favorieten.',
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  );
-                },
+                      ],
+                    );
+                  },
                 ),
               ),
               // Last = top for hit-testing — first tap must register.
