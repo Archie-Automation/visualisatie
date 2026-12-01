@@ -756,11 +756,17 @@ Future<({bool ok, String? error})> _satelAction(
         .timeout(const Duration(seconds: 6));
     if (res.statusCode == 204) return (ok: true, error: null);
     if (res.statusCode == 401 || res.statusCode == 403) {
-      return (ok: false, error: 'Ongeldige code');
+      return (ok: false, error: 'Ongeldige code.');
+    }
+    if (res.statusCode == 422) {
+      return (
+        ok: false,
+        error: _satelErrorDetail(res.body) ?? 'Ongeldige code.',
+      );
     }
     return (
       ok: false,
-      error: _satelErrorDetail(res.body) ?? 'Uitschakelen mislukt.',
+      error: _satelErrorDetail(res.body) ?? 'Actie mislukt.',
     );
   } catch (e) {
     return (ok: false, error: 'Verbinding met alarm mislukt.');

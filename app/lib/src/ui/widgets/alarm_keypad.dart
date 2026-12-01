@@ -113,20 +113,19 @@ class _ConfirmButton extends StatelessWidget {
       width: double.infinity,
       height: 54,
       child: Material(
-        color: enabled
-            ? LuxeColors.brass.withValues(alpha: 0.10)
-            : LuxeColors.surfaceDim,
+        // Zelfde vulkleur altijd; alleen gouden rand als de code lang genoeg is.
+        color: LuxeColors.surfaceDim,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: enabled ? action.onPressed : null,
-          child: Container(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: enabled
-                    ? LuxeColors.brass.withValues(alpha: 0.45)
-                    : LuxeColors.line,
+                color: enabled ? LuxeColors.brass : LuxeColors.line,
+                width: enabled ? 2 : 1,
               ),
             ),
             alignment: Alignment.center,
@@ -147,7 +146,7 @@ class _ConfirmButton extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: enabled ? LuxeColors.ink : LuxeColors.inkFaint,
+                      color: LuxeColors.ink,
                     ),
                   ),
           ),

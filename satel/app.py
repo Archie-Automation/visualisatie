@@ -441,11 +441,13 @@ class _ActionBody(BaseModel):
 
 def _resolve_pin(body_pin: str | None) -> str:
     """Return the PIN to use: prefer the client-supplied PIN, then the stored one."""
-    effective = body_pin or (_config.pin if _config else None)
+    client = (body_pin or "").strip()
+    stored = (_config.pin if _config else None) or ""
+    effective = client or stored
     if not effective:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Geen code opgegeven. Voer een code in of stel er een in via de technische configuratie.",
+            detail="Ongeldige of ontbrekende code.",
         )
     return effective
 

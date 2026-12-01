@@ -430,6 +430,8 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     List<SatelPartitionInfo> partitions,
   ) async {
     if (_pin.length < _minPinLen) return;
+    // Vastleggen vóór de loop: _runAction wist _pin na de eerste partitie.
+    final pin = _pin;
     final token = ref.read(authProvider).token;
     final targets =
         partitions.where((p) => p.isDisarmed || p.isExitDelay).toList();
@@ -440,13 +442,14 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     setState(() => _lastArmModeName = mode.name);
     for (final p in targets) {
       final ok = await _runAction(
-          () => satelArm(p.number, mode: mode.mode, pin: _pin, token: token));
+          () => satelArm(p.number, mode: mode.mode, pin: pin, token: token));
       if (!ok) return;
     }
   }
 
   Future<void> _disarmAll(List<SatelPartitionInfo> partitions) async {
     if (_pin.length < _minPinLen) return;
+    final pin = _pin;
     final token = ref.read(authProvider).token;
     final targets = partitions.where((p) => !p.isDisarmed).toList();
     if (targets.isEmpty) {
@@ -455,7 +458,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     }
     for (final p in targets) {
       final ok = await _runAction(
-          () => satelDisarm(p.number, pin: _pin, token: token));
+          () => satelDisarm(p.number, pin: pin, token: token));
       if (!ok) return;
     }
     if (mounted) setState(() => _lastArmModeName = null);
@@ -517,11 +520,30 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     if (!mounted) return false;
     setState(() {
       _busy = false;
-      _pin  = '';
-      _feedback = result.ok ? null : (result.error ?? 'Onbekende fout.');
+      // Code legen (veiligheid); multi-partitie gebruikt lokale `pin` in caller.
+      _pin = '';
+      _feedback = result.ok ? null : _friendlySatelError(result.error);
     });
     if (result.ok) HapticFeedback.lightImpact();
     return result.ok;
+  }
+
+  /// Serverteksten die niet kloppen bij intoetsen op het paneel.
+  static String _friendlySatelError(String? raw) {
+    final e = (raw ?? '').trim();
+    if (e.isEmpty) return 'Actie mislukt.';
+    final lower = e.toLowerCase();
+    if (lower.contains('geen code') ||
+        lower.contains('code opgegeven') ||
+        lower.contains('technische configuratie')) {
+      return 'Ongeldige code. Controleer de code en probeer opnieuw.';
+    }
+    if (lower.contains('not connected') ||
+        lower.contains('niet verbonden') ||
+        lower.contains('502')) {
+      return 'Geen verbinding met de alarmcentrale.';
+    }
+    return e;
   }
 
   Future<void> _toggleBypass(SatelZone zone) =>
@@ -532,6 +554,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     required bool bypass,
   }) async {
     if (_busy || zones.isEmpty) return;
+    final pin = _pin.isNotEmpty ? _pin : null;
     final token = ref.read(authProvider).token;
     setState(() {
       _busy = true;
@@ -540,7 +563,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final result = await satelBypass(
       zones.map((z) => z.zoneNumber).toList(),
       bypass: bypass,
-      pin: _pin.isNotEmpty ? _pin : null,
+      pin: pin,
       token: token,
     );
     if (!mounted) return;
@@ -548,8 +571,10 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       _busy = false;
       _feedback = result.ok
           ? null
-          : (result.error ??
-              (bypass ? 'Overbruggen mislukt.' : 'Herstellen mislukt.'));
+          : _friendlySatelError(
+              result.error ??
+                  (bypass ? 'Overbruggen mislukt.' : 'Herstellen mislukt.'),
+            );
     });
     if (result.ok) HapticFeedback.selectionClick();
   }
