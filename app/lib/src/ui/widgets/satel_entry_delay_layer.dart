@@ -4,7 +4,6 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,8 +37,11 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   String? _lastKey;
   DateTime? _trackedDeadline;
   DateTime? _panelDeadline;
+  DateTime? _lastOpenAttempt;
+  bool _openScheduled = false;
 
   static const _fastTail = Duration(seconds: 3);
+  static const _reopenEvery = Duration(seconds: 2);
 
   @override
   void initState() {
@@ -57,31 +59,49 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     super.dispose();
   }
 
-  void _openAlarmPage() {
+  /// Zelfde bestemming als Systemen → Alarm. `go` i.p.v. `push`: forceert het
+  /// paneel ook als een eerdere navigatie tijdens de listen faalde (Android).
+  void _ensureAlarmPageOpen() {
     if (!mounted) return;
-    final router = widget.router;
-    final uri = router.state.uri;
+    final uri = widget.router.state.uri;
     if (uri.path == '/alarm' ||
         uri.path == '/splash' ||
         uri.path == '/login' ||
         uri.path == '/wachtwoord') {
       return;
     }
-    final from = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
-    final dest = Uri(
-      path: '/alarm',
-      queryParameters: {'from': from.isEmpty ? '/' : from},
-    ).toString();
-    // Zelfde navigatie als Systemen → Alarm ([appOpen]).
-    if (kIsWeb) {
-      router.replace(dest);
-    } else {
-      router.push(dest);
+    final now = DateTime.now();
+    if (_lastOpenAttempt != null &&
+        now.difference(_lastOpenAttempt!) < _reopenEvery) {
+      return;
     }
-    HapticFeedback.mediumImpact();
-    ProximityWake.wakeScreen();
-    ref.read(inactivityControllerProvider.notifier).hideScreensaver();
-    ref.read(inactivityControllerProvider.notifier).registerActivity();
+    if (_openScheduled) return;
+    _openScheduled = true;
+    _lastOpenAttempt = now;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openScheduled = false;
+      if (!mounted) return;
+      final router = widget.router;
+      final here = router.state.uri;
+      if (here.path == '/alarm' ||
+          here.path == '/splash' ||
+          here.path == '/login' ||
+          here.path == '/wachtwoord') {
+        return;
+      }
+      final from =
+          here.hasQuery ? '${here.path}?${here.query}' : here.path;
+      final dest = Uri(
+        path: '/alarm',
+        queryParameters: {'from': from.isEmpty ? '/' : from},
+      ).toString();
+      router.go(dest);
+      HapticFeedback.mediumImpact();
+      ProximityWake.wakeScreen();
+      ref.read(inactivityControllerProvider.notifier).hideScreensaver();
+      ref.read(inactivityControllerProvider.notifier).registerActivity();
+    });
   }
 
   void _sync() {
@@ -92,14 +112,20 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final knxExit = knxOn && knx.phase == 'exit';
     final knxAlarm = knxOn && knx.phase == 'alarm';
     final satelEntry = satel.isEntryDelay;
+    final needPanel = knxEntry || knxAlarm || satelEntry;
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
     final key = knxOn ? 'knx:${knx.phase}' : 'satel:${worst.name}';
+
+    // Zolang inloop/alarm actief is: paneel open houden / opnieuw forceren.
+    // Niet alleen op state-transitie — een mislukte eerste push bleef anders
+    // stil (Android).
+    if (needPanel) {
+      _ensureAlarmPageOpen();
+    }
+
     if (key != _lastKey) {
       final prev = _lastKey;
       _lastKey = key;
-      if (knxEntry || knxAlarm || satelEntry) {
-        _openAlarmPage();
-      }
 
       _fastTimer?.cancel();
       _fastTimer = null;

@@ -412,6 +412,24 @@ class _InactivityLayerState extends ConsumerState<InactivityLayer> {
     _wakePanel();
     ref.read(inactivityControllerProvider.notifier).hideScreensaver();
     ref.read(inactivityControllerProvider.notifier).registerActivity();
+    // Extra push naast SatelEntryDelayLayer: Android miste soms de navigatie.
+    final loc = widget.router.state.matchedLocation;
+    if (loc == '/alarm' ||
+        loc == '/splash' ||
+        loc == '/login' ||
+        loc == '/wachtwoord') {
+      return;
+    }
+    final uri = widget.router.state.uri;
+    final from = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.router.state.matchedLocation == '/alarm') return;
+      widget.router.go(Uri(
+        path: '/alarm',
+        queryParameters: {'from': from.isEmpty ? '/' : from},
+      ).toString());
+    });
   }
 
   bool _isPaused() {
