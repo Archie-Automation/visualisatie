@@ -15,6 +15,8 @@ class FunctionScreenHeader extends StatelessWidget {
     this.subtitle,
     this.subtitleFontSize,
     this.trailing,
+    this.titleLeading,
+    this.titleTrailing,
   });
 
   final VoidCallback onBack;
@@ -22,6 +24,12 @@ class FunctionScreenHeader extends StatelessWidget {
   final String? subtitle;
   final double? subtitleFontSize;
   final Widget? trailing;
+
+  /// Optional control left of the title (e.g. partition prev chevron).
+  final Widget? titleLeading;
+
+  /// Optional control right of the title (e.g. partition next chevron).
+  final Widget? titleTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +71,7 @@ class FunctionScreenHeader extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (titleLeading != null) titleLeading!,
                       Flexible(
                         child: Text(
                           title,
@@ -77,6 +86,7 @@ class FunctionScreenHeader extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (titleTrailing != null) titleTrailing!,
                       if (trailing is LuxeInfoIconButton) ...[
                         const SizedBox(width: 4),
                         trailing!,

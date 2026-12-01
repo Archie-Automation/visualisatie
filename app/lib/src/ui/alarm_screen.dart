@@ -345,7 +345,6 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   final Map<int, String> _lastArmModeName = {};
   late final PageController _pageCtrl;
   int _pageIndex = 0;
-  bool _swipeHintSeen = false;
 
   static const int _minPinLen = 4;
   static const int _maxPinLen = 8;
@@ -569,39 +568,38 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final multi = partitions.length > 1;
     final demo = isDemoToken(ref.read(authProvider).token);
 
+    final onPrev = multi && _pageIndex > 0
+        ? () => _pageCtrl.previousPage(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            )
+        : null;
+    final onNext = multi && _pageIndex < partitions.length - 1
+        ? () => _pageCtrl.nextPage(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            )
+        : null;
+
     return Column(
       children: [
         FunctionScreenHeader(
           onBack: () => appBack(context),
           title: current.name,
-          subtitle: demo
-              ? 'Democode $kDemoPin'
-              : (multi
-                  ? 'Partitie ${_pageIndex + 1} van ${partitions.length}'
-                  : null),
+          subtitle: demo ? 'Democode $kDemoPin' : null,
+          titleLeading: multi
+              ? _PartitionNavChevron(
+                  icon: Icons.chevron_left_rounded,
+                  onPressed: onPrev,
+                )
+              : null,
+          titleTrailing: multi
+              ? _PartitionNavChevron(
+                  icon: Icons.chevron_right_rounded,
+                  onPressed: onNext,
+                )
+              : null,
         ),
-        if (multi) ...[
-          Padding(
-            padding: EdgeInsets.fromLTRB(hp, 4, hp, 0),
-            child: _PartitionSwipeHint(
-              showCue: !_swipeHintSeen,
-              index: _pageIndex,
-              count: partitions.length,
-              onPrev: _pageIndex > 0
-                  ? () => _pageCtrl.previousPage(
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                      )
-                  : null,
-              onNext: _pageIndex < partitions.length - 1
-                  ? () => _pageCtrl.nextPage(
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOutCubic,
-                      )
-                  : null,
-            ),
-          ),
-        ],
         Expanded(
           child: SafeArea(
             top: false,
@@ -612,7 +610,6 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
               onPageChanged: (i) {
                 setState(() {
                   _pageIndex = i;
-                  _swipeHintSeen = true;
                   _feedback = null;
                 });
               },
@@ -675,82 +672,29 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   }
 }
 
-/// Dots + veeg-hint tussen partities.
-class _PartitionSwipeHint extends StatelessWidget {
-  const _PartitionSwipeHint({
-    required this.showCue,
-    required this.index,
-    required this.count,
-    this.onPrev,
-    this.onNext,
+/// Compact chevron next to the partition title in the sticky header.
+class _PartitionNavChevron extends StatelessWidget {
+  const _PartitionNavChevron({
+    required this.icon,
+    this.onPressed,
   });
 
-  final bool showCue;
-  final int index;
-  final int count;
-  final VoidCallback? onPrev;
-  final VoidCallback? onNext;
+  final IconData icon;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              onPressed: onPrev,
-              icon: Icon(
-                Icons.chevron_left_rounded,
-                color: onPrev == null ? LuxeColors.inkFaint : LuxeColors.brass,
-              ),
-            ),
-            for (var i = 0; i < count; i++)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: i == index ? 18 : 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(99),
-                    color: i == index
-                        ? LuxeColors.brass
-                        : LuxeColors.inkFaint.withValues(alpha: 0.45),
-                  ),
-                ),
-              ),
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              onPressed: onNext,
-              icon: Icon(
-                Icons.chevron_right_rounded,
-                color: onNext == null ? LuxeColors.inkFaint : LuxeColors.brass,
-              ),
-            ),
-          ],
-        ),
-        if (showCue)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.swipe_rounded, size: 16, color: LuxeColors.inkSoft),
-                const SizedBox(width: 6),
-                Text(
-                  'Veeg voor andere partities',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: LuxeColors.inkSoft,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+    final enabled = onPressed != null;
+    return IconButton(
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+      onPressed: onPressed,
+      icon: Icon(
+        icon,
+        size: 28,
+        color: enabled ? LuxeColors.brass : LuxeColors.inkFaint,
+      ),
     );
   }
 }
