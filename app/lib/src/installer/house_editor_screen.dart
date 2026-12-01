@@ -40,8 +40,7 @@ import '../satel_api.dart'
         saveSatelPartitions,
         saveSatelZones,
         saveSatelConnection,
-        saveSatelEncryptionKey,
-        saveSatelPin;
+        saveSatelEncryptionKey;
 import '../shading_subtype_glyph.dart';
 import '../theme.dart';
 import '../roles.dart';
@@ -5612,11 +5611,15 @@ class _InstallerUserFormState extends State<_InstallerUserForm> {
               TextField(
                 controller: _password,
                 obscureText: true,
+                enableSuggestions: false,
+                autocorrect: false,
                 decoration: luxeFilledDecoration(
-                  hint: u['_new'] == true ? 'Minstens 4 tekens' : null,
+                  hint: u['_new'] == true
+                      ? 'Minstens 4 tekens'
+                      : '••••••••',
                   helper: u['_new'] == true
                       ? 'Verplicht bij een nieuw account.'
-                      : null,
+                      : 'Ingesteld. Nieuw invullen overschrijft de huidige code.',
                 ),
                 onChanged: (s) {
                   if (s.isEmpty) {
@@ -5646,14 +5649,17 @@ class _InstallerUserFormState extends State<_InstallerUserForm> {
                 TextField(
                   controller: _alarmPin,
                   obscureText: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
                   keyboardType: TextInputType.number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(8),
                   ],
                   decoration: luxeFilledDecoration(
+                    hint: u['alarmPinSet'] == true ? '••••••••' : null,
                     helper: u['alarmPinSet'] == true
-                        ? '4 tot 8 cijfers. Leeg laten houdt de huidige code.'
+                        ? 'Ingesteld. Leeg laten houdt de huidige code.'
                         : '4 tot 8 cijfers. Alleen voor het KNX-alarm.',
                   ),
                   onChanged: (s) {
@@ -6868,6 +6874,9 @@ class _BoundStrFieldState extends State<_BoundStrField> {
           TextField(
             controller: _c,
             focusNode: _focus,
+            obscureText: widget.keyName == 'password',
+            enableSuggestions: widget.keyName != 'password',
+            autocorrect: widget.keyName != 'password',
             onTap: () {
               if (!_selectFresh || _c.text != _openedAs) return;
               if (_freshArmed) {
@@ -6893,7 +6902,7 @@ class _BoundStrFieldState extends State<_BoundStrField> {
                 : (widget.maxLines > 1
                     ? TextInputType.multiline
                     : TextInputType.url),
-            maxLines: widget.maxLines,
+            maxLines: widget.keyName == 'password' ? 1 : widget.maxLines,
             inputFormatters: widget.number
                 ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.-]'))]
                 : null,
@@ -9873,7 +9882,6 @@ class _SatelInstallerPanel extends ConsumerWidget {
           LuxeListCard(child: _SatelDiscoverCard()),
           LuxeListCard(child: _SatelPartitionsCard()),
           LuxeListCard(child: _SatelZonesCard()),
-          LuxeListCard(child: _SatelPinCard()),
           LuxeListCard(child: _SatelEncryptionCard()),
         ],
       ],
@@ -10120,9 +10128,9 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
             title: 'Uitlezen',
             body:
                 'Haalt partitie- en zonenamen uit DLOADX (ETHM-1). '
-                'Kamers in het alarm komen niet overeen met Archie-kamers — die koppel je zelf. '
-                'Opnieuw uitlezen overschrijft geen bestaande namen, types of kamers; alleen nieuwe nummers komen erbij. '
-                'Daarna op Partities én Zones apart Opslaan — anders blijven zones leeg in de app.',
+                'Namen wel; PIR vs. magneetcontact niet — Satel stuurt alleen de reactie '
+                '(rook/paniek herkennen we, verder standaard magneetcontact). Type kun je hierna zetten. '
+                'Kamers koppel je zelf. Daarna Partities én Zones apart Opslaan.',
           ),
         ),
         if (!connected) ...[
@@ -10579,8 +10587,9 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                 title: 'Zones',
                 body:
                     'Zonenummer zoals in DLOADX (1–128). '
-                    'Type en kamer bepalen hoe de sensor in de app verschijnt. '
-                    'Uitlezen vult namen; kamer koppel je zelf (DLOADX-kamers komen niet overeen).',
+                    'Uitlezen vult namen (en soms rook/paniek). '
+                    'PIR vs. deurcontact staat niet in het Satel-protocol — dat kies je hier. '
+                    'Kamer koppel je zelf; daarna Opslaan.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10741,165 +10750,6 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
 }
 
 // ---------------------------------------------------------------------------
-// PIN configuration card
-// ---------------------------------------------------------------------------
-
-class _SatelPinCard extends ConsumerStatefulWidget {
-  @override
-  ConsumerState<_SatelPinCard> createState() => _SatelPinCardState();
-}
-
-class _SatelPinCardState extends ConsumerState<_SatelPinCard> {
-  final _pin1Ctrl = TextEditingController();
-  final _pin2Ctrl = TextEditingController();
-  bool _saving = false;
-  String? _error;
-  String? _success;
-
-  @override
-  void dispose() {
-    _pin1Ctrl.dispose();
-    _pin2Ctrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final p1 = _pin1Ctrl.text.trim();
-    final p2 = _pin2Ctrl.text.trim();
-    if (p1.isEmpty) {
-      setState(() { _error = 'Voer een pincode in.'; _success = null; });
-      return;
-    }
-    if (!RegExp(r'^\d{4,8}$').hasMatch(p1)) {
-      setState(() { _error = 'Pincode moet 4–8 cijfers zijn.'; _success = null; });
-      return;
-    }
-    if (p1 != p2) {
-      setState(() { _error = 'Pincodes komen niet overeen.'; _success = null; });
-      return;
-    }
-    setState(() { _saving = true; _error = null; _success = null; });
-    final result =
-        await saveSatelPin(p1, token: ref.read(authProvider).token);
-    if (!mounted) return;
-    setState(() {
-      _saving = false;
-      if (result.ok) {
-        _success = 'Pincode opgeslagen.';
-        _pin1Ctrl.clear();
-        _pin2Ctrl.clear();
-        ref.invalidate(satelServiceConfigProvider);
-      } else {
-        _error = result.error ?? 'Opslaan mislukt.';
-      }
-    });
-  }
-
-  void _reset() {
-    _pin1Ctrl.clear();
-    _pin2Ctrl.clear();
-    setState(() { _error = null; _success = null; });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cfgAsync = ref.watch(satelServiceConfigProvider);
-    final hasPin = cfgAsync.value?.hasPin ?? false;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const LuxeSectionTitle(
-          icon: Icons.pin_outlined,
-          title: 'Pincode (optioneel)',
-          trailing: LuxeInfoIconButton(
-            title: 'Pincode',
-            body:
-                'Optionele fallback op de NUC. Normaal typt de gebruiker de '
-                'Satel-gebruikerscode op het alarmscherm; die gaat rechtstreeks '
-                'naar het paneel. Alleen nodig als je zonder code op het scherm '
-                'wilt kunnen bedienen (bijv. overbruggen). Geen ETHM-wachtwoord.',
-          ),
-        ),
-        Text(
-          hasPin
-              ? 'Fallback ingesteld'
-              : 'Niet nodig — code op het alarmscherm volstaat',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: hasPin ? const Color(0xFF4CAF50) : LuxeColors.inkSoft,
-              ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const LuxeFieldLabel('Pincode'),
-                  TextField(
-                    controller: _pin1Ctrl,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 8,
-                    decoration: luxeFilledDecoration().copyWith(counterText: ''),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const LuxeFieldLabel('Herhaal'),
-                  TextField(
-                    controller: _pin2Ctrl,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 8,
-                    decoration: luxeFilledDecoration().copyWith(counterText: ''),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 8),
-          Text(_error!,
-              style: TextStyle(color: LuxeColors.danger, fontSize: 13)),
-        ],
-        if (_success != null) ...[
-          const SizedBox(height: 8),
-          Text(_success!,
-              style: TextStyle(color: LuxeColors.inkSoft, fontSize: 13)),
-        ],
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            LuxePrimaryButton(
-              label: 'Opslaan',
-              icon: Icons.save_outlined,
-              busy: _saving,
-              onPressed: _save,
-            ),
-            TextButton.icon(
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Wissen'),
-              onPressed: _reset,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Encryption (AES integration key) card — optional
 // ---------------------------------------------------------------------------
 
@@ -10957,11 +10807,12 @@ class _SatelEncryptionCardState extends ConsumerState<_SatelEncryptionCard> {
             title: 'Encryptie',
             body:
                 'Alleen als in DLOADX versleutelde integratie aan staat. '
-                'Zelfde sleutel als op het paneel.',
+                'Zelfde sleutel als op het paneel. De sleutel zelf komt nooit '
+                'terug uit de server; sterretjes betekenen “ingesteld”.',
           ),
         ),
         Text(
-          hasEnc ? 'Aan' : 'Uit',
+          hasEnc ? 'Ingesteld' : 'Uit',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: hasEnc ? const Color(0xFF4CAF50) : LuxeColors.inkSoft,
               ),
@@ -10971,7 +10822,14 @@ class _SatelEncryptionCardState extends ConsumerState<_SatelEncryptionCard> {
         TextField(
           controller: _keyCtrl,
           obscureText: true,
-          decoration: luxeFilledDecoration(),
+          enableSuggestions: false,
+          autocorrect: false,
+          decoration: luxeFilledDecoration(
+            hint: hasEnc ? '••••••••' : null,
+            helper: hasEnc
+                ? 'Ingesteld. Nieuw invullen overschrijft de huidige sleutel.'
+                : null,
+          ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),

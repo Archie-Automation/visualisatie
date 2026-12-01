@@ -227,6 +227,7 @@ class _VoipSipAccountFieldsState extends State<VoipSipAccountFields> {
         _VoipLine(
           label: 'SIP-wachtwoord',
           value: (widget.ep['password'] as String?) ?? '',
+          obscure: true,
           onChanged: (s) {
             widget.ep['password'] = s;
             widget.onChanged();
@@ -535,12 +536,14 @@ class _VoipLine extends StatefulWidget {
     required this.onChanged,
     this.helper,
     this.helperMaxLines = 2,
+    this.obscure = false,
   });
   final String label;
   final String value;
   final ValueChanged<String> onChanged;
   final String? helper;
   final int helperMaxLines;
+  final bool obscure;
 
   @override
   State<_VoipLine> createState() => _VoipLineState();
@@ -548,11 +551,13 @@ class _VoipLine extends StatefulWidget {
 
 class _VoipLineState extends State<_VoipLine> {
   late final TextEditingController _c;
+  late bool _hide;
 
   @override
   void initState() {
     super.initState();
     _c = TextEditingController(text: widget.value);
+    _hide = widget.obscure;
   }
 
   @override
@@ -571,14 +576,35 @@ class _VoipLineState extends State<_VoipLine> {
 
   @override
   Widget build(BuildContext context) {
+    final hasValue = widget.value.trim().isNotEmpty;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: TextField(
         controller: _c,
+        obscureText: widget.obscure && _hide,
+        enableSuggestions: !widget.obscure,
+        autocorrect: !widget.obscure,
         decoration: luxeFilledDecoration(
-          hint: widget.label,
-          helper: widget.helper,
+          hint: widget.obscure && hasValue && _c.text.isEmpty
+              ? '••••••••'
+              : widget.label,
+          helper: widget.helper ??
+              (widget.obscure && hasValue
+                  ? 'Ingevuld (${widget.value.length} tekens).'
+                  : null),
           helperMaxLines: widget.helperMaxLines,
+          suffixIcon: widget.obscure
+              ? IconButton(
+                  tooltip: _hide ? 'Tonen' : 'Verbergen',
+                  icon: Icon(
+                    _hide
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                  ),
+                  onPressed: () => setState(() => _hide = !_hide),
+                )
+              : null,
         ),
         onChanged: widget.onChanged,
       ),
