@@ -28,10 +28,13 @@ import '../satel_api.dart'
         SatelServiceConfig,
         SatelZoneMapping,
         discoverSatelPanel,
+        kDefaultSatelArmModes,
         kSatelMeldingenRoomId,
         kSatelMeldingenRoomName,
         mergeImportedSatelPartitions,
         mergeImportedSatelZones,
+        satelArmModeDefaultName,
+        satelArmModeDescription,
         satelDeviceTypes,
         satelDeviceTypeLabel,
         satelDiscoverImportProvider,
@@ -10284,17 +10287,8 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _error = null;
       _info = null;
     });
-    // Altijd vaste bedienpaneel-knoppen meekrijgen naar de Satel-dienst.
-    const panelModes = <SatelArmMode>[
-      SatelArmMode(mode: 2, name: 'Aanwezig'),
-      SatelArmMode(mode: 0, name: 'Afwezig'),
-    ];
-    final toSave = [
-      for (final p in _local!) p.copyWith(armModes: panelModes),
-    ];
-    _local = toSave;
     final token = ref.read(authProvider).token;
-    final result = await saveSatelPartitions(toSave, token: token);
+    final result = await saveSatelPartitions(_local!, token: token);
     if (!mounted) return;
     setState(() => _saving = false);
     if (!result.ok) {
@@ -10322,10 +10316,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _local!.add(SatelPartitionConfig(
         number: next,
         name: 'Partitie $next',
-        armModes: const [
-          SatelArmMode(mode: 2, name: 'Aanwezig'),
-          SatelArmMode(mode: 0, name: 'Afwezig'),
-        ],
+        armModes: kDefaultSatelArmModes,
       ));
     });
   }
@@ -10355,12 +10346,15 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const LuxeInfoIconButton(
-                title: 'Partities',
+                title: 'Partities & knoppen',
                 body:
-                    'Nummer en naam zoals in DLOADX (1–32). '
-                    'Uitlezen haalt ze uit de centrale; daarna Opslaan. '
-                    'Op het bedienpaneel staan vaste knoppen: Aanwezig '
-                    '(deelinschakeling) en Afwezig (volledig), plus Uitschakelen.',
+                    'Uitlezen haalt blokken uit de centrale. Per partitie maak '
+                    'je knoppen voor het bedienpaneel en koppelt die aan een '
+                    'Satel-modus (0–3) zoals in DLOADX:\n'
+                    '0 volledig · 1 behalve geactiveerde zones · '
+                    '2 aanwezig (behalve aangewezen sensors) · '
+                    '3 nacht (als 2, zonder inlooptijden).\n'
+                    'Op het bedienpaneel veeg je tussen partities.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10384,58 +10378,22 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           )
         else ...[
           Text(
-            'Bedienpaneel: Aanwezig · Afwezig · Uitschakelen '
-            '(zoals een Satel-bediendeel).',
+            'Per partitie: knoppen voor het bedienpaneel + Satel-modus.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: LuxeColors.inkSoft,
                 ),
           ),
-          const SizedBox(height: 10),
-          const _SatelTableHeader([
-            (label: 'Nr.', flex: 0, width: 56.0),
-            (label: 'Naam', flex: 1, width: null),
-            (label: '', flex: 0, width: 40.0),
-          ]),
+          const SizedBox(height: 12),
           ...List.generate(list.length, (i) {
             final p = list[i];
             return Padding(
               key: ValueKey('satel-p-$_formEpoch-${p.number}-$i'),
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 56,
-                    child: TextFormField(
-                      initialValue: '${p.number}',
-                      keyboardType: TextInputType.number,
-                      decoration: _satelCellDeco(),
-                      onChanged: (v) {
-                        final n = int.tryParse(v);
-                        if (n != null && n >= 1 && n <= 32) {
-                          setState(() =>
-                              _local![i] = p.copyWith(number: n));
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      initialValue: p.name,
-                      decoration: _satelCellDeco(),
-                      onChanged: (v) => setState(
-                          () => _local![i] = p.copyWith(name: v)),
-                    ),
-                  ),
-                  SizedBox(
-                    width: 40,
-                    child: IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      color: LuxeColors.inkSoft,
-                      onPressed: _reloading ? null : () => _remove(i),
-                    ),
-                  ),
-                ],
+              padding: const EdgeInsets.only(bottom: 14),
+              child: _PartitionEditorCard(
+                partition: p,
+                enabled: !_reloading && !_saving,
+                onChanged: (next) => setState(() => _local![i] = next),
+                onRemove: () => _remove(i),
               ),
             );
           }),
@@ -10478,6 +10436,176 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Eén partitie: nr/naam + configureerbare bedienpaneel-knoppen.
+class _PartitionEditorCard extends StatelessWidget {
+  const _PartitionEditorCard({
+    required this.partition,
+    required this.enabled,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final SatelPartitionConfig partition;
+  final bool enabled;
+  final ValueChanged<SatelPartitionConfig> onChanged;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final modes = partition.armModes;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: LuxeColors.surfaceDim,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: LuxeColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 56,
+                child: TextFormField(
+                  initialValue: '${partition.number}',
+                  enabled: enabled,
+                  keyboardType: TextInputType.number,
+                  decoration: _satelCellDeco().copyWith(labelText: 'Nr.'),
+                  onChanged: (v) {
+                    final n = int.tryParse(v);
+                    if (n != null && n >= 1 && n <= 32) {
+                      onChanged(partition.copyWith(number: n));
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextFormField(
+                  initialValue: partition.name,
+                  enabled: enabled,
+                  decoration: _satelCellDeco().copyWith(labelText: 'Naam'),
+                  onChanged: (v) => onChanged(partition.copyWith(name: v)),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 18),
+                color: LuxeColors.inkSoft,
+                tooltip: 'Partitie verwijderen',
+                onPressed: enabled ? onRemove : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Knoppen bedienpaneel',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: LuxeColors.inkSoft,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          const SizedBox(height: 8),
+          for (var j = 0; j < modes.length; j++) ...[
+            if (j > 0) const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextFormField(
+                    initialValue: modes[j].name,
+                    enabled: enabled,
+                    decoration: _satelCellDeco().copyWith(
+                      labelText: 'Knoptekst',
+                    ),
+                    onChanged: (v) {
+                      final copy = [...modes];
+                      copy[j] = SatelArmMode(mode: modes[j].mode, name: v);
+                      onChanged(partition.copyWith(armModes: copy));
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
+                  child: DropdownButtonFormField<int>(
+                    initialValue: modes[j].mode,
+                    isExpanded: true,
+                    decoration: _satelCellDeco().copyWith(
+                      labelText: 'Satel-modus',
+                    ),
+                    items: [
+                      for (final n in [0, 1, 2, 3])
+                        DropdownMenuItem(
+                          value: n,
+                          child: Text(
+                            satelArmModeDescription(n),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ),
+                    ],
+                    onChanged: !enabled
+                        ? null
+                        : (v) {
+                            if (v == null) return;
+                            final copy = [...modes];
+                            copy[j] = SatelArmMode(
+                              mode: v,
+                              name: modes[j].name.trim().isEmpty
+                                  ? satelArmModeDefaultName(v)
+                                  : modes[j].name,
+                            );
+                            onChanged(partition.copyWith(armModes: copy));
+                          },
+                  ),
+                ),
+                if (modes.length > 1)
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    color: LuxeColors.inkSoft,
+                    tooltip: 'Knop verwijderen',
+                    onPressed: !enabled
+                        ? null
+                        : () {
+                            final copy = [...modes]..removeAt(j);
+                            onChanged(partition.copyWith(armModes: copy));
+                          },
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: (!enabled || modes.length >= 4)
+                  ? null
+                  : () {
+                      final used = modes.map((m) => m.mode).toSet();
+                      final next = [0, 1, 2, 3].firstWhere(
+                        (n) => !used.contains(n),
+                        orElse: () => 0,
+                      );
+                      onChanged(partition.copyWith(armModes: [
+                        ...modes,
+                        SatelArmMode(
+                          mode: next,
+                          name: satelArmModeDefaultName(next),
+                        ),
+                      ]));
+                    },
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Knop toevoegen'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

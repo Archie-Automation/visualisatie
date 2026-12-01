@@ -255,21 +255,44 @@ class SatelArmMode {
 
   factory SatelArmMode.fromJson(Map<String, dynamic> j) => SatelArmMode(
         mode: (j['mode'] as num?)?.toInt() ?? 0,
-        name: j['name'] as String? ?? 'Afwezig',
+        name: j['name'] as String? ?? satelArmModeDefaultName(0),
       );
 
   Map<String, dynamic> toJson() => {'mode': mode, 'name': name};
 }
+
+/// Standaard knoppen op het bedienpaneel (per partitie).
+const kDefaultSatelArmModes = <SatelArmMode>[
+  SatelArmMode(mode: 2, name: 'Aanwezig'),
+  SatelArmMode(mode: 0, name: 'Afwezig'),
+];
+
+/// Korte knopnaam voor Satel-modus 0–3.
+String satelArmModeDefaultName(int mode) => switch (mode) {
+      0 => 'Afwezig',
+      1 => 'Deel 1',
+      2 => 'Aanwezig',
+      3 => 'Nacht',
+      _ => 'Modus $mode',
+    };
+
+/// Uitleg voor de installateur (DLOADX-gedrag).
+String satelArmModeDescription(int mode) => switch (mode) {
+      0 => 'Mode 0 — alles inschakelen (volledig / weg)',
+      1 => 'Mode 1 — alles in, behalve al geactiveerde zones',
+      2 =>
+        'Mode 2 — alles in, behalve in Satel aangegeven sensors (aanwezig)',
+      3 =>
+        'Mode 3 — als mode 2 (nacht), zonder inloop- en volg-inlooptijd',
+      _ => 'Mode $mode',
+    };
 
 /// Partition definition used by the Satel service config.
 class SatelPartitionConfig {
   const SatelPartitionConfig({
     required this.number,
     required this.name,
-    this.armModes = const [
-      SatelArmMode(mode: 2, name: 'Aanwezig'),
-      SatelArmMode(mode: 0, name: 'Afwezig'),
-    ],
+    this.armModes = kDefaultSatelArmModes,
   });
   final int number;
   final String name;
@@ -293,9 +316,7 @@ class SatelPartitionConfig {
     return SatelPartitionConfig(
       number: (j['number'] as num).toInt(),
       name:   j['name'] as String,
-      armModes: modes.isEmpty
-          ? const [SatelArmMode(mode: 0, name: 'Volledig')]
-          : modes,
+      armModes: modes.isEmpty ? kDefaultSatelArmModes : modes,
     );
   }
 
@@ -363,12 +384,19 @@ List<SatelPartitionConfig> mergeImportedSatelPartitions(
   List<SatelPartitionConfig> discovered,
 ) {
   if (existing.isEmpty || satelPartitionsArePlaceholder(existing)) {
-    return List.of(discovered);
+    return [
+      for (final p in discovered)
+        p.armModes.isEmpty ? p.copyWith(armModes: kDefaultSatelArmModes) : p,
+    ];
   }
   final have = existing.map((p) => p.number).toSet();
   final out = List<SatelPartitionConfig>.of(existing);
   for (final p in discovered) {
-    if (!have.contains(p.number)) out.add(p);
+    if (!have.contains(p.number)) {
+      out.add(
+        p.armModes.isEmpty ? p.copyWith(armModes: kDefaultSatelArmModes) : p,
+      );
+    }
   }
   out.sort((a, b) => a.number.compareTo(b.number));
   return out;

@@ -45,7 +45,10 @@ class ArmModeConfig(BaseModel):
 
 
 def _default_arm_modes() -> list["ArmModeConfig"]:
-    return [ArmModeConfig(mode=0, name="Volledig")]
+    return [
+        ArmModeConfig(mode=2, name="Aanwezig"),
+        ArmModeConfig(mode=0, name="Afwezig"),
+    ]
 
 
 class PartitionConfig(BaseModel):

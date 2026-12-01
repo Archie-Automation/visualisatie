@@ -341,11 +341,26 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   String _pin = '';
   bool _busy = false;
   String? _feedback;
-  /// Laatst gekozen inschakelmodus (voor status "Ingeschakeld · Aanwezig").
-  String? _lastArmModeName;
+  /// Laatst gekozen inschakelmodus (per partitienummer).
+  final Map<int, String> _lastArmModeName = {};
+  late final PageController _pageCtrl;
+  int _pageIndex = 0;
+  bool _swipeHintSeen = false;
 
   static const int _minPinLen = 4;
   static const int _maxPinLen = 8;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageCtrl = PageController();
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
 
   void _digit(String d) {
     if (_pin.length >= _maxPinLen) return;
@@ -356,13 +371,6 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     if (_pin.isEmpty) return;
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
-
-  /// Vaste bediening zoals een Satel-bediendeel: Aanwezig / Afwezig.
-  /// Mode 2 = deelinschakeling (thuis), mode 0 = volledig (weg) in DLOADX.
-  static const _panelArmModes = <SatelArmMode>[
-    SatelArmMode(mode: 2, name: 'Aanwezig'),
-    SatelArmMode(mode: 0, name: 'Afwezig'),
-  ];
 
   /// Installer-config + live state: alle geconfigureerde blokken blijven zichtbaar.
   List<SatelPartitionInfo> _resolvedPartitions(SatelStatus status) {
@@ -400,92 +408,69 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     return out;
   }
 
+  List<SatelArmMode> _armModesFor(int number) {
+    final svc = ref.read(satelServiceConfigProvider).value;
+    if (svc != null) {
+      for (final p in svc.partitions) {
+        if (p.number == number && p.armModes.isNotEmpty) return p.armModes;
+      }
+    }
+    final main = ref.read(satelMainConfigProvider).value;
+    if (main != null) {
+      for (final p in main.partitions) {
+        if (p.number == number && p.armModes.isNotEmpty) return p.armModes;
+      }
+    }
+    return kDefaultSatelArmModes;
+  }
+
   Future<void> _armMode(
     SatelArmMode mode,
-    List<SatelPartitionInfo> partitions,
+    SatelPartitionInfo partition,
   ) async {
     if (_pin.length < _minPinLen) return;
-    // Vastleggen vóór de loop: _runAction wist _pin na de eerste partitie.
-    final pin = _pin;
-    final token = ref.read(authProvider).token;
-    final targets =
-        partitions.where((p) => p.isDisarmed || p.isExitDelay).toList();
-    if (targets.isEmpty) {
-      setState(() => _feedback = 'Geen uitgeschakeld blok om in te schakelen.');
+    if (!(partition.isDisarmed || partition.isExitDelay)) {
+      setState(() => _feedback = 'Dit blok is al ingeschakeld.');
       return;
     }
-    setState(() => _lastArmModeName = mode.name);
-    for (final p in targets) {
-      final ok = await _runAction(
-          () => satelArm(p.number, mode: mode.mode, pin: pin, token: token));
-      if (!ok) return;
-    }
-  }
-
-  Future<void> _disarmAll(List<SatelPartitionInfo> partitions) async {
-    if (_pin.length < _minPinLen) return;
     final pin = _pin;
     final token = ref.read(authProvider).token;
-    final targets = partitions.where((p) => !p.isDisarmed).toList();
-    if (targets.isEmpty) {
-      setState(() => _feedback = 'Geen ingeschakeld blok om uit te schakelen.');
-      return;
-    }
-    for (final p in targets) {
-      final ok = await _runAction(
-          () => satelDisarm(p.number, pin: pin, token: token));
-      if (!ok) return;
-    }
-    if (mounted) setState(() => _lastArmModeName = null);
-  }
-
-  String _satelStatusTitle(List<SatelPartitionInfo> partitions) {
-    if (partitions.isEmpty) return 'Uitgeschakeld';
-    final worst = partitions.fold<SatelPartitionState>(
-      SatelPartitionState.disarmed,
-      (w, p) {
-        if (p.state == SatelPartitionState.entryDelay) {
-          return SatelPartitionState.entryDelay;
-        }
-        if (p.state == SatelPartitionState.exitDelay &&
-            w != SatelPartitionState.entryDelay) {
-          return SatelPartitionState.exitDelay;
-        }
-        if (p.state == SatelPartitionState.armed &&
-            w == SatelPartitionState.disarmed) {
-          return SatelPartitionState.armed;
-        }
-        return w;
-      },
+    setState(() => _lastArmModeName[partition.number] = mode.name);
+    await _runAction(
+      () => satelArm(
+        partition.number,
+        mode: mode.mode,
+        pin: pin,
+        token: token,
+      ),
     );
-    return switch (worst) {
+  }
+
+  Future<void> _disarmPartition(SatelPartitionInfo partition) async {
+    if (_pin.length < _minPinLen) return;
+    if (partition.isDisarmed) {
+      setState(() => _feedback = 'Dit blok is al uitgeschakeld.');
+      return;
+    }
+    final pin = _pin;
+    final token = ref.read(authProvider).token;
+    final ok = await _runAction(
+      () => satelDisarm(partition.number, pin: pin, token: token),
+    );
+    if (ok && mounted) {
+      setState(() => _lastArmModeName.remove(partition.number));
+    }
+  }
+
+  String _statusTitle(SatelPartitionInfo p) {
+    final last = _lastArmModeName[p.number];
+    return switch (p.state) {
       SatelPartitionState.entryDelay => 'Inlooptijd',
       SatelPartitionState.exitDelay => 'Uitlooptijd',
-      SatelPartitionState.armed => _lastArmModeName == null
-          ? 'Ingeschakeld'
-          : 'Ingeschakeld · $_lastArmModeName',
+      SatelPartitionState.armed =>
+        last == null ? 'Ingeschakeld' : 'Ingeschakeld · $last',
       SatelPartitionState.disarmed => 'Uitgeschakeld',
     };
-  }
-
-  String _satelStatusSubtitle(List<SatelPartitionInfo> partitions) {
-    if (partitions.isEmpty) return 'Alarm';
-    if (partitions.length == 1) return partitions.first.name;
-    return partitions.map((p) => p.name).join(' · ');
-  }
-
-  SatelPartitionState _satelWorstState(List<SatelPartitionInfo> partitions) {
-    if (partitions.isEmpty) return SatelPartitionState.disarmed;
-    for (final p in partitions) {
-      if (p.isEntryDelay) return SatelPartitionState.entryDelay;
-    }
-    for (final p in partitions) {
-      if (p.isExitDelay) return SatelPartitionState.exitDelay;
-    }
-    for (final p in partitions) {
-      if (p.isArmed) return SatelPartitionState.armed;
-    }
-    return SatelPartitionState.disarmed;
   }
 
   Future<bool> _runAction(
@@ -560,64 +545,122 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     ref.watch(satelMainConfigProvider);
     ref.watch(satelServiceConfigProvider);
     final partitions = _resolvedPartitions(status);
-    final worst = _satelWorstState(partitions);
-    final canArm = partitions.any((p) => p.isDisarmed || p.isExitDelay);
-    final canDisarm = partitions.any((p) => !p.isDisarmed);
-    const modes = _panelArmModes;
     final hp = context.hPad;
+    final pageCount = partitions.isEmpty ? 1 : partitions.length;
+    if (_pageIndex >= pageCount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() => _pageIndex = pageCount - 1);
+        if (_pageCtrl.hasClients) {
+          _pageCtrl.jumpToPage(_pageIndex);
+        }
+      });
+    }
+    final current = partitions.isEmpty
+        ? const SatelPartitionInfo(
+            number: 1,
+            name: 'Alarm',
+            state: SatelPartitionState.disarmed,
+          )
+        : partitions[_pageIndex.clamp(0, partitions.length - 1)];
+    final modes = partitions.isEmpty
+        ? kDefaultSatelArmModes
+        : _armModesFor(current.number);
+    final multi = partitions.length > 1;
+    final demo = isDemoToken(ref.read(authProvider).token);
 
     return Column(
       children: [
         FunctionScreenHeader(
           onBack: () => appBack(context),
-          title: 'Alarm',
-          subtitle: isDemoToken(ref.read(authProvider).token)
+          title: current.name,
+          subtitle: demo
               ? 'Democode $kDemoPin'
-              : null,
+              : (multi
+                  ? 'Partitie ${_pageIndex + 1} van ${partitions.length}'
+                  : null),
         ),
+        if (multi) ...[
+          Padding(
+            padding: EdgeInsets.fromLTRB(hp, 4, hp, 0),
+            child: _PartitionSwipeHint(
+              showCue: !_swipeHintSeen,
+              index: _pageIndex,
+              count: partitions.length,
+              onPrev: _pageIndex > 0
+                  ? () => _pageCtrl.previousPage(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                      )
+                  : null,
+              onNext: _pageIndex < partitions.length - 1
+                  ? () => _pageCtrl.nextPage(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                      )
+                  : null,
+            ),
+          ),
+        ],
         Expanded(
           child: SafeArea(
             top: false,
             bottom: false,
-            child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(horizontal: hp),
-              child: Column(
-                children: [
-                  const SizedBox(height: 20),
-                  _StatusCard(
-                    partition: SatelPartitionInfo(
-                      number: 1,
-                      name: _satelStatusSubtitle(partitions),
-                      state: worst,
-                    ),
-                    title: _satelStatusTitle(partitions),
-                    subtitle: _satelStatusSubtitle(partitions),
-                  ),
-                  const SizedBox(height: 28),
-                  AlarmPinSection(
-                    pin: _pin,
-                    busy: _busy,
-                    feedback: _feedback,
-                    canConfirm: _pin.length >= _minPinLen,
-                    onDigit: _digit,
-                    onBackspace: _backspace,
-                    actions: [
-                      if (canArm)
-                        for (final m in modes)
-                          AlarmConfirmAction(
-                            label: m.name,
-                            onPressed: () => _armMode(m, partitions),
-                          ),
-                      if (canDisarm)
-                        AlarmConfirmAction(
-                          label: 'Uitschakelen',
-                          onPressed: () => _disarmAll(partitions),
-                        ),
+            child: PageView.builder(
+              controller: _pageCtrl,
+              itemCount: pageCount,
+              onPageChanged: (i) {
+                setState(() {
+                  _pageIndex = i;
+                  _swipeHintSeen = true;
+                  _feedback = null;
+                });
+              },
+              itemBuilder: (context, i) {
+                final p = partitions.isEmpty
+                    ? current
+                    : partitions[i];
+                final pageModes =
+                    partitions.isEmpty ? modes : _armModesFor(p.number);
+                final pageCanArm = p.isDisarmed || p.isExitDelay;
+                final pageCanDisarm = !p.isDisarmed;
+                return SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(horizontal: hp),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 12),
+                      _StatusCard(
+                        partition: p,
+                        title: _statusTitle(p),
+                        subtitle: p.name,
+                      ),
+                      const SizedBox(height: 28),
+                      AlarmPinSection(
+                        pin: _pin,
+                        busy: _busy,
+                        feedback: _feedback,
+                        canConfirm: _pin.length >= _minPinLen,
+                        onDigit: _digit,
+                        onBackspace: _backspace,
+                        actions: [
+                          if (pageCanArm)
+                            for (final m in pageModes)
+                              AlarmConfirmAction(
+                                label: m.name,
+                                onPressed: () => _armMode(m, p),
+                              ),
+                          if (pageCanDisarm)
+                            AlarmConfirmAction(
+                              label: 'Uitschakelen',
+                              onPressed: () => _disarmPartition(p),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
@@ -627,6 +670,86 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           onToggleBypass: _toggleBypass,
           onBypassAll: (zones) => _bypassZones(zones, bypass: true),
         ),
+      ],
+    );
+  }
+}
+
+/// Dots + veeg-hint tussen partities.
+class _PartitionSwipeHint extends StatelessWidget {
+  const _PartitionSwipeHint({
+    required this.showCue,
+    required this.index,
+    required this.count,
+    this.onPrev,
+    this.onNext,
+  });
+
+  final bool showCue;
+  final int index;
+  final int count;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: onPrev,
+              icon: Icon(
+                Icons.chevron_left_rounded,
+                color: onPrev == null ? LuxeColors.inkFaint : LuxeColors.brass,
+              ),
+            ),
+            for (var i = 0; i < count; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: i == index ? 18 : 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(99),
+                    color: i == index
+                        ? LuxeColors.brass
+                        : LuxeColors.inkFaint.withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: onNext,
+              icon: Icon(
+                Icons.chevron_right_rounded,
+                color: onNext == null ? LuxeColors.inkFaint : LuxeColors.brass,
+              ),
+            ),
+          ],
+        ),
+        if (showCue)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.swipe_rounded, size: 16, color: LuxeColors.inkSoft),
+                const SizedBox(width: 6),
+                Text(
+                  'Veeg voor andere partities',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: LuxeColors.inkSoft,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
