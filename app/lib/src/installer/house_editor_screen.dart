@@ -10535,7 +10535,9 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                     'Uitschakelen verschijnt automatisch als de partitie aan '
                     'staat — die hoef je hier niet te configureren.\n'
                     'Elke Opslaan-knop (hier, bij Zones, of bovenin) bewaart '
-                    'partities + knoppen + zones.',
+                    'partities + knoppen + zones.\n'
+                    'Met meerdere gebouwen: chips = waar de partitie zichtbaar '
+                    'is (geen selectie = alle gebouwen).',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10565,40 +10567,26 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                   color: LuxeColors.inkSoft,
                 ),
           ),
+          if (ref.watch(configProvider).value?.usesBuildings == true) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Gebouw-chips: geen selectie = zichtbaar in alle gebouwen.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: LuxeColors.inkSoft,
+                  ),
+            ),
+          ],
           const SizedBox(height: 12),
-          ...List.generate(list.length, (i) {
-            final p = list[i];
-            final key = _editorKeys.putIfAbsent(
-              p.number,
-              () => GlobalKey<_PartitionEditorCardState>(),
-            );
-            return Padding(
-              key: ValueKey('satel-p-$_formEpoch-${p.number}-$i'),
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _PartitionEditorCard(
-                key: key,
-                revision: _formEpoch,
-                partition: p,
-                enabled: !_reloading && !_saving,
-                onChanged: (next) {
-                  setState(() => _local![i] = next);
-                  _publishDraft([
-                    for (var j = 0; j < _local!.length; j++)
-                      j == i ? next : (_editorKeys[_local![j].number]
-                              ?.currentState
-                              ?.snapshot() ??
-                          _local![j]),
-                  ]);
-                },
-                onRemove: () {
-                  _remove(i);
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _publishDraft();
-                  });
-                },
-              ),
-            );
-          }),
+          ..._partitionEditors(
+            list,
+            buildings: () {
+              final houseCfg = ref.watch(configProvider).value;
+              if (houseCfg == null || !houseCfg.usesBuildings) {
+                return const <Building>[];
+              }
+              return houseCfg.buildings;
+            }(),
+          ),
         ],
         if (_error != null) ...[
           const SizedBox(height: 8),
@@ -10640,6 +10628,47 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       ],
     );
   }
+
+  List<Widget> _partitionEditors(
+    List<SatelPartitionConfig> list, {
+    required List<Building> buildings,
+  }) {
+    return [
+      for (var i = 0; i < list.length; i++)
+        Padding(
+          key: ValueKey('satel-p-$_formEpoch-${list[i].number}-$i'),
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _PartitionEditorCard(
+            key: _editorKeys.putIfAbsent(
+              list[i].number,
+              () => GlobalKey<_PartitionEditorCardState>(),
+            ),
+            revision: _formEpoch,
+            partition: list[i],
+            buildings: buildings,
+            enabled: !_reloading && !_saving,
+            onChanged: (next) {
+              setState(() => _local![i] = next);
+              _publishDraft([
+                for (var j = 0; j < _local!.length; j++)
+                  j == i
+                      ? next
+                      : (_editorKeys[_local![j].number]
+                              ?.currentState
+                              ?.snapshot() ??
+                          _local![j]),
+              ]);
+            },
+            onRemove: () {
+              _remove(i);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _publishDraft();
+              });
+            },
+          ),
+        ),
+    ];
+  }
 }
 
 /// Eén partitie: nr/naam + configureerbare bedienpaneel-knoppen.
@@ -10651,6 +10680,7 @@ class _PartitionEditorCard extends StatefulWidget {
     super.key,
     required this.revision,
     required this.partition,
+    required this.buildings,
     required this.enabled,
     required this.onChanged,
     required this.onRemove,
@@ -10659,6 +10689,8 @@ class _PartitionEditorCard extends StatefulWidget {
   /// Bumps on Herladen/Uitlezen — only then controllers re-sync from model.
   final int revision;
   final SatelPartitionConfig partition;
+  /// Leeg als het huis geen multi-gebouw heeft.
+  final List<Building> buildings;
   final bool enabled;
   final ValueChanged<SatelPartitionConfig> onChanged;
   final VoidCallback onRemove;
@@ -10763,18 +10795,35 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
       number: (n != null && n >= 1 && n <= 32) ? n : _p.number,
       name: _nameCtrl.text,
       armModes: _modesFromCtrls(),
+      buildingIds: _p.buildingIds,
     );
   }
 
-  void _emit({int? number, String? name, List<SatelArmMode>? armModes}) {
+  void _emit({
+    int? number,
+    String? name,
+    List<SatelArmMode>? armModes,
+    List<String>? buildingIds,
+  }) {
     widget.onChanged(
       SatelPartitionConfig(
         number: number ?? _p.number,
         // Always take the name field — knoptekst must never replace it.
         name: name ?? _nameCtrl.text,
         armModes: armModes ?? _modesFromCtrls(),
+        buildingIds: buildingIds ?? _p.buildingIds,
       ),
     );
+  }
+
+  void _toggleBuilding(String id, bool on) {
+    final next = [..._p.buildingIds];
+    if (on) {
+      if (!next.contains(id)) next.add(id);
+    } else {
+      next.remove(id);
+    }
+    _emit(buildingIds: next);
   }
 
   @override
@@ -10826,6 +10875,28 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
               ),
             ],
           ),
+          if (widget.buildings.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final b in widget.buildings)
+                  FilterChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(
+                      b.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    selected: _p.buildingIds.contains(b.id),
+                    onSelected: !widget.enabled
+                        ? null
+                        : (on) => _toggleBuilding(b.id, on),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           Text(
             'Knoppen bedienpaneel (los van de partitienaam)',

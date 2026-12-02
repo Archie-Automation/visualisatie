@@ -2496,7 +2496,7 @@ class _SystemChipState extends ConsumerState<_SystemChip>
       return;
     }
     if (data.name == 'Alarm') {
-      appOpen(context, '/alarm');
+      appOpen(context, pathWithBuilding('/alarm', widget.buildingId));
       return;
     }
     if (data.name == 'Energie') {

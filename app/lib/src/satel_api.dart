@@ -371,30 +371,43 @@ class SatelPartitionConfig {
     required this.number,
     required this.name,
     this.armModes = kDefaultSatelArmModes,
+    this.buildingIds = const [],
   });
   final int number;
   final String name;
   final List<SatelArmMode> armModes;
 
+  /// Leeg = zichtbaar in alle gebouwen. Anders alleen in deze ids.
+  final List<String> buildingIds;
+
   SatelPartitionConfig copyWith({
     int? number,
     String? name,
     List<SatelArmMode>? armModes,
+    List<String>? buildingIds,
   }) =>
       SatelPartitionConfig(
         number: number ?? this.number,
         name: name ?? this.name,
         armModes: armModes ?? this.armModes,
+        buildingIds: buildingIds ?? this.buildingIds,
       );
 
   factory SatelPartitionConfig.fromJson(Map<String, dynamic> j) {
     final modes = ((j['arm_modes'] as List?) ?? [])
         .map((e) => SatelArmMode.fromJson((e as Map).cast()))
         .toList();
+    final rawBuildings = j['building_ids'] ?? j['buildingIds'];
+    final buildingIds = <String>[
+      if (rawBuildings is List)
+        for (final e in rawBuildings)
+          if ('$e'.trim().isNotEmpty) '$e'.trim(),
+    ];
     return SatelPartitionConfig(
       number: (j['number'] as num).toInt(),
       name:   j['name'] as String,
       armModes: modes.isEmpty ? kDefaultSatelArmModes : modes,
+      buildingIds: buildingIds,
     );
   }
 
@@ -402,7 +415,18 @@ class SatelPartitionConfig {
         'number': number,
         'name': name,
         'arm_modes': armModes.map((m) => m.toJson()).toList(),
+        if (buildingIds.isNotEmpty) 'building_ids': buildingIds,
       };
+}
+
+/// UI-filter: geen scope of lege [buildingIds] → overal zichtbaar.
+bool satelPartitionVisibleInBuilding(
+  SatelPartitionConfig cfg,
+  String? buildingScope,
+) {
+  if (buildingScope == null || buildingScope.isEmpty) return true;
+  if (cfg.buildingIds.isEmpty) return true;
+  return cfg.buildingIds.contains(buildingScope);
 }
 
 /// One-shot dump of DLOADX names from GET /satel/discover.

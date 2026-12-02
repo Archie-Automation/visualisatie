@@ -270,8 +270,10 @@ class _ArchieOsAppState extends ConsumerState<ArchieOsApp>
         ),
         GoRoute(
           path: '/alarm',
-          pageBuilder: (_, __) => CustomTransitionPage(
-            child: const AlarmScreen(),
+          pageBuilder: (_, s) => CustomTransitionPage(
+            child: AlarmScreen(
+              buildingId: s.uri.queryParameters['building'],
+            ),
             transitionDuration: const Duration(milliseconds: 300),
             transitionsBuilder: (_, anim, __, child) => FadeTransition(
               opacity:

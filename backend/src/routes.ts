@@ -778,6 +778,12 @@ export function buildRouter(
         )
           .filter((p) => typeof p.number === "number" && typeof p.name === "string")
           .map((p) => {
+            const row = p as {
+              number: unknown;
+              name: unknown;
+              arm_modes?: unknown;
+              building_ids?: unknown;
+            };
             const out: {
               number: number;
               name: string;
@@ -786,13 +792,14 @@ export function buildRouter(
                 name: string;
                 quiet_exit?: boolean;
               }>;
+              building_ids?: string[];
             } = {
-              number: p.number as number,
-              name: p.name as string
+              number: row.number as number,
+              name: row.name as string
             };
-            if (Array.isArray(p.arm_modes)) {
+            if (Array.isArray(row.arm_modes)) {
               const modes = (
-                p.arm_modes as Array<{
+                row.arm_modes as Array<{
                   mode?: unknown;
                   name?: unknown;
                   quiet_exit?: unknown;
@@ -812,6 +819,12 @@ export function buildRouter(
                   quiet_exit: m.quiet_exit === true
                 }));
               if (modes.length > 0) out.arm_modes = modes;
+            }
+            if (Array.isArray(row.building_ids)) {
+              const ids = row.building_ids
+                .map((id) => String(id ?? "").trim())
+                .filter((id) => id.length > 0);
+              if (ids.length > 0) out.building_ids = ids;
             }
             return out;
           });

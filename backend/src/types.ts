@@ -1718,6 +1718,8 @@ export interface HouseConfig {
         /** App: geen uitloop-piep (paneel-uitlooptijd blijft). */
         quiet_exit?: boolean;
       }>;
+      /** Leeg/ontbreekt = alle gebouwen. Anders alleen deze ids. */
+      building_ids?: string[];
     }>;
   };
   /**

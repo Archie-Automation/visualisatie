@@ -75,6 +75,11 @@ class PartitionConfig(BaseModel):
         default_factory=_default_arm_modes,
         description="Arm modes the user can choose for this partition.",
     )
+    # App-only filter: empty = all buildings. Not used by the ETHM client.
+    building_ids: list[str] = Field(
+        default_factory=list,
+        description="Building ids where this partition is shown (empty = all).",
+    )
 
 
 class SatelConfig(BaseModel):

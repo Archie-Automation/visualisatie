@@ -143,6 +143,7 @@ class PartitionOut(BaseModel):
     number:    int
     name:      str
     arm_modes: list[ArmModeConfig]
+    building_ids: list[str] = []
 
 
 class ConfigOut(BaseModel):
@@ -163,9 +164,12 @@ async def get_config() -> ConfigOut:
     return ConfigOut(
         host=_config.host,
         port=_config.port,
-        partitions=[PartitionOut(number=p.number, name=p.name,
-                                 arm_modes=list(p.arm_modes))
-                    for p in _config.partitions],
+        partitions=[PartitionOut(
+            number=p.number,
+            name=p.name,
+            arm_modes=list(p.arm_modes),
+            building_ids=list(p.building_ids),
+        ) for p in _config.partitions],
         zone_mapping=list(_config.zone_mapping),
         has_pin=bool(_config.pin),
         has_encryption=bool(_config.integration_key),
