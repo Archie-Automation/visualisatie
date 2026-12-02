@@ -39,6 +39,7 @@ import '../satel_api.dart'
         satelDeviceTypeLabel,
         satelDiscoverImportProvider,
         satelEnabledProvider,
+        satelInstallerReloadProvider,
         satelMainConfigProvider,
         satelPartitionsArePlaceholder,
         satelServiceConfigProvider,
@@ -792,6 +793,12 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         _normalizeHouseIntercoms();
         _loading = false;
       });
+      // Satel partition/zone editors keep their own _local — force them to
+      // follow house Herladen instead of showing a stale Uitlezen buffer.
+      ref.read(satelDiscoverImportProvider.notifier).clear();
+      ref.invalidate(satelMainConfigProvider);
+      ref.invalidate(satelServiceConfigProvider);
+      ref.read(satelInstallerReloadProvider.notifier).bump();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -799,6 +806,19 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         _loading = false;
       });
     }
+  }
+
+  void _syncHouseSatelPartitions(List<SatelPartitionConfig> partitions) {
+    final house = _house;
+    if (house == null) return;
+    final prev = house['satel'];
+    final satel = <String, dynamic>{
+      if (prev is Map) ...Map<String, dynamic>.from(prev),
+      'partitions': [
+        for (final p in partitions) {'number': p.number, 'name': p.name},
+      ],
+    };
+    setState(() => house['satel'] = satel);
   }
 
   Future<void> _save() async {
@@ -5065,6 +5085,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             if (alarm is Map) alarm['enabled'] = false;
             setState(() {});
           },
+          onPartitionsSaved: _syncHouseSatelPartitions,
         );
       case _FocusKind.knxAlarm:
         final house = _house;
@@ -9827,9 +9848,13 @@ class _IntegrationBadge extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _SatelInstallerPanel extends ConsumerWidget {
-  const _SatelInstallerPanel({this.onEnable});
+  const _SatelInstallerPanel({
+    this.onEnable,
+    this.onPartitionsSaved,
+  });
 
   final VoidCallback? onEnable;
+  final ValueChanged<List<SatelPartitionConfig>>? onPartitionsSaved;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -9887,7 +9912,9 @@ class _SatelInstallerPanel extends ConsumerWidget {
         if (enabled) ...[
           LuxeListCard(child: _SatelLiveStatus()),
           LuxeListCard(child: _SatelDiscoverCard()),
-          LuxeListCard(child: _SatelPartitionsCard()),
+          LuxeListCard(
+            child: _SatelPartitionsCard(onSaved: onPartitionsSaved),
+          ),
           LuxeListCard(child: _SatelZonesCard()),
           LuxeListCard(child: _SatelEncryptionCard()),
         ],
@@ -10179,6 +10206,12 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
 // ---------------------------------------------------------------------------
 
 class _SatelPartitionsCard extends ConsumerStatefulWidget {
+  const _SatelPartitionsCard({this.onSaved});
+
+  /// Keeps the parent house.json draft in sync so header Opslaan cannot
+  /// overwrite a successful partition Opslaan with stale memory.
+  final ValueChanged<List<SatelPartitionConfig>>? onSaved;
+
   @override
   ConsumerState<_SatelPartitionsCard> createState() =>
       _SatelPartitionsCardState();
@@ -10310,6 +10343,11 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           duration: const Duration(seconds: 4),
         ),
       );
+    } finally {
+      // Superseded loads must not clear the winner's busy flag.
+      if (mounted && gen == _loadGen && _reloading) {
+        setState(() => _reloading = false);
+      }
     }
   }
 
@@ -10321,22 +10359,27 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _info = null;
     });
     final token = ref.read(authProvider).token;
-    final result = await saveSatelPartitions(_local!, token: token);
+    final snapshot = List<SatelPartitionConfig>.of(_local!);
+    final result = await saveSatelPartitions(snapshot, token: token);
     if (!mounted) return;
     setState(() => _saving = false);
     if (!result.ok) {
       setState(() => _error = result.error ?? 'Onbekende fout');
-    } else {
-      // Uitlees-buffer weg: Herladen moet daarna de opgeslagen server tonen.
-      ref.read(satelDiscoverImportProvider.notifier).clear();
-      ref.invalidate(satelMainConfigProvider);
-      ref.invalidate(satelServiceConfigProvider);
-      setState(() {
-        _info = _local!.length == 1
-            ? '1 partitie opgeslagen.'
-            : '${_local!.length} partities opgeslagen.';
-      });
+      return;
     }
+    // Uitlees-buffer weg: Herladen moet daarna de opgeslagen server tonen.
+    ref.read(satelDiscoverImportProvider.notifier).clear();
+    _appliedImportSeq = 0;
+    widget.onSaved?.call(snapshot);
+    ref.invalidate(satelMainConfigProvider);
+    ref.invalidate(satelServiceConfigProvider);
+    setState(() {
+      _info = result.warning ??
+          (snapshot.length == 1
+              ? '1 partitie opgeslagen.'
+              : '${snapshot.length} partities opgeslagen.');
+      _error = null;
+    });
   }
 
   void _add() {
@@ -10360,12 +10403,24 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   Widget build(BuildContext context) {
     final list = _local;
 
+    ref.listen<int>(satelInstallerReloadProvider, (prev, next) {
+      if (prev == null || prev == next) return;
+      _load(fromServerOnly: true);
+    });
+
     ref.listen<SatelDiscoverImport?>(satelDiscoverImportProvider, (prev, next) {
       if (next == null || next.seq == _appliedImportSeq) return;
+      if (_reloading || _saving) return;
+      final seq = next.seq;
+      final data = next.data;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (_applyImport(next.data)) {
-          _appliedImportSeq = next.seq;
+        // Herladen may have cleared the buffer after this callback was queued.
+        final current = ref.read(satelDiscoverImportProvider);
+        if (current == null || current.seq != seq) return;
+        if (_reloading || _saving) return;
+        if (_applyImport(data)) {
+          _appliedImportSeq = seq;
         }
       });
     });
@@ -10842,12 +10897,22 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
     final rooms = _roomOptions(cfg);
     final knownRoomIds = rooms.map((r) => r.id).toSet();
 
+    ref.listen<int>(satelInstallerReloadProvider, (prev, next) {
+      if (prev == null || prev == next) return;
+      _load();
+    });
+
     ref.listen<SatelDiscoverImport?>(satelDiscoverImportProvider, (prev, next) {
       if (next == null || next.seq == _appliedImportSeq) return;
-      _appliedImportSeq = next.seq;
+      final seq = next.seq;
+      final data = next.data;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _mergeImport(next.data);
+        final current = ref.read(satelDiscoverImportProvider);
+        if (current == null || current.seq != seq) return;
+        if (_local == null) return;
+        _mergeImport(data);
+        _appliedImportSeq = seq;
       });
     });
 

@@ -73,8 +73,29 @@ def _save_config(cfg: SatelConfig) -> None:
     CONFIG_FILE.write_text(cfg.model_dump_json(indent=2), encoding="utf-8")
 
 
-def _apply_config(cfg: SatelConfig) -> None:
+def _connection_unchanged(old: SatelConfig | None, new: SatelConfig) -> bool:
+    """True when ETHM link params are identical — no TCP restart needed."""
+    if old is None:
+        return False
+    return (
+        old.host == new.host
+        and old.port == new.port
+        and old.password == new.password
+        and old.integration_key == new.integration_key
+    )
+
+
+def _apply_config(cfg: SatelConfig, *, reconnect: bool = True) -> None:
     global _client, _config
+    if not reconnect and _client is not None:
+        # Names / zones / arm modes only — keep the live ETHM session.
+        _config = cfg
+        log.info(
+            "Satel config updated in-place (no reconnect) partitions=%s zones=%s",
+            [p.number for p in cfg.partitions],
+            len(cfg.zone_mapping),
+        )
+        return
     if _client is not None:
         _client.stop()
         _client = None
@@ -214,13 +235,14 @@ async def post_config(body: _ConfigIn) -> None:
         partitions=partitions,
         zone_mapping=zone_mapping,
     )
+    need_reconnect = not _connection_unchanged(_config, cfg)
     _save_config(cfg)
-    asyncio.create_task(_reload_task(cfg))
+    asyncio.create_task(_reload_task(cfg, reconnect=need_reconnect))
 
 
-async def _reload_task(cfg: SatelConfig) -> None:
+async def _reload_task(cfg: SatelConfig, *, reconnect: bool = True) -> None:
     await asyncio.sleep(0.05)
-    _apply_config(cfg)
+    _apply_config(cfg, reconnect=reconnect)
 
 
 # ---------------------------------------------------------------------------

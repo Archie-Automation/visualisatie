@@ -391,6 +391,18 @@ final satelDiscoverImportProvider =
     NotifierProvider<SatelDiscoverImportNotifier, SatelDiscoverImport?>(
         SatelDiscoverImportNotifier.new);
 
+/// Bumped when the house editor reloads from server — Satel cards must follow.
+class SatelInstallerReloadNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final satelInstallerReloadProvider =
+    NotifierProvider<SatelInstallerReloadNotifier, int>(
+        SatelInstallerReloadNotifier.new);
+
 /// First-run default from the Python schema — treat as empty for import.
 bool satelPartitionsArePlaceholder(List<SatelPartitionConfig> partitions) =>
     partitions.length == 1 &&
@@ -647,24 +659,25 @@ class _SatelMainConfig {
 
 /// Fetches satel config (enabled + partitions) from the MAIN backend
 /// (`house.json`). Auth required — same as POST.
+///
+/// Failures throw (do not invent empty partitions) so Herladen can surface
+/// a real error instead of silently wiping the editor.
 final satelMainConfigProvider = FutureProvider<_SatelMainConfig>((ref) async {
   final token = ref.watch(authProvider).token;
   if (token == null || token.isEmpty) {
     return const _SatelMainConfig(enabled: false, partitions: []);
   }
-  try {
-    final res = await http
-        .get(
-          Uri.parse('$apiBase/api/satel-config'),
-          headers: {'authorization': 'Bearer $token'},
-        )
-        .timeout(const Duration(seconds: 5));
-    if (res.statusCode == 200) {
-      return _SatelMainConfig.fromJson(
-          jsonDecode(res.body) as Map<String, dynamic>);
-    }
-  } catch (_) {}
-  return const _SatelMainConfig(enabled: false, partitions: []);
+  final res = await http
+      .get(
+        Uri.parse('$apiBase/api/satel-config'),
+        headers: {'authorization': 'Bearer $token'},
+      )
+      .timeout(const Duration(seconds: 5));
+  if (res.statusCode == 200) {
+    return _SatelMainConfig.fromJson(
+        jsonDecode(res.body) as Map<String, dynamic>);
+  }
+  throw Exception('Satel-config laden mislukt (HTTP ${res.statusCode}).');
 });
 
 Future<({bool ok, String? error})> _patchSatelMainConfig({
@@ -1035,8 +1048,11 @@ Future<SatelServiceConfig?> _loadCachedConfig() async {
 
 
 /// Save updated partition list to BOTH the main backend (house.json) AND
-/// optionally the Satel Python service. Main backend is source of truth for all devices.
-Future<({bool ok, String? error})> saveSatelPartitions(
+/// the Satel Python service. Main backend is source of truth for names.
+///
+/// When house.json succeeds but the Satel service fails/times out, returns
+/// [ok]=true with a [warning] — names are already persisted; knoppen may lag.
+Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
     List<SatelPartitionConfig> partitions, {String? token}) async {
   // 1. Save to main backend — this is shared across all devices / updates.
   final main = await _patchSatelMainConfig(
@@ -1045,6 +1061,7 @@ Future<({bool ok, String? error})> saveSatelPartitions(
     return (
       ok: false,
       error: main.error ?? 'Opslaan in house.json mislukt.',
+      warning: null,
     );
   }
 
@@ -1059,23 +1076,27 @@ Future<({bool ok, String? error})> saveSatelPartitions(
             'partitions': partitions.map((p) => p.toJson()).toList(),
           }),
         )
-        .timeout(const Duration(seconds: 4));
+        .timeout(const Duration(seconds: 10));
     if (res.statusCode != 204 && res.statusCode != 200) {
       return (
-        ok: false,
-        error: _satelErrorDetail(res.body) ??
-            'Opgeslagen in huis, maar Satel-dienst weigerde (HTTP ${res.statusCode}).',
+        ok: true,
+        error: null,
+        warning: _satelErrorDetail(res.body) ??
+            'Namen opgeslagen. Satel-dienst weigerde knoppen '
+                '(HTTP ${res.statusCode}) — opnieuw Opslaan.',
       );
     }
   } catch (e) {
     return (
-      ok: false,
-      error:
-          'Opgeslagen in huis, maar Satel-dienst niet bereikbaar: $e',
+      ok: true,
+      error: null,
+      warning:
+          'Namen opgeslagen. Satel-dienst reageerde niet op tijd — '
+          'knoppen mogelijk niet bijgewerkt. Opnieuw Opslaan.',
     );
   }
 
-  return (ok: true, error: null);
+  return (ok: true, error: null, warning: null);
 }
 
 /// ETHM-1 / INT-ETHER address. Other config fields are left as-is.
@@ -1116,7 +1137,7 @@ Future<({bool ok, String? error})> saveSatelZones(
             'zone_mapping': zones.map((z) => z.toJson()).toList(),
           }),
         )
-        .timeout(const Duration(seconds: 6));
+        .timeout(const Duration(seconds: 10));
     if (res.statusCode == 204) return (ok: true, error: null);
     return (
       ok: false,
