@@ -19,7 +19,10 @@ class SoftwareUpdateIndicator extends ConsumerWidget {
     if (!offer.any && !busy) return const SizedBox.shrink();
 
     final phone = context.isPhone;
-    final accent = LuxeColors.brassOnCanvas;
+    // brassOnCanvas → brassDeep in light: near-black on stone, update vanishes.
+    final light = Theme.of(context).brightness == Brightness.light;
+    final rim = light ? LuxeColors.brassGlow : LuxeColors.brass;
+    final accent = light ? LuxeColors.brass : LuxeColors.brassOnCanvas;
     return Padding(
       padding: EdgeInsets.only(right: phone ? 8 : 10),
       child: Semantics(
@@ -32,8 +35,8 @@ class SoftwareUpdateIndicator extends ConsumerWidget {
             width: 48,
             height: 48,
             radius: 14,
-            rimWidth: 1.5,
-            rimColor: accent,
+            rimWidth: light ? 2 : 1.5,
+            rimColor: rim,
             fillColor: LuxeChipChrome.tileFill(context, pressed: false),
             shadows: LuxeShadows.soft,
             child: Center(

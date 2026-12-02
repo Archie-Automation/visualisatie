@@ -614,16 +614,11 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           onBack: () => appBack(context),
           title: current.name,
           subtitle: demo ? 'Democode $kDemoPin' : null,
-          titleLeading: multi
-              ? _PartitionNavChevron(
-                  icon: Icons.arrow_back_ios_new_rounded,
-                  onPressed: onPrev,
-                )
-              : null,
-          titleTrailing: multi
-              ? _PartitionNavChevron(
-                  icon: Icons.arrow_forward_ios_rounded,
-                  onPressed: onNext,
+          titleBar: multi
+              ? _PartitionTitleBar(
+                  name: current.name,
+                  onPrev: onPrev,
+                  onNext: onNext,
                 )
               : null,
         ),
@@ -716,70 +711,110 @@ List<SatelZone> satelZonesForPartition(List<SatelZone> all, int partitionNumber)
 bool satelZonesNeedPartitionLink(List<SatelZone> all) =>
     all.isNotEmpty && all.every((z) => z.partition == null);
 
-/// Circular partition prev/next control beside the title.
-///
-/// Same surface/ink chrome as [HeaderIconButton] — brass discs vanish on the
-/// light stone canvas (gold-on-cream).
-class _PartitionNavChevron extends StatelessWidget {
-  const _PartitionNavChevron({
+/// One rounded bar: prev · partition name · next.
+class _PartitionTitleBar extends StatelessWidget {
+  const _PartitionTitleBar({
+    required this.name,
+    this.onPrev,
+    this.onNext,
+  });
+
+  final String name;
+  final VoidCallback? onPrev;
+  final VoidCallback? onNext;
+
+  static const double _height = 40;
+  static const double _radius = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final isPhone = context.isPhone;
+    final titleFont = isPhone ? 16.0 : 18.0;
+    final fill = LuxeChipChrome.tileFill(context, pressed: false);
+    final rim = LuxeBorders.solid(LuxeColors.ink.withValues(alpha: 0.16));
+
+    return Align(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: isPhone ? 168 : 200,
+          maxWidth: isPhone ? 260 : 340,
+        ),
+        child: LuxeRimBox(
+          height: _height,
+          radius: _radius,
+          rimWidth: 1.25,
+          rimColor: rim,
+          fillColor: fill,
+          shadows: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
+          child: Row(
+            children: [
+              _PartitionBarChevron(
+                icon: Icons.arrow_back_ios_new_rounded,
+                onPressed: onPrev,
+                tooltip: 'Vorige partitie',
+              ),
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: titleFont,
+                    fontWeight: FontWeight.w700,
+                    color: LuxeColors.ink,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+              _PartitionBarChevron(
+                icon: Icons.arrow_forward_ios_rounded,
+                onPressed: onNext,
+                tooltip: 'Volgende partitie',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PartitionBarChevron extends StatelessWidget {
+  const _PartitionBarChevron({
     required this.icon,
+    required this.tooltip,
     this.onPressed,
   });
 
   final IconData icon;
+  final String tooltip;
   final VoidCallback? onPressed;
-
-  static const double _size = 36;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    final fill = LuxeChipChrome.tileFill(context, pressed: false);
-    final rim = LuxeBorders.solid(
-      LuxeColors.ink.withValues(alpha: enabled ? 0.18 : 0.10),
-    );
-    final iconColor = enabled
+    final color = enabled
         ? LuxeColors.ink
         : LuxeColors.inkSoft.withValues(alpha: 0.35);
-
-    final visual = Opacity(
-      opacity: enabled ? 1 : 0.55,
-      child: Container(
-        width: _size,
-        height: _size,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: fill,
-          border: Border.all(color: rim, width: 1.25),
-          boxShadow: enabled
-              ? const [
-                  BoxShadow(
-                    color: Color(0x14000000),
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        // Fixed box + Align keeps the glyph optically centered in the circle
-        // (IconButton padding made chevrons look off-center / clipped).
-        child: Icon(icon, size: 16, color: iconColor),
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Center(child: visual),
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
+            child: Icon(icon, size: 16, color: color),
           ),
         ),
       ),

@@ -10206,9 +10206,13 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     setState(() {
       _formEpoch++;
       _local = mergeImportedSatelPartitions(_local!, data.partitions);
+      final names = data.partitions
+          .map((p) => p.name.trim().isEmpty ? 'Partitie ${p.number}' : p.name.trim())
+          .join(', ');
       _info =
-          '${data.partitions.length} partities uit alarmcentrale. '
-          'Jouw namen blijven staan; alleen nieuwe nummers worden toegevoegd. '
+          '${data.partitions.length} partities uit alarmcentrale'
+          '${names.isEmpty ? '' : ' ($names)'}. '
+          'Namen uit DLOADX zijn bijgewerkt; knoppen blijven staan. '
           'Nog Opslaan om te bewaren.';
       _error = null;
     });

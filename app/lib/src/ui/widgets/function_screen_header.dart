@@ -17,6 +17,7 @@ class FunctionScreenHeader extends StatelessWidget {
     this.trailing,
     this.titleLeading,
     this.titleTrailing,
+    this.titleBar,
   });
 
   final VoidCallback onBack;
@@ -30,6 +31,9 @@ class FunctionScreenHeader extends StatelessWidget {
 
   /// Optional control right of the title (e.g. partition next chevron).
   final Widget? titleTrailing;
+
+  /// When set, replaces the default title row (leading / title / trailing).
+  final Widget? titleBar;
 
   @override
   Widget build(BuildContext context) {
@@ -68,31 +72,34 @@ class FunctionScreenHeader extends StatelessWidget {
                     ),
                     SizedBox(height: 3),
                   ],
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (titleLeading != null) titleLeading!,
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: titleFont,
-                            fontWeight: FontWeight.w700,
-                            color: LuxeColors.ink,
-                            height: 1.25,
+                  if (titleBar != null)
+                    titleBar!
+                  else
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (titleLeading != null) titleLeading!,
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: titleFont,
+                              fontWeight: FontWeight.w700,
+                              color: LuxeColors.ink,
+                              height: 1.25,
+                            ),
                           ),
                         ),
-                      ),
-                      if (titleTrailing != null) titleTrailing!,
-                      if (trailing is LuxeInfoIconButton) ...[
-                        const SizedBox(width: 4),
-                        trailing!,
+                        if (titleTrailing != null) titleTrailing!,
+                        if (trailing is LuxeInfoIconButton) ...[
+                          const SizedBox(width: 4),
+                          trailing!,
+                        ],
                       ],
-                    ],
-                  ),
+                    ),
                 ],
               ),
             ),

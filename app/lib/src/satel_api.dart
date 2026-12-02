@@ -423,8 +423,9 @@ bool satelPartitionNameIsGeneric(String name, int number) {
 
 /// Merge a panel dump into the installer list.
 ///
-/// Existing partition **names and knoppen are never overwritten** — Uitlezen
-/// only adds missing numbers. Names are installer-owned (Woning/Kantoor).
+/// Panel names win — that is what Uitlezen is for (Woning/Kantoor from DLOADX).
+/// Existing arm-mode knoppen blijven; nieuwe partities krijgen defaults.
+/// Lege paneelnaam: behoud bestaande, tenzij die generic/corrupt is.
 List<SatelPartitionConfig> mergeImportedSatelPartitions(
   List<SatelPartitionConfig> existing,
   List<SatelPartitionConfig> discovered,
@@ -446,17 +447,24 @@ List<SatelPartitionConfig> mergeImportedSatelPartitions(
   for (final d in discovered) {
     seen.add(d.number);
     final prev = prevByNum[d.number];
-    if (prev != null) {
-      out.add(prev);
+    final panelName = d.name.trim();
+    if (prev == null) {
+      out.add(SatelPartitionConfig(
+        number: d.number,
+        name: panelName.isEmpty ? 'Partitie ${d.number}' : panelName,
+        armModes: kDefaultSatelArmModes,
+      ));
       continue;
     }
-    final panelName =
-        d.name.trim().isEmpty ? 'Partitie ${d.number}' : d.name.trim();
-    out.add(SatelPartitionConfig(
-      number: d.number,
-      name: panelName,
-      armModes: kDefaultSatelArmModes,
-    ));
+    final String name;
+    if (panelName.isNotEmpty) {
+      name = panelName;
+    } else if (satelPartitionNameIsGeneric(prev.name, prev.number)) {
+      name = 'Partitie ${d.number}';
+    } else {
+      name = prev.name;
+    }
+    out.add(prev.copyWith(name: name));
   }
   for (final p in existing) {
     if (seen.add(p.number)) out.add(p);
