@@ -35,7 +35,6 @@ import '../satel_api.dart'
         mergeImportedSatelZones,
         satelArmModeDefaultName,
         satelArmModeDefaultQuietExit,
-        satelArmModeDescription,
         satelDeviceTypes,
         satelDeviceTypeLabel,
         satelDiscoverImportProvider,
@@ -10839,7 +10838,6 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
           for (var j = 0; j < _btnCtrls.length; j++) ...[
             if (j > 0) const SizedBox(height: 8),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   flex: 2,
@@ -10847,14 +10845,14 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                     controller: _btnCtrls[j],
                     enabled: widget.enabled,
                     decoration: _satelCellDeco().copyWith(
-                      labelText: 'Knoptekst',
+                      labelText: 'Knop',
                     ),
                     onChanged: (_) => _emit(),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  flex: 3,
+                  flex: 2,
                   child: DropdownButtonFormField<int>(
                     key: ValueKey(
                       'satel-pmode-${_p.number}-$j-${_btnModes[j]}',
@@ -10862,14 +10860,14 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                     initialValue: _btnModes[j],
                     isExpanded: true,
                     decoration: _satelCellDeco().copyWith(
-                      labelText: 'Satel-modus',
+                      labelText: 'Mode',
                     ),
                     items: [
                       for (final n in [0, 1, 2, 3])
                         DropdownMenuItem(
                           value: n,
                           child: Text(
-                            satelArmModeDescription(n),
+                            '$n · ${satelArmModeDefaultName(n)}',
                             overflow: TextOverflow.ellipsis,
                             maxLines: 1,
                           ),
@@ -10890,8 +10888,27 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                           },
                   ),
                 ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: (j < _btnQuiet.length && _btnQuiet[j])
+                      ? 'Uitloop-piep uit'
+                      : 'Uitloop-piep aan',
+                  onPressed: !widget.enabled
+                      ? null
+                      : () {
+                          setState(() {
+                            _btnQuiet[j] = !(j < _btnQuiet.length &&
+                                _btnQuiet[j]);
+                          });
+                          _emit();
+                        },
+                  icon: _QuietExitIcon(
+                    muted: j < _btnQuiet.length && _btnQuiet[j],
+                  ),
+                ),
                 if (_btnCtrls.length > 1)
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.close, size: 16),
                     color: LuxeColors.inkSoft,
                     tooltip: 'Knop verwijderen',
@@ -10903,23 +10920,6 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                           },
                   ),
               ],
-            ),
-            const SizedBox(height: 4),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text('Geen uitloop-piep'),
-              subtitle: const Text(
-                'App blijft stil tijdens paneel-uitlooptijd '
-                '(zoals KNX aanwezig). Mode 3 haalt géén uitloop weg.',
-              ),
-              value: j < _btnQuiet.length ? _btnQuiet[j] : false,
-              onChanged: !widget.enabled
-                  ? null
-                  : (v) {
-                      setState(() => _btnQuiet[j] = v);
-                      _emit();
-                    },
             ),
           ],
           const SizedBox(height: 4),
@@ -10947,6 +10947,39 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
               label: const Text('Knop toevoegen'),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact volume icon; [muted] draws a diagonal strike (piep uit).
+class _QuietExitIcon extends StatelessWidget {
+  const _QuietExitIcon({required this.muted});
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = muted ? LuxeColors.inkFaint : LuxeColors.inkSoft;
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(Icons.volume_up_rounded, size: 20, color: color),
+          if (muted)
+            Transform.rotate(
+              angle: -0.85,
+              child: Container(
+                width: 22,
+                height: 1.75,
+                decoration: BoxDecoration(
+                  color: LuxeColors.inkSoft,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+            ),
         ],
       ),
     );
