@@ -1485,7 +1485,10 @@ class _RoomDashboardRow extends ConsumerWidget {
         // Activity badges have their own tap targets for system sheets.
         Padding(
           padding: EdgeInsets.fromLTRB(hp, 16, hp, segments.isEmpty ? 16 : 10),
-          child: Row(
+          child: SizedBox(
+            height: _RoomActivityBadges.slotFor(context),
+            child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // Pas na vasthouden. Een slide over het icoon moet blijven scrollen.
               Builder(builder: (context) {
@@ -1552,6 +1555,7 @@ class _RoomDashboardRow extends ConsumerWidget {
                 child: _RoomActivityBadges(floor: floor, room: room),
               ),
             ],
+          ),
           ),
         ),
         // â”€â”€ Category chips (edge-to-edge, scrollable) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -3083,6 +3087,10 @@ class _RoomActivityBadges extends ConsumerWidget {
   static double glyphFor(BuildContext context) =>
       context.isPhone ? 24.0 : 28.0;
 
+  /// Vast badge-slot — ook leeg, zodat de rij niet verspringt bij een alarmzone.
+  static double slotFor(BuildContext context) =>
+      context.isPhone ? 44.0 : 48.0;
+
   void _openCategory(BuildContext context, String categorySlug) {
     appOpen(
       context,
@@ -3181,12 +3189,14 @@ class _RoomActivityBadges extends ConsumerWidget {
         garageDoorOpen ||
         alarmActive;
 
-    if (!any) return const SizedBox.shrink();
-
     // Kale glyphs — geen glass/wells. Zelfde donkergrijs als Systemen beheren.
     final phone = context.isPhone;
     final glyph = glyphFor(context);
-    final slot = phone ? 44.0 : 48.0;
+    final slot = slotFor(context);
+    // Altijd dezelfde hoogte, ook zonder iconen — anders springt de ruimterij
+    // omhoog/omlaag zodra een Satel-zone of statuslamp verschijnt.
+    if (!any) return SizedBox(height: slot);
+
     final badge = phone ? 28.0 : 34.0;
     final color = _statusGlyphColor();
     const alarmColor = Color(0xFFD64545);
