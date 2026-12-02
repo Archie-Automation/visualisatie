@@ -45,12 +45,21 @@ import '../system_category.dart';
 import 'app_nav.dart';
 import 'installer_nav.dart';
 
-/// Combined alarm state used for auto-navigation and chip display.
+/// Alarm chip state for a dashboard building scope (`null` = alle partities).
 /// Null when the Satel integration is disabled.
-final _alarmStateProvider = Provider<SatelPartitionState?>((ref) {
+final _alarmStateProvider =
+    Provider.family<SatelPartitionState?, String?>((ref, buildingId) {
   final enabled = ref.watch(satelEnabledProvider).value ?? false;
   if (!enabled) return null;
-  return ref.watch(satelStatusProvider).worstState;
+  final status = ref.watch(satelStatusProvider);
+  final house = ref.watch(configProvider).value;
+  final scope = house?.scopedBuildingId(buildingId);
+  final configs = ref.watch(satelServiceConfigProvider).value?.partitions ??
+      ref.watch(satelMainConfigProvider).value?.partitions ??
+      const <SatelPartitionConfig>[];
+  if (scope == null || scope.isEmpty) return status.worstState;
+  final visible = satelPartitionsForBuilding(status, configs, scope);
+  return satelWorstPartitionState(visible);
 });
 
 class DashboardScreen extends ConsumerWidget {
@@ -1986,15 +1995,21 @@ class _Systemen extends ConsumerWidget {
     }
 
     // Alarmtegel: Satel of KNX-alarm. Zonder tegel is er geen in- of uitschakelen.
+    // Satel: per gebouw alleen partities die aan dat gebouw hangen.
     final satelEnabled = satelEnabledEarly;
     final knxAlarmOn = cfg.knxAlarmEnabled ||
         ref.watch(knxAlarmStatusProvider.select((s) => s.enabled));
-    if (satelEnabled || knxAlarmOn) {
+    final satelParts = ref.watch(satelServiceConfigProvider).value?.partitions ??
+        ref.watch(satelMainConfigProvider).value?.partitions ??
+        const <SatelPartitionConfig>[];
+    final satelChipHere = !satelEnabled ||
+        satelAlarmChipVisibleInBuilding(satelParts, scope);
+    if ((satelEnabled && satelChipHere) || knxAlarmOn) {
       chips.add(_SystemChipData(
         name: 'Alarm',
         icon: Icons.security_outlined,
         devices: const [],
-        alarmState: ref.watch(_alarmStateProvider),
+        alarmState: ref.watch(_alarmStateProvider(buildingId)),
       ));
     }
 
@@ -2603,10 +2618,9 @@ class _SystemChipState extends ConsumerState<_SystemChip>
         isMelding ? _meldingAlertInfo() : (0, null);
     final hasAlert = alertCount > 0;
 
-    // Watch the live alarm state directly so the chip rebuilds the moment
-    // the status changes â€” no prop-passing needed.
+    // Live alarm state for this building — only partitions linked here.
     final SatelPartitionState? satelState =
-        isAlarm ? ref.watch(_alarmStateProvider) : null;
+        isAlarm ? ref.watch(_alarmStateProvider(widget.buildingId)) : null;
     final knxPhase = isAlarm ? ref.watch(knxAlarmStatusProvider).phase : 'off';
     final SatelPartitionState? alarmState = switch (satelState) {
       SatelPartitionState.armed ||
@@ -2641,9 +2655,25 @@ class _SystemChipState extends ConsumerState<_SystemChip>
     // Satel: partitienaam i.p.v. generiek "Aan". KNX heeft geen partities.
     final satelEnabled = isAlarm && (ref.watch(satelEnabledProvider).value ?? false);
     final satelStatus = satelEnabled ? ref.watch(satelStatusProvider) : null;
+    final house = isAlarm ? ref.watch(configProvider).value : null;
+    final alarmScope = house?.scopedBuildingId(widget.buildingId);
+    final satelConfigs = isAlarm
+        ? (ref.watch(satelServiceConfigProvider).value?.partitions ??
+            ref.watch(satelMainConfigProvider).value?.partitions ??
+            const <SatelPartitionConfig>[])
+        : const <SatelPartitionConfig>[];
     String? satelPartLabel(SatelPartitionState s) {
-      final names = satelStatus?.partitionNamesInState(s) ?? '';
-      return names.isEmpty ? null : names;
+      if (satelStatus == null) return null;
+      final parts = alarmScope == null || alarmScope.isEmpty
+          ? satelStatus.partitions
+          : satelPartitionsForBuilding(satelStatus, satelConfigs, alarmScope);
+      final names = parts
+          .where((p) => p.state == s)
+          .map((p) => p.name.trim())
+          .where((n) => n.isNotEmpty)
+          .toList();
+      if (names.isEmpty) return null;
+      return names.join(', ');
     }
     final alarmLabel = switch (alarmState) {
       SatelPartitionState.fireAlarm => 'Brand!',

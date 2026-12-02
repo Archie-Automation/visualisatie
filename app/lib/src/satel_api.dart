@@ -440,6 +440,93 @@ bool satelPartitionVisibleInBuilding(
   return cfg.buildingIds.contains(buildingScope);
 }
 
+/// Worst partition state (dashboard chip / filters). Same priority as
+/// [SatelStatus.worstState].
+SatelPartitionState satelWorstPartitionState(
+  Iterable<SatelPartitionInfo> partitions,
+) {
+  var hasFire = false;
+  var hasAlarm = false;
+  var hasEntry = false;
+  var hasExit = false;
+  var hasArmed = false;
+  for (final p in partitions) {
+    switch (p.state) {
+      case SatelPartitionState.fireAlarm:
+        hasFire = true;
+      case SatelPartitionState.alarm:
+        hasAlarm = true;
+      case SatelPartitionState.entryDelay:
+        hasEntry = true;
+      case SatelPartitionState.exitDelay:
+        hasExit = true;
+      case SatelPartitionState.armed:
+        hasArmed = true;
+      case SatelPartitionState.disarmed:
+        break;
+    }
+  }
+  if (hasFire) return SatelPartitionState.fireAlarm;
+  if (hasAlarm) return SatelPartitionState.alarm;
+  if (hasEntry) return SatelPartitionState.entryDelay;
+  if (hasExit) return SatelPartitionState.exitDelay;
+  if (hasArmed) return SatelPartitionState.armed;
+  return SatelPartitionState.disarmed;
+}
+
+/// Live partitions visible for [buildingScope] (empty buildingIds = overal).
+///
+/// When [configs] is empty, returns all live partitions (no filter).
+List<SatelPartitionInfo> satelPartitionsForBuilding(
+  SatelStatus status,
+  List<SatelPartitionConfig> configs,
+  String? buildingScope,
+) {
+  if (buildingScope == null ||
+      buildingScope.isEmpty ||
+      configs.isEmpty) {
+    return List.of(status.partitions);
+  }
+  final byNum = {for (final c in configs) c.number: c};
+  final out = <SatelPartitionInfo>[];
+  for (final p in status.partitions) {
+    final c = byNum[p.number];
+    if (c == null) {
+      // Live partition without config row — keep on unscoped views only.
+      continue;
+    }
+    if (!satelPartitionVisibleInBuilding(c, buildingScope)) continue;
+    out.add(p);
+  }
+  // Configured but not yet in live status → treat as disarmed for chip.
+  final seen = {for (final p in out) p.number};
+  for (final c in configs) {
+    if (!seen.add(c.number)) continue;
+    if (!satelPartitionVisibleInBuilding(c, buildingScope)) continue;
+    out.add(SatelPartitionInfo(
+      number: c.number,
+      name: c.name,
+      state: SatelPartitionState.disarmed,
+    ));
+  }
+  return out;
+}
+
+/// True when this building should show an Alarm chip for Satel.
+///
+/// Geen scope / geen building-filters → altijd. Anders alleen als er minstens
+/// één partitie aan dit gebouw hangt (of globaal is).
+bool satelAlarmChipVisibleInBuilding(
+  List<SatelPartitionConfig> configs,
+  String? buildingScope,
+) {
+  if (buildingScope == null || buildingScope.isEmpty) return true;
+  if (configs.isEmpty) return true;
+  final anyScoped = configs.any((c) => c.buildingIds.isNotEmpty);
+  if (!anyScoped) return true;
+  return configs.any((c) => satelPartitionVisibleInBuilding(c, buildingScope));
+}
+
 /// One-shot dump of DLOADX names from GET /satel/discover.
 class SatelDiscoverResult {
   const SatelDiscoverResult({
@@ -766,35 +853,7 @@ class SatelStatus {
 
   /// Worst state across all partitions (for the dashboard chip animation).
   /// Priority: brand > inbraak > inloop > uitloop > ingeschakeld > uit.
-  SatelPartitionState get worstState {
-    var hasFire = false;
-    var hasAlarm = false;
-    var hasEntry = false;
-    var hasExit = false;
-    var hasArmed = false;
-    for (final p in partitions) {
-      switch (p.state) {
-        case SatelPartitionState.fireAlarm:
-          hasFire = true;
-        case SatelPartitionState.alarm:
-          hasAlarm = true;
-        case SatelPartitionState.entryDelay:
-          hasEntry = true;
-        case SatelPartitionState.exitDelay:
-          hasExit = true;
-        case SatelPartitionState.armed:
-          hasArmed = true;
-        case SatelPartitionState.disarmed:
-          break;
-      }
-    }
-    if (hasFire) return SatelPartitionState.fireAlarm;
-    if (hasAlarm) return SatelPartitionState.alarm;
-    if (hasEntry) return SatelPartitionState.entryDelay;
-    if (hasExit) return SatelPartitionState.exitDelay;
-    if (hasArmed) return SatelPartitionState.armed;
-    return SatelPartitionState.disarmed;
-  }
+  SatelPartitionState get worstState => satelWorstPartitionState(partitions);
 
   // Convenience getters derived from worstState.
   bool get isEntryDelay => worstState == SatelPartitionState.entryDelay;
