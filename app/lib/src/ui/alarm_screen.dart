@@ -382,22 +382,29 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final cfg = mainParts.isNotEmpty ? mainParts : svcParts;
     if (cfg.isEmpty) return List.of(status.partitions);
 
+    final svcByNum = {for (final p in svcParts) p.number: p};
     final seen = <int>{};
     final out = <SatelPartitionInfo>[];
     for (final c in cfg) {
       seen.add(c.number);
       final live = liveByNum[c.number];
+      final name = satelSanitizedPartitionName(
+        c.name,
+        c.number,
+        fallback: svcByNum[c.number]?.name,
+      );
       out.add(
         live != null
             ? SatelPartitionInfo(
                 number: live.number,
-                name: c.name,
+                name: name,
                 state: live.state,
                 exitFinal: live.exitFinal,
+                armedMode: live.armedMode,
               )
             : SatelPartitionInfo(
                 number: c.number,
-                name: c.name,
+                name: name,
                 state: SatelPartitionState.disarmed,
               ),
       );
@@ -997,6 +1004,7 @@ class _ZoneDock extends StatefulWidget {
 }
 
 class _ZoneDockState extends State<_ZoneDock> {
+  bool _expanded = false;
   bool _showAll = false;
 
   static const _alert = Color(0xFFD64545);
@@ -1014,26 +1022,32 @@ class _ZoneDockState extends State<_ZoneDock> {
             : satelZonesForPartition(all, widget.partitionNumber!));
     final violated = zones.where((z) => z.violated && !z.bypassed).toList();
     final bypassed = zones.where((z) => z.bypassed).toList();
+    final hasIssue = violated.isNotEmpty || bypassed.isNotEmpty || needLink;
     final phone = context.isPhone;
-    final maxH = MediaQuery.sizeOf(context).height * (phone ? 0.34 : 0.38);
+    final maxH = MediaQuery.sizeOf(context).height * (phone ? 0.28 : 0.34);
+
+    // Idle: nothing to report — no dock chrome.
+    if (!hasIssue && !_expanded) {
+      return const SizedBox.shrink();
+    }
 
     return Material(
       color: LuxeColors.surface.withValues(alpha: 0.94),
       child: SafeArea(
         top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxH),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Divider(height: 1, color: LuxeColors.line),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  context.hPad, 12, context.hPad, 10,
-                ),
-                child: _header(violated, bypassed, zones),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Divider(height: 1, color: LuxeColors.line),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                context.hPad, 8, context.hPad, _expanded ? 8 : 10,
               ),
-              Flexible(
+              child: _compactChip(violated, bypassed, needLink, zones),
+            ),
+            if (_expanded)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxH),
                 child: ListView(
                   shrinkWrap: true,
                   padding: EdgeInsets.fromLTRB(
@@ -1045,12 +1059,6 @@ class _ZoneDockState extends State<_ZoneDock> {
                         label:
                             'Zones opnieuw Uitlezen + Opslaan nodig '
                             '(partitie-koppeling ontbreekt)',
-                      )
-                    else if (violated.isEmpty && bypassed.isEmpty && !_showAll)
-                      _EmptyZones(
-                        label: zones.isEmpty
-                            ? 'Geen zones voor deze partitie'
-                            : 'Geen zones in overtreding',
                       )
                     else ...[
                       if (violated.length > 1)
@@ -1102,66 +1110,110 @@ class _ZoneDockState extends State<_ZoneDock> {
                               .toList(),
                         ),
                       ],
+                      if (zones.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () =>
+                                setState(() => _showAll = !_showAll),
+                            child: Text(
+                              _showAll
+                                  ? 'Verberg overige'
+                                  : 'Alle zones (${zones.length})',
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ],
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _header(
+  Widget _compactChip(
     List<SatelZone> violated,
     List<SatelZone> bypassed,
+    bool needLink,
     List<SatelZone> zones,
   ) {
-    final n = violated.length;
-    final title = n > 0
-        ? (n == 1 ? '1 zone in overtreding' : '$n zones in overtreding')
-        : bypassed.isNotEmpty
-            ? 'Zones overbrugd'
-            : 'Zones';
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            title.toUpperCase(),
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.6,
-              color: n > 0 ? _alert : LuxeColors.inkSoft,
+    final parts = <String>[];
+    if (needLink) {
+      parts.add('Zones opnieuw uitlezen');
+    } else {
+      if (violated.isNotEmpty) {
+        parts.add(violated.length == 1
+            ? '1 in overtreding'
+            : '${violated.length} in overtreding');
+      }
+      if (bypassed.isNotEmpty) {
+        parts.add(bypassed.length == 1
+            ? '1 overbrugd'
+            : '${bypassed.length} overbrugd');
+      }
+      if (parts.isEmpty) {
+        parts.add(zones.isEmpty ? 'Geen zones' : 'Zones');
+      }
+    }
+    final alert = violated.isNotEmpty || needLink;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => setState(() {
+          _expanded = !_expanded;
+          if (!_expanded) _showAll = false;
+        }),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: alert
+                ? _alert.withValues(alpha: 0.08)
+                : LuxeColors.ink.withValues(alpha: 0.04),
+            border: Border.all(
+              color: alert
+                  ? _alert.withValues(alpha: 0.28)
+                  : LuxeColors.ink.withValues(alpha: 0.10),
             ),
           ),
-        ),
-        if (zones.isNotEmpty)
-          GestureDetector(
-            onTap: () => setState(() => _showAll = !_showAll),
-            child: Row(
-              children: [
-                Text(
-                  _showAll ? 'Minder' : 'Alle zones (${zones.length})',
+          child: Row(
+            children: [
+              Icon(
+                alert
+                    ? Icons.warning_amber_rounded
+                    : Icons.sensors_outlined,
+                size: 16,
+                color: alert ? _alert : LuxeColors.inkSoft,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  parts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
-                    color: LuxeColors.brass,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: alert ? _alert : LuxeColors.inkSoft,
                   ),
                 ),
-                const SizedBox(width: 2),
-                Icon(
-                  _showAll
-                      ? Icons.keyboard_arrow_down_rounded
-                      : Icons.keyboard_arrow_up_rounded,
-                  size: 18,
-                  color: LuxeColors.brass,
-                ),
-              ],
-            ),
+              ),
+              Icon(
+                _expanded
+                    ? Icons.keyboard_arrow_down_rounded
+                    : Icons.keyboard_arrow_up_rounded,
+                size: 18,
+                color: LuxeColors.inkSoft,
+              ),
+            ],
           ),
-      ],
+        ),
+      ),
     );
   }
 

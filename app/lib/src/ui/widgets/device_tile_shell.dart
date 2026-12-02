@@ -155,11 +155,15 @@ class DeviceTileIconBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = DeviceCardScale.iconBadgeSize(context);
     final outerR = DeviceCardScale.iconRadius(context);
-    final rimColor = active ? LuxeColors.brass : LuxeColors.line;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final rimColor = active
+        ? (isDark
+            ? LuxeBorders.solid(LuxeColors.brass.withValues(alpha: 0.45))
+            : LuxeColors.brass)
+        : LuxeColors.line;
     final fillColor = active
         ? Color.alphaBlend(
-            LuxeColors.brass.withValues(alpha: 0.14),
+            LuxeColors.brass.withValues(alpha: isDark ? 0.08 : 0.14),
             LuxeColors.surface,
           )
         : Color.alphaBlend(

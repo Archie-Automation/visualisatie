@@ -42,8 +42,10 @@ import '../satel_api.dart'
         satelInstallerReloadProvider,
         satelMainConfigProvider,
         satelPartitionsArePlaceholder,
+        satelSanitizedPartitionName,
         satelServiceConfigProvider,
         satelStatusProvider,
+        satelZonesSaveRequestProvider,
         satelZoneIsMeldingTarget,
         saveSatelPartitions,
         saveSatelZones,
@@ -10226,12 +10228,22 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   int _formEpoch = 0;
   int _appliedImportSeq = 0;
   int _loadGen = 0;
+  final Map<int, GlobalKey<_PartitionEditorCardState>> _editorKeys = {};
 
   @override
   void initState() {
     super.initState();
     // Load after first frame so providers are ready.
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  List<SatelPartitionConfig> _flushEditors() {
+    final list = _local;
+    if (list == null) return const [];
+    return [
+      for (final p in list)
+        _editorKeys[p.number]?.currentState?.snapshot() ?? p,
+    ];
   }
 
   bool _applyImport(SatelDiscoverResult data) {
@@ -10288,8 +10300,15 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
               : svcParts);
 
       var merged = base.map((p) {
-        final modes = svcByNum[p.number]?.armModes;
+        final svc = svcByNum[p.number];
+        final modes = svc?.armModes;
+        final name = satelSanitizedPartitionName(
+          p.name,
+          p.number,
+          fallback: svc?.name,
+        );
         return p.copyWith(
+          name: name,
           armModes: (modes != null && modes.isNotEmpty) ? modes : p.armModes,
         );
       }).toList();
@@ -10359,7 +10378,9 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _info = null;
     });
     final token = ref.read(authProvider).token;
-    final snapshot = List<SatelPartitionConfig>.of(_local!);
+    // Flush TextFields first — knoptekst must not be what gets persisted as name.
+    final snapshot = _flushEditors();
+    setState(() => _local = snapshot);
     final result = await saveSatelPartitions(snapshot, token: token);
     if (!mounted) return;
     setState(() => _saving = false);
@@ -10373,11 +10394,13 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     widget.onSaved?.call(snapshot);
     ref.invalidate(satelMainConfigProvider);
     ref.invalidate(satelServiceConfigProvider);
+    // Same gesture: also persist zones (users should not need two Opslaan).
+    ref.read(satelZonesSaveRequestProvider.notifier).bump();
     setState(() {
       _info = result.warning ??
           (snapshot.length == 1
-              ? '1 partitie opgeslagen.'
-              : '${snapshot.length} partities opgeslagen.');
+              ? '1 partitie opgeslagen (zones volgen).'
+              : '${snapshot.length} partities opgeslagen (zones volgen).');
       _error = null;
     });
   }
@@ -10475,10 +10498,15 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           const SizedBox(height: 12),
           ...List.generate(list.length, (i) {
             final p = list[i];
+            final key = _editorKeys.putIfAbsent(
+              p.number,
+              () => GlobalKey<_PartitionEditorCardState>(),
+            );
             return Padding(
               key: ValueKey('satel-p-$_formEpoch-${p.number}-$i'),
               padding: const EdgeInsets.only(bottom: 14),
               child: _PartitionEditorCard(
+                key: key,
                 revision: _formEpoch,
                 partition: p,
                 enabled: !_reloading && !_saving,
@@ -10504,7 +10532,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           runSpacing: 8,
           children: [
             LuxePrimaryButton(
-              label: 'Opslaan',
+              label: 'Partities & zones opslaan',
               icon: Icons.save_outlined,
               busy: _saving,
               onPressed:
@@ -10536,6 +10564,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
 /// partitienaam (initialValue + rebuild used to mix those fields).
 class _PartitionEditorCard extends StatefulWidget {
   const _PartitionEditorCard({
+    super.key,
     required this.revision,
     required this.partition,
     required this.enabled,
@@ -10630,10 +10659,21 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
           SatelArmMode(mode: _btnModes[i], name: _btnCtrls[i].text),
       ];
 
+  /// Flush text fields into a config snapshot (call before Opslaan).
+  SatelPartitionConfig snapshot() {
+    final n = int.tryParse(_numCtrl.text.trim());
+    return SatelPartitionConfig(
+      number: (n != null && n >= 1 && n <= 32) ? n : _p.number,
+      name: _nameCtrl.text,
+      armModes: _modesFromCtrls(),
+    );
+  }
+
   void _emit({int? number, String? name, List<SatelArmMode>? armModes}) {
     widget.onChanged(
       SatelPartitionConfig(
         number: number ?? _p.number,
+        // Always take the name field — knoptekst must never replace it.
         name: name ?? _nameCtrl.text,
         armModes: armModes ?? _modesFromCtrls(),
       ),
@@ -10760,7 +10800,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                         ? null
                         : () {
                             final next = [...modes]..removeAt(j);
-                            widget.onChanged(_p.copyWith(armModes: next));
+                            _emit(armModes: next);
                           },
                   ),
               ],
@@ -10778,13 +10818,13 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                         (n) => !used.contains(n),
                         orElse: () => 0,
                       );
-                      widget.onChanged(_p.copyWith(armModes: [
+                      _emit(armModes: [
                         ...modes,
                         SatelArmMode(
                           mode: nextMode,
                           name: satelArmModeDefaultName(nextMode),
                         ),
-                      ]));
+                      ]);
                     },
               icon: const Icon(Icons.add, size: 16),
               label: const Text('Knop toevoegen'),
@@ -10900,6 +10940,12 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
     ref.listen<int>(satelInstallerReloadProvider, (prev, next) {
       if (prev == null || prev == next) return;
       _load();
+    });
+
+    ref.listen<int>(satelZonesSaveRequestProvider, (prev, next) {
+      if (prev == null || prev == next) return;
+      if (_local == null || _saving) return;
+      _save();
     });
 
     ref.listen<SatelDiscoverImport?>(satelDiscoverImportProvider, (prev, next) {
@@ -11093,7 +11139,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
           runSpacing: 8,
           children: [
             LuxePrimaryButton(
-              label: 'Opslaan',
+              label: 'Zones opslaan',
               icon: Icons.save_outlined,
               busy: _saving,
               onPressed: (list == null || _saving) ? null : _save,
@@ -11103,6 +11149,12 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
               child: const Text('Herladen'),
             ),
           ],
+        ),
+        Text(
+          'Tip: “Partities & zones opslaan” hierboven bewaart beide in één keer.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: LuxeColors.inkSoft,
+              ),
         ),
       ],
     );

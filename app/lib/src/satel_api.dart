@@ -403,6 +403,18 @@ final satelInstallerReloadProvider =
     NotifierProvider<SatelInstallerReloadNotifier, int>(
         SatelInstallerReloadNotifier.new);
 
+/// Bumped after Partities Opslaan so Zones can persist in the same gesture.
+class SatelZonesSaveRequestNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final satelZonesSaveRequestProvider =
+    NotifierProvider<SatelZonesSaveRequestNotifier, int>(
+        SatelZonesSaveRequestNotifier.new);
+
 /// First-run default from the Python schema — treat as empty for import.
 bool satelPartitionsArePlaceholder(List<SatelPartitionConfig> partitions) =>
     partitions.length == 1 &&
@@ -431,6 +443,19 @@ bool satelPartitionNameIsGeneric(String name, int number) {
     'modus 3',
   };
   return knopLabels.contains(t);
+}
+
+/// Drop knoptekst that leaked into [name]; keep a real DLOADX / installer label.
+String satelSanitizedPartitionName(String name, int number, {String? fallback}) {
+  final primary = name.trim();
+  if (!satelPartitionNameIsGeneric(primary, number)) return primary;
+  final alt = fallback?.trim();
+  if (alt != null &&
+      alt.isNotEmpty &&
+      !satelPartitionNameIsGeneric(alt, number)) {
+    return alt;
+  }
+  return 'Partitie $number';
 }
 
 /// Merge a panel dump into the installer list.
@@ -1054,9 +1079,15 @@ Future<SatelServiceConfig?> _loadCachedConfig() async {
 /// [ok]=true with a [warning] — names are already persisted; knoppen may lag.
 Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
     List<SatelPartitionConfig> partitions, {String? token}) async {
+  // Never persist knoptekst (Aanwezig/Afwezig) as a partition title.
+  final clean = [
+    for (final p in partitions)
+      p.copyWith(name: satelSanitizedPartitionName(p.name, p.number)),
+  ];
+
   // 1. Save to main backend — this is shared across all devices / updates.
   final main = await _patchSatelMainConfig(
-      partitions: partitions, token: token);
+      partitions: clean, token: token);
   if (!main.ok) {
     return (
       ok: false,
@@ -1073,7 +1104,7 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
           headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode({
             'host': 'keep',
-            'partitions': partitions.map((p) => p.toJson()).toList(),
+            'partitions': clean.map((p) => p.toJson()).toList(),
           }),
         )
         .timeout(const Duration(seconds: 10));

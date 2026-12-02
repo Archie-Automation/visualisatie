@@ -869,16 +869,19 @@ class DeviceControlBar {
     required bool active,
     required bool pressed,
   }) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final base = LuxeChipChrome.fill(context, pressed: pressed);
+    // Dark + full brass wash reads as a solid gold pill — keep it subtle.
+    final activeAlpha = dark ? 0.10 : 0.22;
     var fill = active
         ? Color.alphaBlend(
-            LuxeColors.brass.withValues(alpha: 0.22),
+            LuxeColors.brass.withValues(alpha: activeAlpha),
             base,
           )
         : base;
     if (pressed) {
       fill = Color.alphaBlend(
-        LuxeColors.brass.withValues(alpha: active ? 0.20 : 0.18),
+        LuxeColors.brass.withValues(alpha: active ? (dark ? 0.12 : 0.20) : 0.18),
         fill,
       );
     }
@@ -891,12 +894,17 @@ class DeviceControlBar {
     required bool pressed,
     bool locked = false,
   }) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     if (pressed) {
       return LuxeBorders.solid(
-        LuxeColors.brass.withValues(alpha: active ? 1.0 : 0.55),
+        LuxeColors.brass.withValues(alpha: active ? (dark ? 0.55 : 1.0) : 0.55),
       );
     }
-    if (active) return LuxeColors.brass;
+    if (active) {
+      return dark
+          ? LuxeBorders.solid(LuxeColors.brass.withValues(alpha: 0.45))
+          : LuxeColors.brass;
+    }
     if (locked) {
       return LuxeBorders.solid(LuxeColors.inkSoft.withValues(alpha: 0.45));
     }
@@ -940,7 +948,11 @@ class DeviceControlBar {
         ...LuxeShadows.controlButton,
       ];
     } else {
-      raw = active ? LuxeShadows.brassGlow : LuxeShadows.controlButton;
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      // No brass glow halo in dark — that turns the whole control yellow.
+      raw = (active && !dark)
+          ? LuxeShadows.brassGlow
+          : LuxeShadows.controlButton;
     }
     return LuxeShadows.adapt(context, raw) ?? const [];
   }
