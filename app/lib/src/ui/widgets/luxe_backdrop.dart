@@ -113,8 +113,9 @@ class LuxeCanvas extends StatelessWidget {
   }
 }
 
-/// Sticky header: fully transparent (page honeycomb shows through) with a
-/// rounded rim around the bar. No fill — only the frame marks it as pinned.
+/// Sticky header: same fill/rim as dashboard system tiles (e.g. Verlichting),
+/// rounded corners, inset from the screen edge. [child] sits inside the tile
+/// (no status-bar padding — that is handled here).
 class StickyHeaderSurface extends StatelessWidget {
   const StickyHeaderSurface({
     super.key,
@@ -127,46 +128,31 @@ class StickyHeaderSurface extends StatelessWidget {
   final double? height;
   final List<BoxShadow>? boxShadow;
 
+  /// Outer gap above the card (below status bar) / below the card.
+  static const double chromeV = 6;
+
+  /// Horizontal inset of the card from the screen edge.
+  static double chromeH(BuildContext context) => context.isPhone ? 10.0 : 14.0;
+
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final p = Theme.of(context).extension<LuxePalette>() ??
-        (isDark ? LuxePalette.dark : LuxePalette.light);
     final top = MediaQuery.paddingOf(context).top;
-    final hPad = context.isPhone ? 8.0 : 12.0;
+    final hPad = chromeH(context);
+    // Zelfde radius als systeemtegels op het dashboard.
     final radius = context.isPhone ? 18.0 : 22.0;
-    final rim = isDark
-        ? p.line
-        : LuxeBorders.solid(p.ink.withValues(alpha: 0.22));
 
-    Widget surface = Stack(
-      fit: StackFit.expand,
-      clipBehavior: Clip.none,
-      children: [
-        // Frame only — empty fill so LuxeBackdrop honeycomb stays visible.
-        Positioned(
-          left: hPad,
-          right: hPad,
-          top: top + 4,
-          bottom: 6,
-          child: IgnorePointer(
-            child: LuxeRimBox(
-              radius: radius,
-              rimWidth: 1.25,
-              rimColor: rim,
-              fillColor: Colors.transparent,
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ),
-        child,
-      ],
+    Widget card = LuxeRimBox(
+      radius: radius,
+      rimWidth: 1.25,
+      rimColor: LuxeChipChrome.border(context, pressed: false),
+      fillColor: LuxeChipChrome.tileFill(context, pressed: false),
+      child: child,
     );
 
     if (boxShadow != null && boxShadow!.isNotEmpty) {
-      surface = DecoratedBox(
+      card = DecoratedBox(
         decoration: BoxDecoration(boxShadow: boxShadow),
-        child: surface,
+        child: card,
       );
     }
 
@@ -174,7 +160,10 @@ class StickyHeaderSurface extends StatelessWidget {
       color: Colors.transparent,
       child: SizedBox(
         height: height,
-        child: surface,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(hPad, top + chromeV, hPad, chromeV),
+          child: card,
+        ),
       ),
     );
   }

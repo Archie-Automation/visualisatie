@@ -576,15 +576,18 @@ class _FloorBrowseHeader extends StatelessWidget {
         0,
       ),
     );
+    const innerV = 12.0;
+    final inset = context.isPhone ? 12.0 : 16.0;
     return StickyHeaderSurface(
-      height: top + 14 + buildingBlock + _scopeTileH + 14,
+      height: top +
+          StickyHeaderSurface.chromeV +
+          innerV +
+          buildingBlock +
+          _scopeTileH +
+          innerV +
+          StickyHeaderSurface.chromeV,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          context.hPad - 4,
-          14 + MediaQuery.paddingOf(context).top,
-          8,
-          14,
-        ),
+        padding: EdgeInsets.fromLTRB(inset, innerV, inset, innerV),
         child: oneRow
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.center,

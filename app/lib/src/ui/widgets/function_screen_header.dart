@@ -41,17 +41,17 @@ class FunctionScreenHeader extends StatelessWidget {
     final backSize = HeaderIconButton.size;
     final titleFont = isPhone ? 18.0 : 20.0;
 
-    final topInset = MediaQuery.paddingOf(context).top;
+    // Binnen de tegel: ruimte zodat terugknop niet tegen de rand zit.
+    final inset = isPhone ? 12.0 : 16.0;
     return StickyHeaderSurface(
       height: context.roomStickyHeaderExtent,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-            isPhone ? 8 : 12, topInset, isPhone ? 8 : 12, 10),
+        padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
         child: Stack(
           alignment: Alignment.center,
           children: [
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: backSize + 8),
+              padding: EdgeInsets.symmetric(horizontal: backSize + 10),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

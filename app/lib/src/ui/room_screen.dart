@@ -209,21 +209,21 @@ class _RoomStickyHeader extends SliverPersistentHeaderDelegate {
     final backSize = isPhone ? 44.0 : 48.0;
     final roomFont = isPhone ? 18.0 : 20.0;
 
-    final topInset = MediaQuery.paddingOf(context).top;
+    // Binnen de tegel: terugknop + ster niet tegen de rand.
+    final inset = isPhone ? 12.0 : 16.0;
     return StickyHeaderSurface(
       height: headerHeight,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-            isPhone ? 8 : 12, topInset, isPhone ? 8 : 12, 10),
+        padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
         child: Stack(
             alignment: Alignment.center,
             children: [
               IgnorePointer(
                 child: Padding(
-                  // Extra rechts: grotere sensor-icoontjes + favorietenster.
+                  // Extra rechts: sensor-icoontjes + favorietenster.
                   padding: EdgeInsets.only(
-                    left: HeaderIconButton.size + 8,
-                    right: HeaderIconButton.size + 8 + (isPhone ? 110 : 140),
+                    left: HeaderIconButton.size + 10,
+                    right: HeaderIconButton.size + 10 + (isPhone ? 110 : 140),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
