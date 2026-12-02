@@ -113,8 +113,8 @@ class LuxeCanvas extends StatelessWidget {
   }
 }
 
-/// Sticky header fill: same field colour as the page canvas — no frosted
-/// bar, hairline, or top-gradient strip. Stays pinned; just doesn’t “chrome”.
+/// Sticky header: fully transparent (page honeycomb shows through) with a
+/// rounded rim around the bar. No fill — only the frame marks it as pinned.
 class StickyHeaderSurface extends StatelessWidget {
   const StickyHeaderSurface({
     super.key,
@@ -132,16 +132,33 @@ class StickyHeaderSurface extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final p = Theme.of(context).extension<LuxePalette>() ??
         (isDark ? LuxePalette.dark : LuxePalette.light);
-    final phoneLight = !isDark && context.isPhone;
-    // Midden-canvas tint (niet de lichtere top van de page-gradient) —
-    // die top-strip was precies de opvallende “donkere band”.
-    final field = phoneLight ? LuxePalette.phoneCream : p.cream;
+    final top = MediaQuery.paddingOf(context).top;
+    final hPad = context.isPhone ? 8.0 : 12.0;
+    final radius = context.isPhone ? 18.0 : 22.0;
+    final rim = isDark
+        ? p.line
+        : LuxeBorders.solid(p.ink.withValues(alpha: 0.22));
 
     Widget surface = Stack(
       fit: StackFit.expand,
-      clipBehavior: Clip.hardEdge,
+      clipBehavior: Clip.none,
       children: [
-        ColoredBox(color: field),
+        // Frame only — empty fill so LuxeBackdrop honeycomb stays visible.
+        Positioned(
+          left: hPad,
+          right: hPad,
+          top: top + 4,
+          bottom: 6,
+          child: IgnorePointer(
+            child: LuxeRimBox(
+              radius: radius,
+              rimWidth: 1.25,
+              rimColor: rim,
+              fillColor: Colors.transparent,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
         child,
       ],
     );
