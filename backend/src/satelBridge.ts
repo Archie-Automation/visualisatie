@@ -64,7 +64,10 @@ async function seedPartitionsFromHouse(): Promise<void> {
         host: "keep",
         partitions: houseParts.map((p) => ({
           number: p.number,
-          name: p.name
+          name: p.name,
+          ...(Array.isArray(p.arm_modes) && p.arm_modes.length > 0
+            ? { arm_modes: p.arm_modes }
+            : {})
         }))
       }),
       signal: AbortSignal.timeout(4_000)

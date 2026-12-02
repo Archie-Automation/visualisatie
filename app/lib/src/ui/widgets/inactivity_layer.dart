@@ -436,7 +436,11 @@ class _InactivityLayerState extends ConsumerState<InactivityLayer> {
     final ring = ref.read(intercomRingProvider);
     if (ring != null && !ring.answeredElsewhere) return true;
     final satel = ref.read(satelStatusProvider);
-    if (satel.worstState == SatelPartitionState.entryDelay) return true;
+    if (satel.worstState == SatelPartitionState.entryDelay ||
+        satel.worstState == SatelPartitionState.alarm ||
+        satel.worstState == SatelPartitionState.fireAlarm) {
+      return true;
+    }
     final knx = ref.read(knxAlarmStatusProvider);
     if (knx.phase == 'entry' || knx.phase == 'alarm') return true;
     final urgent = collectActiveUrgentMeldingKeys(
@@ -522,8 +526,13 @@ class _InactivityLayerState extends ConsumerState<InactivityLayer> {
       (prev, next) {
         final was = prev ?? _lastAlarmState;
         _lastAlarmState = next;
-        if (next == SatelPartitionState.entryDelay &&
-            was != SatelPartitionState.entryDelay) {
+        final woke = next == SatelPartitionState.entryDelay ||
+            next == SatelPartitionState.alarm ||
+            next == SatelPartitionState.fireAlarm;
+        final wasQuiet = was != SatelPartitionState.entryDelay &&
+            was != SatelPartitionState.alarm &&
+            was != SatelPartitionState.fireAlarm;
+        if (woke && wasQuiet) {
           _onEntryDelayStarted();
         }
       },

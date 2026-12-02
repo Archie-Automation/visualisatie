@@ -222,12 +222,16 @@ enum SatelPartitionState {
   disarmed,
   armed,
   exitDelay,
-  entryDelay;
+  entryDelay,
+  alarm,
+  fireAlarm;
 
   static SatelPartitionState parse(String? s) => switch (s) {
         'Armed'       => SatelPartitionState.armed,
         'Exit_Delay'  => SatelPartitionState.exitDelay,
         'Entry_Delay' => SatelPartitionState.entryDelay,
+        'Alarm'       => SatelPartitionState.alarm,
+        'Fire_Alarm'  => SatelPartitionState.fireAlarm,
         _             => SatelPartitionState.disarmed,
       };
 }
@@ -256,6 +260,8 @@ class SatelPartitionInfo {
   bool get isArmed      => state == SatelPartitionState.armed;
   bool get isEntryDelay => state == SatelPartitionState.entryDelay;
   bool get isExitDelay  => state == SatelPartitionState.exitDelay;
+  bool get isAlarm      => state == SatelPartitionState.alarm;
+  bool get isFireAlarm  => state == SatelPartitionState.fireAlarm;
 
   factory SatelPartitionInfo.fromJson(Map<String, dynamic> j) =>
       SatelPartitionInfo(
@@ -414,6 +420,73 @@ class SatelZonesSaveRequestNotifier extends Notifier<int> {
 final satelZonesSaveRequestProvider =
     NotifierProvider<SatelZonesSaveRequestNotifier, int>(
         SatelZonesSaveRequestNotifier.new);
+
+/// Bumped by any Satel "Opslaan" (zones / header) → Partities card saves both.
+class SatelFullSaveRequestNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final satelFullSaveRequestProvider =
+    NotifierProvider<SatelFullSaveRequestNotifier, int>(
+        SatelFullSaveRequestNotifier.new);
+
+/// Live draft from the Partities editors (incl. knoppen) for header Opslaan.
+class SatelPartitionsDraftNotifier
+    extends Notifier<List<SatelPartitionConfig>?> {
+  @override
+  List<SatelPartitionConfig>? build() => null;
+
+  void set(List<SatelPartitionConfig>? value) => state = value;
+}
+
+final satelPartitionsDraftProvider =
+    NotifierProvider<SatelPartitionsDraftNotifier, List<SatelPartitionConfig>?>(
+        SatelPartitionsDraftNotifier.new);
+
+/// Live draft from the Zones editors for header Opslaan.
+class SatelZonesDraftNotifier extends Notifier<List<SatelZoneMapping>?> {
+  @override
+  List<SatelZoneMapping>? build() => null;
+
+  void set(List<SatelZoneMapping>? value) => state = value;
+}
+
+final satelZonesDraftProvider =
+    NotifierProvider<SatelZonesDraftNotifier, List<SatelZoneMapping>?>(
+        SatelZonesDraftNotifier.new);
+
+bool _armModesEqual(List<SatelArmMode> a, List<SatelArmMode> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].mode != b[i].mode || a[i].name.trim() != b[i].name.trim()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _isDefaultArmModes(List<SatelArmMode> modes) =>
+    _armModesEqual(modes, kDefaultSatelArmModes);
+
+/// Pick arm modes when merging house.json + Satel service.
+///
+/// Oude house.json mist `arm_modes` → Flutter vult defaults. Als de Satel-
+/// dienst wél aangepaste knoppen heeft (Nacht), die behouden tot house is
+/// opgeslagen. Daarna is house.json leidend.
+List<SatelArmMode> pickSatelArmModes({
+  required List<SatelArmMode> main,
+  List<SatelArmMode>? service,
+}) {
+  if (service == null || service.isEmpty) return main;
+  if (_armModesEqual(main, service)) return main;
+  if (_isDefaultArmModes(main) && !_isDefaultArmModes(service)) {
+    return service;
+  }
+  return main;
+}
 
 /// First-run default from the Python schema — treat as empty for import.
 bool satelPartitionsArePlaceholder(List<SatelPartitionConfig> partitions) =>
@@ -593,14 +666,19 @@ class SatelStatus {
       partitions.any((p) => p.isExitDelay && p.exitFinal);
 
   /// Worst state across all partitions (for the dashboard chip animation).
-  /// Priority: inloop > uitloop > ingeschakeld > uit — anders maskeert een
-  /// al-armed partitie de uitloop van een andere (piep stopt te vroeg).
+  /// Priority: brand > inbraak > inloop > uitloop > ingeschakeld > uit.
   SatelPartitionState get worstState {
+    var hasFire = false;
+    var hasAlarm = false;
     var hasEntry = false;
     var hasExit = false;
     var hasArmed = false;
     for (final p in partitions) {
       switch (p.state) {
+        case SatelPartitionState.fireAlarm:
+          hasFire = true;
+        case SatelPartitionState.alarm:
+          hasAlarm = true;
         case SatelPartitionState.entryDelay:
           hasEntry = true;
         case SatelPartitionState.exitDelay:
@@ -611,6 +689,8 @@ class SatelStatus {
           break;
       }
     }
+    if (hasFire) return SatelPartitionState.fireAlarm;
+    if (hasAlarm) return SatelPartitionState.alarm;
     if (hasEntry) return SatelPartitionState.entryDelay;
     if (hasExit) return SatelPartitionState.exitDelay;
     if (hasArmed) return SatelPartitionState.armed;
@@ -622,6 +702,8 @@ class SatelStatus {
   bool get isExitDelay  => worstState == SatelPartitionState.exitDelay;
   bool get isArmed      => worstState == SatelPartitionState.armed;
   bool get isDisarmed   => worstState == SatelPartitionState.disarmed;
+  bool get isAlarm      => worstState == SatelPartitionState.alarm;
+  bool get isFireAlarm  => worstState == SatelPartitionState.fireAlarm;
 
   /// Namen van partities in [state], voor de alarm-chip (i.p.v. generiek "Aan").
   String partitionNamesInState(SatelPartitionState state) {
@@ -718,9 +800,8 @@ Future<({bool ok, String? error})> _patchSatelMainConfig({
     final body = <String, dynamic>{};
     if (enabled != null) body['enabled'] = enabled;
     if (partitions != null) {
-      // house.json only stores number + name; arm modes live in the Satel service.
-      body['partitions'] =
-          partitions.map((p) => {'number': p.number, 'name': p.name}).toList();
+      // house.json is source of truth for names AND bedienpaneel-knoppen.
+      body['partitions'] = partitions.map((p) => p.toJson()).toList();
     }
     final res = await http
         .post(Uri.parse('$apiBase/api/satel-config'),
@@ -1013,9 +1094,9 @@ final satelServiceConfigProvider =
           jsonDecode(res.body) as Map<String, dynamic>);
       final svcParts = cfg.partitions;
       final mainParts = mainCfg.partitions;
-      // house.json is source of truth for number/name; keep arm modes from
-      // the Satel service when present. Treat the Python default
-      // ("Geheel huis") as empty so an update never hides real partitions.
+      // house.json is source of truth for number/name/arm_modes. Fall back to
+      // the Satel service when house still has factory defaults only.
+      // Treat the Python default ("Geheel huis") as empty.
       final List<SatelPartitionConfig> parts;
       if (mainParts.isNotEmpty &&
           (svcParts.isEmpty || satelPartitionsArePlaceholder(svcParts))) {
@@ -1023,10 +1104,13 @@ final satelServiceConfigProvider =
       } else if (mainParts.isNotEmpty) {
         final byNum = {for (final p in svcParts) p.number: p};
         parts = mainParts.map((p) {
-          final modes = byNum[p.number]?.armModes;
-          return (modes != null && modes.isNotEmpty)
-              ? p.copyWith(armModes: modes)
-              : p;
+          final svc = byNum[p.number];
+          return p.copyWith(
+            armModes: pickSatelArmModes(
+              main: p.armModes,
+              service: svc?.armModes,
+            ),
+          );
         }).toList();
       } else {
         parts = svcParts;
@@ -1073,10 +1157,11 @@ Future<SatelServiceConfig?> _loadCachedConfig() async {
 
 
 /// Save updated partition list to BOTH the main backend (house.json) AND
-/// the Satel Python service. Main backend is source of truth for names.
+/// the Satel Python service. house.json is source of truth for names + knoppen.
 ///
 /// When house.json succeeds but the Satel service fails/times out, returns
-/// [ok]=true with a [warning] — names are already persisted; knoppen may lag.
+/// [ok]=true with a [warning] — knoppen staan wél in house.json en komen terug
+/// via seed/Herladen; de live dienst heeft ze dan nog niet.
 Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
     List<SatelPartitionConfig> partitions, {String? token}) async {
   // Never persist knoptekst (Aanwezig/Afwezig) as a partition title.
@@ -1085,7 +1170,7 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
       p.copyWith(name: satelSanitizedPartitionName(p.name, p.number)),
   ];
 
-  // 1. Save to main backend — this is shared across all devices / updates.
+  // 1. Save to main backend — shared across devices / updates (incl. arm_modes).
   final main = await _patchSatelMainConfig(
       partitions: clean, token: token);
   if (!main.ok) {
@@ -1096,7 +1181,36 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
     );
   }
 
-  // 2. Also push to the Satel Python service (arm modes + live status list).
+  // Verify round-trip: knoppen must actually be in house.json.
+  try {
+    final check = await http
+        .get(
+          Uri.parse('$apiBase/api/satel-config'),
+          headers: _satelHeaders(token: token),
+        )
+        .timeout(const Duration(seconds: 5));
+    if (check.statusCode == 200) {
+      final body = jsonDecode(check.body) as Map<String, dynamic>;
+      final saved = _SatelMainConfig.fromJson(body).partitions;
+      final byNum = {for (final p in saved) p.number: p};
+      for (final want in clean) {
+        final got = byNum[want.number];
+        if (got == null || !_armModesEqual(got.armModes, want.armModes)) {
+          return (
+            ok: false,
+            error:
+                'Opslaan leek te lukken, maar knoppen van partitie '
+                '${want.number} staan niet in house.json. Opnieuw proberen.',
+            warning: null,
+          );
+        }
+      }
+    }
+  } catch (_) {
+    // Network blip on verify — house write already returned 2xx; continue.
+  }
+
+  // 2. Also push to the Satel Python service (live status list + knoppen).
   try {
     final res = await http
         .post(
@@ -1113,7 +1227,7 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
         ok: true,
         error: null,
         warning: _satelErrorDetail(res.body) ??
-            'Namen opgeslagen. Satel-dienst weigerde knoppen '
+            'Opgeslagen in house.json. Satel-dienst weigerde live-update '
                 '(HTTP ${res.statusCode}) — opnieuw Opslaan.',
       );
     }
@@ -1122,8 +1236,8 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
       ok: true,
       error: null,
       warning:
-          'Namen opgeslagen. Satel-dienst reageerde niet op tijd — '
-          'knoppen mogelijk niet bijgewerkt. Opnieuw Opslaan.',
+          'Opgeslagen in house.json. Satel-dienst reageerde niet op tijd — '
+          'Herladen of opnieuw Opslaan voor live knoppen.',
     );
   }
 

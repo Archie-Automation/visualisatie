@@ -2463,6 +2463,8 @@ class _SystemChipState extends ConsumerState<_SystemChip>
         _shakeCtrl.stop();
         _blinkCtrl.stop();
       case SatelPartitionState.entryDelay:
+      case SatelPartitionState.alarm:
+      case SatelPartitionState.fireAlarm:
         _rotCtrl.stop();
         _shakeCtrl.repeat();
         _blinkCtrl.repeat(reverse: true);
@@ -2577,10 +2579,13 @@ class _SystemChipState extends ConsumerState<_SystemChip>
     final SatelPartitionState? alarmState = switch (satelState) {
       SatelPartitionState.armed ||
       SatelPartitionState.entryDelay ||
-      SatelPartitionState.exitDelay =>
+      SatelPartitionState.exitDelay ||
+      SatelPartitionState.alarm ||
+      SatelPartitionState.fireAlarm =>
         satelState,
       _ => switch (knxPhase) {
-          'armed' || 'alarm' => SatelPartitionState.armed,
+          'armed' => SatelPartitionState.armed,
+          'alarm' => SatelPartitionState.alarm,
           'entry' => SatelPartitionState.entryDelay,
           'exit' => SatelPartitionState.exitDelay,
           _ => satelState,
@@ -2593,10 +2598,13 @@ class _SystemChipState extends ConsumerState<_SystemChip>
         alarmState != SatelPartitionState.disarmed;
     // Only colour the chip when armed / in delay â€” disarmed = brass (normal).
     final alarmAccent = switch (alarmState) {
-      SatelPartitionState.armed      => const Color(0xFFD64545),
-      SatelPartitionState.entryDelay => const Color(0xFFD64545),
-      SatelPartitionState.exitDelay  => const Color(0xFFE07A3F),
-      _                              => LuxeColors.brass,
+      SatelPartitionState.armed ||
+      SatelPartitionState.entryDelay ||
+      SatelPartitionState.alarm ||
+      SatelPartitionState.fireAlarm =>
+        const Color(0xFFD64545),
+      SatelPartitionState.exitDelay => const Color(0xFFE07A3F),
+      _ => LuxeColors.brass,
     };
     // Satel: partitienaam i.p.v. generiek "Aan". KNX heeft geen partities.
     final satelEnabled = isAlarm && (ref.watch(satelEnabledProvider).value ?? false);
@@ -2606,6 +2614,8 @@ class _SystemChipState extends ConsumerState<_SystemChip>
       return names.isEmpty ? null : names;
     }
     final alarmLabel = switch (alarmState) {
+      SatelPartitionState.fireAlarm => 'Brand!',
+      SatelPartitionState.alarm => 'Inbraak!',
       SatelPartitionState.armed =>
         satelPartLabel(SatelPartitionState.armed) ?? 'Aan',
       SatelPartitionState.entryDelay => 'Inloop!',
@@ -2659,7 +2669,9 @@ class _SystemChipState extends ConsumerState<_SystemChip>
           ),
           child: iconWidget,
         );
-      } else if (alarmState == SatelPartitionState.entryDelay) {
+      } else if (alarmState == SatelPartitionState.entryDelay ||
+          alarmState == SatelPartitionState.alarm ||
+          alarmState == SatelPartitionState.fireAlarm) {
         // Rapid left-right shake.
         iconWidget = AnimatedBuilder(
           animation: _shakeAnim,

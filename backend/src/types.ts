@@ -1708,7 +1708,12 @@ export interface HouseConfig {
   /** Satel alarm integration configuration. */
   satel?: {
     enabled?: boolean;
-    partitions?: Array<{ number: number; name: string }>;
+    partitions?: Array<{
+      number: number;
+      name: string;
+      /** Bedienpaneel-knoppen (Satel mode 0–3). */
+      arm_modes?: Array<{ mode: number; name: string }>;
+    }>;
   };
   /**
    * Alarm op KNX-sensoren, naast Satel.

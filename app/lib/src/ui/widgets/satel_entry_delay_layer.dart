@@ -119,7 +119,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final knxAlarm = knxOn && knx.phase == 'alarm';
     final knxArmed = knxOn && knx.phase == 'armed';
     final satelEntry = satel.isEntryDelay;
-    final needPanel = knxEntry || knxAlarm || satelEntry;
+    final satelAlarm =
+        satel.isAlarm || satel.isFireAlarm;
+    final needPanel = knxEntry || knxAlarm || satelEntry || satelAlarm;
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
     // exitFinal in de key: wissel slow→fast zonder fase-verandering te missen.
     final key = knxOn
@@ -157,7 +159,12 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         alarmDelayStop();
       }
 
-      if (knxEntry || worst == SatelPartitionState.entryDelay) {
+      if (knxEntry ||
+          knxAlarm ||
+          worst == SatelPartitionState.entryDelay ||
+          worst == SatelPartitionState.alarm ||
+          worst == SatelPartitionState.fireAlarm) {
+        // Inloop + actief alarm/brand:zelfde urgente looping piep.
         alarmDelayEntry();
       } else if (knxExit) {
         if (!sameExit) {
@@ -223,9 +230,13 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         (prev == 'exit' ||
             prev == 'armed' ||
             prev == 'entryDelay' ||
+            prev == 'alarm' ||
+            prev == 'fireAlarm' ||
             prev.startsWith('satel:exitDelay') ||
             prev.startsWith('satel:armed') ||
-            prev.startsWith('satel:entryDelay'));
+            prev.startsWith('satel:entryDelay') ||
+            prev.startsWith('satel:alarm') ||
+            prev.startsWith('satel:fireAlarm'));
     return knxOff || satelOff;
   }
 

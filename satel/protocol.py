@@ -22,6 +22,8 @@ Read commands (queried every poll cycle):
   0x0E  Partitions with entry time
   0x0F  Partitions exit countdown > 10 s
   0x10  Partitions exit countdown < 10 s
+  0x13  Partitions alarm          (burglary / tamper)  32 bits / 4 bytes
+  0x14  Partitions fire alarm                          32 bits / 4 bytes
 
 Write commands:
   0x80-0x83  Arm partitions in mode 0-3   payload: usercode(8) + partitions(4)
@@ -127,6 +129,8 @@ CMD_PART_ARMED_MODE3      = 0x0C
 CMD_PART_ENTRY_TIME       = 0x0E
 CMD_PART_EXIT_OVER_10     = 0x0F
 CMD_PART_EXIT_UNDER_10    = 0x10
+CMD_PART_ALARM            = 0x13   # burglary / sabotage alarm active
+CMD_PART_FIRE_ALARM       = 0x14   # fire alarm active
 CMD_READ_NAME             = 0xEE   # read device name (partition / zone)
 CMD_NEW_DATA              = 0xEF   # RESULT / command response
 CMD_INTEGRA_VERSION       = 0x7E   # panel type + firmware date
@@ -185,6 +189,8 @@ _QUERY_CMDS = [
     CMD_PART_ENTRY_TIME,
     CMD_PART_EXIT_OVER_10,
     CMD_PART_EXIT_UNDER_10,
+    CMD_PART_ALARM,
+    CMD_PART_FIRE_ALARM,
 ]
 
 
@@ -201,6 +207,8 @@ class SatelState:
         "partitions_entry",
         "partitions_exit",
         "partitions_exit_under_10",
+        "partitions_alarm",
+        "partitions_fire",
     )
 
     def __init__(self) -> None:
@@ -212,6 +220,8 @@ class SatelState:
         self.partitions_entry: set[int] = set()
         self.partitions_exit:  set[int] = set()
         self.partitions_exit_under_10: set[int] = set()
+        self.partitions_alarm: set[int] = set()   # 0x13 burglary / tamper
+        self.partitions_fire:  set[int] = set()   # 0x14 fire
 
     def clear(self) -> None:
         """Drop all remembered bits (call on every new TCP session)."""
@@ -222,9 +232,16 @@ class SatelState:
         self.partitions_entry.clear()
         self.partitions_exit.clear()
         self.partitions_exit_under_10.clear()
+        self.partitions_alarm.clear()
+        self.partitions_fire.clear()
 
     def partition_state(self, partition: int) -> str:
         """Return a human-readable state string for a single partition."""
+        # Active alarms outrank delays — panel may still report Armed+Alarm.
+        if partition in self.partitions_fire:
+            return "Fire_Alarm"
+        if partition in self.partitions_alarm:
+            return "Alarm"
         if partition in self.partitions_exit:
             return "Exit_Delay"
         if partition in self.partitions_entry:
@@ -550,6 +567,8 @@ class SatelClient:
         for c in list(self._exit_by_cmd):
             self._exit_by_cmd[c].discard(partition)
         self.state.partitions_armed_mode.pop(partition, None)
+        self.state.partitions_alarm.discard(partition)
+        self.state.partitions_fire.discard(partition)
 
     async def bypass(self, pin: str, zones: list[int], on: bool) -> int:
         """Bypass/unbypass zones. Returns 0xEF result code (0x00 = ok)."""
@@ -1011,6 +1030,10 @@ class SatelClient:
             self.state.partitions_entry = _bits_to_set(payload)
         elif cmd in (CMD_PART_EXIT_OVER_10, CMD_PART_EXIT_UNDER_10):
             self._update_exit(cmd, _bits_to_set(payload))
+        elif cmd == CMD_PART_ALARM:
+            self.state.partitions_alarm = _bits_to_set(payload)
+        elif cmd == CMD_PART_FIRE_ALARM:
+            self.state.partitions_fire = _bits_to_set(payload)
         elif cmd in (CMD_NEW_DATA, CMD_READ_NAME):
             pass  # command result / name dump (handled by the requester)
         else:

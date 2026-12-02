@@ -46,7 +46,11 @@ import '../satel_api.dart'
         satelServiceConfigProvider,
         satelStatusProvider,
         satelZonesSaveRequestProvider,
+        satelFullSaveRequestProvider,
+        satelPartitionsDraftProvider,
+        satelZonesDraftProvider,
         satelZoneIsMeldingTarget,
+        pickSatelArmModes,
         saveSatelPartitions,
         saveSatelZones,
         saveSatelConnection,
@@ -816,9 +820,8 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     final prev = house['satel'];
     final satel = <String, dynamic>{
       if (prev is Map) ...Map<String, dynamic>.from(prev),
-      'partitions': [
-        for (final p in partitions) {'number': p.number, 'name': p.name},
-      ],
+      // Incl. arm_modes — anders wist header-Opslaan de Nacht-knop.
+      'partitions': [for (final p in partitions) p.toJson()],
     };
     setState(() => house['satel'] = satel);
   }
@@ -850,6 +853,48 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       _stripEmptyPasswordFields();
       _normalizeHouseIntercoms();
       _normalizeKnxAlarm();
+
+      // Satel-editors zitten buiten _house: flush knoppen/zones mee, anders
+      // zegt header "opgeslagen" zonder Nacht-modus e.d.
+      final satelParts = ref.read(satelPartitionsDraftProvider);
+      String? satelWarn;
+      if (satelParts != null) {
+        _syncHouseSatelPartitions(satelParts);
+        final partResult =
+            await saveSatelPartitions(satelParts, token: token);
+        if (!partResult.ok) {
+          if (!mounted) return;
+          setState(() => _saving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                partResult.error ?? 'Satel-partities opslaan mislukt.',
+              ),
+              backgroundColor: Colors.red.shade800,
+            ),
+          );
+          return;
+        }
+        satelWarn = partResult.warning;
+      }
+      final satelZones = ref.read(satelZonesDraftProvider);
+      if (satelZones != null) {
+        final zoneResult = await saveSatelZones(satelZones, token: token);
+        if (!zoneResult.ok) {
+          if (!mounted) return;
+          setState(() => _saving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                zoneResult.error ?? 'Satel-zones opslaan mislukt.',
+              ),
+              backgroundColor: Colors.red.shade800,
+            ),
+          );
+          return;
+        }
+      }
+
       final payload = Map<String, dynamic>.from(house);
       payload['users'] = usersPayloadForSave(_users());
       await putInstallerHouse(token, payload);
@@ -859,8 +904,13 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       if (widget.useCustomerSession) {
         ref.invalidate(configProvider);
       }
+      ref.invalidate(satelMainConfigProvider);
+      ref.invalidate(satelServiceConfigProvider);
+      final msg = satelWarn == null
+          ? 'Configuratie opgeslagen.'
+          : 'Configuratie opgeslagen. $satelWarn';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Configuratie opgeslagen.')),
+        SnackBar(content: Text(msg)),
       );
     } catch (e) {
       if (!mounted) return;
@@ -10147,8 +10197,7 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
       _busy = false;
       _ok =
           '${data.partitions.length} partities, ${data.zones.length} zones. '
-          'Zet onder Partities én Zones op Opslaan — anders zijn ze na '
-          'Herladen of een update weer weg.';
+          'Druk op Opslaan (Partities, Zones of bovenin) om te bewaren.';
     });
   }
 
@@ -10168,8 +10217,8 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
                 'fysieke capaciteit (onboard + zone-expanders). Slots zonder '
                 'partitie of zonder uitbreiding blijven weg. Type volgt uit '
                 'de programmeernaam (PIR, MC, deur, …). Kamers koppel je zelf. '
-                'Opnieuw uitlezen ruimt ghost-zones op; daarna Partities én '
-                'Zones apart Opslaan.',
+                'Opnieuw uitlezen ruimt ghost-zones op; daarna één keer '
+                'Opslaan (knoppen + zones).',
           ),
         ),
         if (!connected) ...[
@@ -10301,7 +10350,6 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
 
       var merged = base.map((p) {
         final svc = svcByNum[p.number];
-        final modes = svc?.armModes;
         final name = satelSanitizedPartitionName(
           p.name,
           p.number,
@@ -10309,7 +10357,10 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
         );
         return p.copyWith(
           name: name,
-          armModes: (modes != null && modes.isNotEmpty) ? modes : p.armModes,
+          armModes: pickSatelArmModes(
+            main: p.armModes,
+            service: svc?.armModes,
+          ),
         );
       }).toList();
 
@@ -10339,6 +10390,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
         _info = info;
         _error = null;
       });
+      ref.read(satelPartitionsDraftProvider.notifier).set(merged);
       if (fromServerOnly && mounted) {
         final messenger = ScaffoldMessenger.maybeOf(context);
         messenger?.showSnackBar(
@@ -10370,6 +10422,11 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     }
   }
 
+  void _publishDraft([List<SatelPartitionConfig>? list]) {
+    final snap = list ?? _flushEditors();
+    ref.read(satelPartitionsDraftProvider.notifier).set(snap);
+  }
+
   Future<void> _save() async {
     if (_local == null) return;
     setState(() {
@@ -10381,11 +10438,14 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     // Flush TextFields first — knoptekst must not be what gets persisted as name.
     final snapshot = _flushEditors();
     setState(() => _local = snapshot);
+    _publishDraft(snapshot);
     final result = await saveSatelPartitions(snapshot, token: token);
     if (!mounted) return;
-    setState(() => _saving = false);
     if (!result.ok) {
-      setState(() => _error = result.error ?? 'Onbekende fout');
+      setState(() {
+        _saving = false;
+        _error = result.error ?? 'Onbekende fout';
+      });
       return;
     }
     // Uitlees-buffer weg: Herladen moet daarna de opgeslagen server tonen.
@@ -10397,10 +10457,11 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     // Same gesture: also persist zones (users should not need two Opslaan).
     ref.read(satelZonesSaveRequestProvider.notifier).bump();
     setState(() {
+      _saving = false;
       _info = result.warning ??
           (snapshot.length == 1
-              ? '1 partitie opgeslagen (zones volgen).'
-              : '${snapshot.length} partities opgeslagen (zones volgen).');
+              ? 'Opgeslagen (1 partitie + zones).'
+              : 'Opgeslagen (${snapshot.length} partities + zones).');
       _error = null;
     });
   }
@@ -10431,6 +10492,13 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _load(fromServerOnly: true);
     });
 
+    // Zones-Opslaan / header → zelfde pad als deze knop.
+    ref.listen<int>(satelFullSaveRequestProvider, (prev, next) {
+      if (prev == null || prev == next) return;
+      if (_local == null || _saving || _reloading) return;
+      _save();
+    });
+
     ref.listen<SatelDiscoverImport?>(satelDiscoverImportProvider, (prev, next) {
       if (next == null || next.seq == _appliedImportSeq) return;
       if (_reloading || _saving) return;
@@ -10444,6 +10512,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
         if (_reloading || _saving) return;
         if (_applyImport(data)) {
           _appliedImportSeq = seq;
+          _publishDraft();
         }
       });
     });
@@ -10465,7 +10534,8 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                     'gekoppeld aan Satel-modus 0–3 (DLOADX).\n'
                     'Uitschakelen verschijnt automatisch als de partitie aan '
                     'staat — die hoef je hier niet te configureren.\n'
-                    'Herladen haalt wat je eerder hebt Opgeslagen.',
+                    'Elke Opslaan-knop (hier, bij Zones, of bovenin) bewaart '
+                    'partities + knoppen + zones.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -10510,8 +10580,22 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                 revision: _formEpoch,
                 partition: p,
                 enabled: !_reloading && !_saving,
-                onChanged: (next) => setState(() => _local![i] = next),
-                onRemove: () => _remove(i),
+                onChanged: (next) {
+                  setState(() => _local![i] = next);
+                  _publishDraft([
+                    for (var j = 0; j < _local!.length; j++)
+                      j == i ? next : (_editorKeys[_local![j].number]
+                              ?.currentState
+                              ?.snapshot() ??
+                          _local![j]),
+                  ]);
+                },
+                onRemove: () {
+                  _remove(i);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _publishDraft();
+                  });
+                },
               ),
             );
           }),
@@ -10532,7 +10616,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           runSpacing: 8,
           children: [
             LuxePrimaryButton(
-              label: 'Partities & zones opslaan',
+              label: 'Opslaan',
               icon: Icons.save_outlined,
               busy: _saving,
               onPressed:
@@ -10864,6 +10948,11 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
       _formEpoch++;
       _local = mergeImportedSatelZones(_local!, data.zones);
     });
+    _publishDraft();
+  }
+
+  void _publishDraft([List<SatelZoneMapping>? list]) {
+    ref.read(satelZonesDraftProvider.notifier).set(list ?? _local);
   }
 
   Future<void> _load() async {
@@ -10881,12 +10970,21 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
         _formEpoch++;
         _local = list;
       });
+      _publishDraft(list);
     }
   }
 
+  /// Zelfde pad als Partities-Opslaan (knoppen + zones).
+  void _requestFullSave() {
+    _publishDraft();
+    ref.read(satelFullSaveRequestProvider.notifier).bump();
+  }
+
+  /// Aangeroepen vanuit Partities-Opslaan (zonesSaveRequest).
   Future<void> _save() async {
     if (_local == null) return;
     setState(() { _saving = true; _error = null; });
+    _publishDraft();
     final result = await saveSatelZones(
       _local!,
       token: ref.read(authProvider).token,
@@ -10914,9 +11012,13 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
         deviceType: 'magneetcontact',
       ));
     });
+    _publishDraft();
   }
 
-  void _remove(int i) => setState(() => _local!.removeAt(i));
+  void _remove(int i) {
+    setState(() => _local!.removeAt(i));
+    _publishDraft();
+  }
 
   /// Flatten all rooms across floors into (id, label) options for the dropdown.
   List<({String id, String label})> _roomOptions(HouseConfig? cfg) {
@@ -10979,7 +11081,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
                     'Kamer koppel je zelf; kies Meldingen voor brand, water, '
                     'sabotage e.d. (zichtbaar onder Systeem → Meldingen). '
-                    'Opnieuw uitlezen + Opslaan ruimt extra slots op.',
+                    'Opnieuw uitlezen + Opslaan ruimt extra slots op. '
+                    'Opslaan bewaart ook partities/knoppen.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -11041,8 +11144,10 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                     child: TextFormField(
                       initialValue: z.name,
                       decoration: _satelCellDeco(),
-                      onChanged: (v) => setState(
-                          () => _local![i] = z.copyWith(name: v)),
+                      onChanged: (v) {
+                        setState(() => _local![i] = z.copyWith(name: v));
+                        _publishDraft();
+                      },
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -11066,6 +11171,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                         if (v != null) {
                           setState(() =>
                               _local![i] = z.copyWith(deviceType: v));
+                          _publishDraft();
                         }
                       },
                     ),
@@ -11112,6 +11218,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                                 z.copyWith(roomId: v, roomName: name);
                           }
                         });
+                        _publishDraft();
                       },
                     ),
                   ),
@@ -11139,10 +11246,11 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
           runSpacing: 8,
           children: [
             LuxePrimaryButton(
-              label: 'Zones opslaan',
+              label: 'Opslaan',
               icon: Icons.save_outlined,
               busy: _saving,
-              onPressed: (list == null || _saving) ? null : _save,
+              onPressed:
+                  (list == null || _saving) ? null : _requestFullSave,
             ),
             TextButton(
               onPressed: list == null ? null : _load,
@@ -11151,7 +11259,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
           ],
         ),
         Text(
-          'Tip: “Partities & zones opslaan” hierboven bewaart beide in één keer.',
+          'Zelfde Opslaan als bij Partities: knoppen + zones samen.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: LuxeColors.inkSoft,
               ),
@@ -11297,6 +11405,8 @@ class _SatelLiveStatus extends ConsumerWidget {
     final status = ref.watch(satelStatusProvider);
     final connected = status.connected;
     final stateLabel = switch (status.worstState) {
+      SatelPartitionState.fireAlarm => 'Brand!',
+      SatelPartitionState.alarm => 'Inbraak!',
       SatelPartitionState.armed => 'Ingeschakeld',
       SatelPartitionState.exitDelay => 'Uitlooptijd',
       SatelPartitionState.entryDelay => 'Inlooptijd',

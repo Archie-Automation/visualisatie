@@ -197,7 +197,8 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
   SatelPartitionState _stateFor(String phase) => switch (phase) {
         'exit' => SatelPartitionState.exitDelay,
         'entry' => SatelPartitionState.entryDelay,
-        'armed' || 'alarm' => SatelPartitionState.armed,
+        'armed' => SatelPartitionState.armed,
+        'alarm' => SatelPartitionState.alarm,
         _ => SatelPartitionState.disarmed,
       };
 
@@ -207,8 +208,9 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
         return left != null ? 'Inlooptijd · ${left}s' : 'Inlooptijd';
       case 'exit':
         return left != null ? 'Uitlooptijd · ${left}s' : 'Uitlooptijd';
-      case 'armed':
       case 'alarm':
+        return 'Inbraak!';
+      case 'armed':
         return switch (status.mode) {
           'aanwezig' => 'Ingeschakeld · Aanwezig',
           'afwezig' => 'Ingeschakeld · Afwezig',
@@ -490,6 +492,8 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   String _statusTitle(SatelPartitionInfo p) {
     final modeLabel = _armModeLabel(p);
     return switch (p.state) {
+      SatelPartitionState.fireAlarm => 'Brand!',
+      SatelPartitionState.alarm => 'Inbraak!',
       SatelPartitionState.entryDelay => 'Inlooptijd',
       SatelPartitionState.exitDelay =>
         modeLabel == null ? 'Uitlooptijd' : 'Uitlooptijd · $modeLabel',
@@ -977,6 +981,16 @@ _StateCfg _stateConfig(SatelPartitionState s, {required bool dark}) =>
           Icons.warning_amber_rounded,
           dark ? const Color(0xFFFF8A8A) : const Color(0xFF9B2E2E),
         ),
+      SatelPartitionState.alarm => _StateCfg(
+          'Inbraak!',
+          Icons.notifications_active_rounded,
+          dark ? const Color(0xFFFF6B6B) : const Color(0xFFB71C1C),
+        ),
+      SatelPartitionState.fireAlarm => _StateCfg(
+          'Brand!',
+          Icons.local_fire_department_rounded,
+          dark ? const Color(0xFFFF8A50) : const Color(0xFFC62828),
+        ),
     };
 
 // ---------------------------------------------------------------------------
@@ -1031,6 +1045,9 @@ class _ZoneDockState extends State<_ZoneDock> {
       return const SizedBox.shrink();
     }
 
+    // Zelfde breedte als AlarmPinSection (toetsen + inschakelknoppen).
+    const panelMaxW = 320.0;
+
     return Material(
       color: LuxeColors.surface.withValues(alpha: 0.94),
       child: SafeArea(
@@ -1043,92 +1060,106 @@ class _ZoneDockState extends State<_ZoneDock> {
               padding: EdgeInsets.fromLTRB(
                 context.hPad, 8, context.hPad, _expanded ? 8 : 10,
               ),
-              child: _compactChip(violated, bypassed, needLink, zones),
-            ),
-            if (_expanded)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxH),
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.fromLTRB(
-                    context.hPad, 0, context.hPad, 12,
-                  ),
-                  children: [
-                    if (needLink)
-                      const _EmptyZones(
-                        label:
-                            'Zones opnieuw Uitlezen + Opslaan nodig '
-                            '(partitie-koppeling ontbreekt)',
-                      )
-                    else ...[
-                      if (violated.length > 1)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _BypassAllButton(
-                            enabled: !widget.busy,
-                            onTap: () => widget.onBypassAll(violated),
-                          ),
-                        ),
-                      if (violated.isNotEmpty) ...[
-                        _SectionLabel(
-                          'In overtreding',
-                          count: violated.length,
-                          color: _alert,
-                        ),
-                        const SizedBox(height: 6),
-                        for (final z in violated) ...[
-                          _ZoneRow(
-                            zone: z,
-                            busy: widget.busy,
-                            onToggleBypass: widget.onToggleBypass,
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                      ],
-                      if (bypassed.isNotEmpty) ...[
+              child: Align(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: panelMaxW),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _compactChip(violated, bypassed, needLink, zones),
+                      if (_expanded) ...[
                         const SizedBox(height: 8),
-                        _SectionLabel(
-                          'Overbrugd',
-                          count: bypassed.length,
-                          color: _amber,
-                        ),
-                        const SizedBox(height: 6),
-                        for (final z in bypassed) ...[
-                          _ZoneRow(
-                            zone: z,
-                            busy: widget.busy,
-                            onToggleBypass: widget.onToggleBypass,
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                      ],
-                      if (_showAll) ...[
-                        const SizedBox(height: 8),
-                        ..._buildGrouped(
-                          zones
-                              .where((z) => !z.violated && !z.bypassed)
-                              .toList(),
-                        ),
-                      ],
-                      if (zones.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: () =>
-                                setState(() => _showAll = !_showAll),
-                            child: Text(
-                              _showAll
-                                  ? 'Verberg overige'
-                                  : 'Alle zones (${zones.length})',
-                            ),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: maxH),
+                          child: ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.only(bottom: 4),
+                            children: [
+                              if (needLink)
+                                const _EmptyZones(
+                                  label:
+                                      'Zones opnieuw Uitlezen + Opslaan nodig '
+                                      '(partitie-koppeling ontbreekt)',
+                                )
+                              else ...[
+                                if (violated.length > 1)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: _BypassAllButton(
+                                      enabled: !widget.busy,
+                                      onTap: () =>
+                                          widget.onBypassAll(violated),
+                                    ),
+                                  ),
+                                if (violated.isNotEmpty) ...[
+                                  _SectionLabel(
+                                    'In overtreding',
+                                    count: violated.length,
+                                    color: _alert,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  for (final z in violated) ...[
+                                    _ZoneRow(
+                                      zone: z,
+                                      busy: widget.busy,
+                                      onToggleBypass: widget.onToggleBypass,
+                                    ),
+                                    const SizedBox(height: 6),
+                                  ],
+                                ],
+                                if (bypassed.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  _SectionLabel(
+                                    'Overbrugd',
+                                    count: bypassed.length,
+                                    color: _amber,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  for (final z in bypassed) ...[
+                                    _ZoneRow(
+                                      zone: z,
+                                      busy: widget.busy,
+                                      onToggleBypass: widget.onToggleBypass,
+                                    ),
+                                    const SizedBox(height: 6),
+                                  ],
+                                ],
+                                if (_showAll) ...[
+                                  const SizedBox(height: 8),
+                                  ..._buildGrouped(
+                                    zones
+                                        .where(
+                                          (z) => !z.violated && !z.bypassed,
+                                        )
+                                        .toList(),
+                                  ),
+                                ],
+                                if (zones.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      onPressed: () => setState(
+                                        () => _showAll = !_showAll,
+                                      ),
+                                      child: Text(
+                                        _showAll
+                                            ? 'Verberg overige'
+                                            : 'Alle zones (${zones.length})',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ],
                           ),
                         ),
                       ],
                     ],
-                  ],
+                  ),
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -1163,15 +1194,16 @@ class _ZoneDockState extends State<_ZoneDock> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         onTap: () => setState(() {
           _expanded = !_expanded;
           if (!_expanded) _showAll = false;
         }),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(14),
             color: alert
                 ? _alert.withValues(alpha: 0.08)
                 : LuxeColors.ink.withValues(alpha: 0.04),
@@ -1187,17 +1219,17 @@ class _ZoneDockState extends State<_ZoneDock> {
                 alert
                     ? Icons.warning_amber_rounded
                     : Icons.sensors_outlined,
-                size: 16,
+                size: 18,
                 color: alert ? _alert : LuxeColors.inkSoft,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   parts.join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: alert ? _alert : LuxeColors.inkSoft,
                   ),
@@ -1207,7 +1239,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                 _expanded
                     ? Icons.keyboard_arrow_down_rounded
                     : Icons.keyboard_arrow_up_rounded,
-                size: 18,
+                size: 20,
                 color: LuxeColors.inkSoft,
               ),
             ],

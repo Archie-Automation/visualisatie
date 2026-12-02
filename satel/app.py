@@ -294,7 +294,7 @@ class RoomStatus(BaseModel):
 class PartitionStatus(BaseModel):
     number: int
     name:   str
-    state:  str   # "Disarmed" | "Armed" | "Exit_Delay" | "Entry_Delay"
+    state:  str   # Disarmed|Armed|Exit_Delay|Entry_Delay|Alarm|Fire_Alarm
     # True while the panel's exit countdown is under 10 seconds.
     exit_final: bool = False
     # Panel arm mode 0–3 while armed / in exit delay; omitted when disarmed.

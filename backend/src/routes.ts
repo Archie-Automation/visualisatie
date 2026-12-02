@@ -745,8 +745,8 @@ export function buildRouter(
     return fail(404, "not found");
   });
 
-  // ── Satel integration config (enabled + partitions) ─────────────────────
-  // GET  /api/satel-config  → { enabled: bool, partitions: [{number, name}[]] }
+  // ── Satel integration config (enabled + partitions + arm_modes) ─────────
+  // GET  /api/satel-config  → { enabled, partitions: [{number, name, arm_modes?}] }
   // POST /api/satel-config  → body { enabled?, partitions? }, responds 204
   r.get("/satel-config", requireAuth, (req: AuthedRequest, res) => {
     const cfg = getConfig();
@@ -769,9 +769,43 @@ export function buildRouter(
       if (enabled !== undefined) draft.satel.enabled = Boolean(enabled);
       if (enabled === true && draft.knxAlarm) draft.knxAlarm.enabled = false;
       if (Array.isArray(partitions)) {
-        draft.satel.partitions = (partitions as Array<{ number: unknown; name: unknown }>)
+        draft.satel.partitions = (
+          partitions as Array<{
+            number: unknown;
+            name: unknown;
+            arm_modes?: unknown;
+          }>
+        )
           .filter((p) => typeof p.number === "number" && typeof p.name === "string")
-          .map((p) => ({ number: p.number as number, name: p.name as string }));
+          .map((p) => {
+            const out: {
+              number: number;
+              name: string;
+              arm_modes?: Array<{ mode: number; name: string }>;
+            } = {
+              number: p.number as number,
+              name: p.name as string
+            };
+            if (Array.isArray(p.arm_modes)) {
+              const modes = (
+                p.arm_modes as Array<{ mode?: unknown; name?: unknown }>
+              )
+                .filter(
+                  (m) =>
+                    typeof m.mode === "number" &&
+                    m.mode >= 0 &&
+                    m.mode <= 3 &&
+                    typeof m.name === "string" &&
+                    (m.name as string).trim().length > 0
+                )
+                .map((m) => ({
+                  mode: m.mode as number,
+                  name: (m.name as string).trim()
+                }));
+              if (modes.length > 0) out.arm_modes = modes;
+            }
+            return out;
+          });
       }
     });
     return res.status(204).end();
