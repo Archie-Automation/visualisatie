@@ -1,3 +1,7 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
@@ -113,9 +117,10 @@ class LuxeCanvas extends StatelessWidget {
   }
 }
 
-/// Sticky header: same [LuxeCanvas] as the page, clipped to the bar.
-/// Do not OverflowBox a full-screen canvas — that paints honeycomb for the
-/// whole viewport every scroll frame, and the clip already hides it.
+/// Sticky header: translucent scrim over the page backdrop (not an opaque
+/// canvas band). Soft bottom fade + hairline keep it clearly “pinned”.
+///
+/// Blur only on iOS — same rule as [GlassCard] (Android Impeller / web skip).
 class StickyHeaderSurface extends StatelessWidget {
   const StickyHeaderSurface({
     super.key,
@@ -128,31 +133,102 @@ class StickyHeaderSurface extends StatelessWidget {
   final double? height;
   final List<BoxShadow>? boxShadow;
 
+  bool get _useBackdropBlur {
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform == TargetPlatform.android) return false;
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    Widget canvas = RepaintBoundary(
-      child: IgnorePointer(
-        child: LuxeCanvas(compact: context.isPhone),
-      ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final p = Theme.of(context).extension<LuxePalette>() ??
+        (isDark ? LuxePalette.dark : LuxePalette.light);
+    final phoneLight = !isDark && context.isPhone;
+    final cream = phoneLight ? LuxePalette.phoneCream : p.cream;
+
+    // Top denser for title readability; bottom more open so content bleeds.
+    final topA = _useBackdropBlur
+        ? (isDark ? 0.55 : 0.62)
+        : (isDark ? 0.78 : 0.82);
+    final midA = _useBackdropBlur
+        ? (isDark ? 0.38 : 0.48)
+        : (isDark ? 0.58 : 0.68);
+    final botA = _useBackdropBlur
+        ? (isDark ? 0.12 : 0.18)
+        : (isDark ? 0.28 : 0.32);
+
+    Widget surface = Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.hardEdge,
+      children: [
+        if (_useBackdropBlur)
+          IgnorePointer(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: const ColoredBox(color: Colors.transparent),
+            ),
+          ),
+        IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  cream.withValues(alpha: topA),
+                  cream.withValues(alpha: midA),
+                  cream.withValues(alpha: botA),
+                ],
+                stops: const [0.0, 0.72, 1.0],
+              ),
+            ),
+          ),
+        ),
+        // Sticky cue: soft shadow wash + hairline — no solid bar.
+        IgnorePointer(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 16,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: isDark ? 0.22 : 0.07),
+                      ],
+                    ),
+                  ),
+                ),
+                ColoredBox(
+                  color: p.line.withValues(alpha: isDark ? 0.45 : 0.28),
+                  child: const SizedBox(width: double.infinity, height: 0.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+        child,
+      ],
     );
+
     if (boxShadow != null && boxShadow!.isNotEmpty) {
-      canvas = DecoratedBox(
+      surface = DecoratedBox(
         decoration: BoxDecoration(boxShadow: boxShadow),
-        child: canvas,
+        child: surface,
       );
     }
+
     return Material(
       color: Colors.transparent,
       child: SizedBox(
         height: height,
-        child: Stack(
-          fit: StackFit.expand,
-          clipBehavior: Clip.hardEdge,
-          children: [
-            canvas,
-            child,
-          ],
-        ),
+        child: surface,
       ),
     );
   }
