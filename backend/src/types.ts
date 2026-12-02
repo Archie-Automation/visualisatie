@@ -1712,7 +1712,12 @@ export interface HouseConfig {
       number: number;
       name: string;
       /** Bedienpaneel-knoppen (Satel mode 0–3). */
-      arm_modes?: Array<{ mode: number; name: string }>;
+      arm_modes?: Array<{
+        mode: number;
+        name: string;
+        /** App: geen uitloop-piep (paneel-uitlooptijd blijft). */
+        quiet_exit?: boolean;
+      }>;
     }>;
   };
   /**

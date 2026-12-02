@@ -44,17 +44,24 @@ class ArmModeConfig(BaseModel):
     `mode` is the Satel arm mode (0 = full/away, 1-3 = installer-defined
     partial modes). `name` is the label shown in the app, chosen to match the
     installer's programming and the users' wishes (e.g. "Volledig", "Nacht").
+
+    `quiet_exit` is app-only: suppress exit-delay beeps (panel exit time
+    still applies — Mode 3 only removes entry delay, not exit delay).
     """
     mode: Annotated[int, Field(ge=0, le=3)] = Field(
         0, description="Satel arm mode (0-3)"
     )
     name: str = Field(..., description="Label shown in the app")
+    quiet_exit: bool = Field(
+        False,
+        description="App: no exit-delay beeps for this button",
+    )
 
 
 def _default_arm_modes() -> list["ArmModeConfig"]:
     return [
-        ArmModeConfig(mode=2, name="Aanwezig"),
-        ArmModeConfig(mode=0, name="Afwezig"),
+        ArmModeConfig(mode=2, name="Aanwezig", quiet_exit=True),
+        ArmModeConfig(mode=0, name="Afwezig", quiet_exit=False),
     ]
 
 

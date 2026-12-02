@@ -275,22 +275,46 @@ class SatelPartitionInfo {
 
 /// A single arm mode (Satel mode 0-3) with an installer-chosen label.
 class SatelArmMode {
-  const SatelArmMode({required this.mode, required this.name});
+  const SatelArmMode({
+    required this.mode,
+    required this.name,
+    this.quietExit = false,
+  });
   final int mode;
   final String name;
 
-  factory SatelArmMode.fromJson(Map<String, dynamic> j) => SatelArmMode(
-        mode: (j['mode'] as num?)?.toInt() ?? 0,
-        name: j['name'] as String? ?? satelArmModeDefaultName(0),
-      );
+  /// App speelt geen uitloop-piepen (paneel-uitlooptijd blijft bestaan).
+  final bool quietExit;
 
-  Map<String, dynamic> toJson() => {'mode': mode, 'name': name};
+  factory SatelArmMode.fromJson(Map<String, dynamic> j) {
+    final mode = (j['mode'] as num?)?.toInt() ?? 0;
+    return SatelArmMode(
+      mode: mode,
+      name: j['name'] as String? ?? satelArmModeDefaultName(mode),
+      quietExit: j.containsKey('quiet_exit')
+          ? j['quiet_exit'] == true
+          : satelArmModeDefaultQuietExit(mode),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'mode': mode,
+        'name': name,
+        'quiet_exit': quietExit,
+      };
+
+  SatelArmMode copyWith({int? mode, String? name, bool? quietExit}) =>
+      SatelArmMode(
+        mode: mode ?? this.mode,
+        name: name ?? this.name,
+        quietExit: quietExit ?? this.quietExit,
+      );
 }
 
 /// Standaard knoppen op het bedienpaneel (per partitie).
 const kDefaultSatelArmModes = <SatelArmMode>[
-  SatelArmMode(mode: 2, name: 'Aanwezig'),
-  SatelArmMode(mode: 0, name: 'Afwezig'),
+  SatelArmMode(mode: 2, name: 'Aanwezig', quietExit: true),
+  SatelArmMode(mode: 0, name: 'Afwezig', quietExit: false),
 ];
 
 /// Korte knopnaam voor Satel-modus 0–3.
@@ -302,6 +326,9 @@ String satelArmModeDefaultName(int mode) => switch (mode) {
       _ => 'Modus $mode',
     };
 
+/// Aanwezig (2) / Nacht (3): standaard geen uitloop-piep in de app.
+bool satelArmModeDefaultQuietExit(int mode) => mode == 2 || mode == 3;
+
 /// Uitleg voor de installateur (DLOADX-gedrag).
 String satelArmModeDescription(int mode) => switch (mode) {
       0 => 'Mode 0 — alles inschakelen (volledig / weg)',
@@ -309,9 +336,34 @@ String satelArmModeDescription(int mode) => switch (mode) {
       2 =>
         'Mode 2 — aanwezig: interior-zones uit (DLOADX), géén bypass',
       3 =>
-        'Mode 3 — als mode 2 (nacht), zonder inloop- en volg-inlooptijd',
+        'Mode 3 — als mode 2 (nacht), zonder inlooptijd '
+        '(uitlooptijd blijft; app kan piep dempen)',
       _ => 'Mode $mode',
     };
+
+/// True when every partition in exit-delay is a quiet arm mode.
+bool satelStatusQuietExit(
+  SatelStatus status,
+  List<SatelPartitionConfig> configs,
+) {
+  final exiting = status.partitions.where((p) => p.isExitDelay).toList();
+  if (exiting.isEmpty) return false;
+  final byNum = {for (final c in configs) c.number: c};
+  for (final p in exiting) {
+    final mode = p.armedMode;
+    if (mode == null) return false;
+    SatelArmMode? match;
+    for (final m in byNum[p.number]?.armModes ?? const <SatelArmMode>[]) {
+      if (m.mode == mode) {
+        match = m;
+        break;
+      }
+    }
+    final quiet = match?.quietExit ?? satelArmModeDefaultQuietExit(mode);
+    if (!quiet) return false;
+  }
+  return true;
+}
 
 /// Partition definition used by the Satel service config.
 class SatelPartitionConfig {
@@ -461,7 +513,9 @@ final satelZonesDraftProvider =
 bool _armModesEqual(List<SatelArmMode> a, List<SatelArmMode> b) {
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
-    if (a[i].mode != b[i].mode || a[i].name.trim() != b[i].name.trim()) {
+    if (a[i].mode != b[i].mode ||
+        a[i].name.trim() != b[i].name.trim() ||
+        a[i].quietExit != b[i].quietExit) {
       return false;
     }
   }

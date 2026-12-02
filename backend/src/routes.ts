@@ -781,14 +781,22 @@ export function buildRouter(
             const out: {
               number: number;
               name: string;
-              arm_modes?: Array<{ mode: number; name: string }>;
+              arm_modes?: Array<{
+                mode: number;
+                name: string;
+                quiet_exit?: boolean;
+              }>;
             } = {
               number: p.number as number,
               name: p.name as string
             };
             if (Array.isArray(p.arm_modes)) {
               const modes = (
-                p.arm_modes as Array<{ mode?: unknown; name?: unknown }>
+                p.arm_modes as Array<{
+                  mode?: unknown;
+                  name?: unknown;
+                  quiet_exit?: unknown;
+                }>
               )
                 .filter(
                   (m) =>
@@ -800,7 +808,8 @@ export function buildRouter(
                 )
                 .map((m) => ({
                   mode: m.mode as number,
-                  name: (m.name as string).trim()
+                  name: (m.name as string).trim(),
+                  quiet_exit: m.quiet_exit === true
                 }));
               if (modes.length > 0) out.arm_modes = modes;
             }

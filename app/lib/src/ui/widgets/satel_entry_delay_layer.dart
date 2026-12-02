@@ -118,15 +118,23 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final knxExit = knxOn && knx.phase == 'exit';
     final knxAlarm = knxOn && knx.phase == 'alarm';
     final knxArmed = knxOn && knx.phase == 'armed';
+    // KNX aanwezig: geen uitloop-piep (je blijft in huis).
+    final knxQuietExit = knxExit && knx.mode == 'aanwezig';
     final satelEntry = satel.isEntryDelay;
     final satelAlarm =
         satel.isAlarm || satel.isFireAlarm;
     final needPanel = knxEntry || knxAlarm || satelEntry || satelAlarm;
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
+    final cfgParts =
+        ref.read(satelServiceConfigProvider).value?.partitions ??
+            const <SatelPartitionConfig>[];
+    final satelQuietExit =
+        !knxOn && satelStatusQuietExit(satel, cfgParts);
     // exitFinal in de key: wissel slow→fast zonder fase-verandering te missen.
+    // quiet mee in key zodat omschakelen piep ↔ stil opnieuw sync’t.
     final key = knxOn
-        ? 'knx:${knx.phase}'
-        : 'satel:${worst.name}:${satel.exitFinal}';
+        ? 'knx:${knx.phase}:${knx.mode ?? ''}:${knxQuietExit ? 'q' : 'n'}'
+        : 'satel:${worst.name}:${satel.exitFinal}:${satelQuietExit ? 'q' : 'n'}';
 
     if (needPanel) {
       _ensureAlarmPageOpen();
@@ -140,10 +148,13 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
               ? 'exit'
               : prev.startsWith('satel:')
                   ? prev.split(':').skip(1).first
-                  : prev);
+                  : prev.startsWith('knx:')
+                      ? prev.split(':').skip(1).first
+                      : prev);
       final sameExit = prev != null &&
-          prev.startsWith('satel:exitDelay') &&
-          key.startsWith('satel:exitDelay');
+          ((prev.startsWith('satel:exitDelay') &&
+                  key.startsWith('satel:exitDelay')) ||
+              (prev.startsWith('knx:exit') && key.startsWith('knx:exit')));
       _lastKey = key;
 
       if (!sameExit) {
@@ -167,7 +178,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         // Inloop + actief alarm/brand:zelfde urgente looping piep.
         alarmDelayEntry();
       } else if (knxExit) {
-        if (!sameExit) {
+        if (knxQuietExit) {
+          alarmDelayStop();
+        } else if (!sameExit) {
           _beginExit(
             expectedKey: key,
             deadline: _deadline(knx.deadlineMs),
@@ -175,7 +188,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
           );
         }
       } else if (worst == SatelPartitionState.exitDelay) {
-        if (sameExit) {
+        if (satelQuietExit) {
+          // Aanwezig/Nacht-knop: stil — paneel telt nog wel uit.
+          alarmDelayStop();
+        } else if (sameExit) {
           // Alleen exitFinal gewisseld → sync cadence.
           _syncSatelExitCountdown(satel);
         } else {
@@ -190,7 +206,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         alarmDelayTriple();
       } else if (prev != null &&
           _armedAfterExit(prevPhase ?? prev, key)) {
-        alarmDelayArmed();
+        // Na stille aanwezig/nacht-uitloop: geen "armed"-piep.
+        final prevQuiet = prev.endsWith(':q');
+        if (!prevQuiet) alarmDelayArmed();
       } else if (prev != null &&
           _armedInstant(prevPhase ?? prev, key, knxArmed, worst)) {
         alarmDelayTriple();
@@ -200,9 +218,11 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     // Niet tijdens de 3 korte arm-piepen de uitloop-loop al starten.
     if (_postAckTimer != null) return;
 
-    if (!knxOn && worst == SatelPartitionState.exitDelay) {
+    if (!knxOn &&
+        worst == SatelPartitionState.exitDelay &&
+        !satelQuietExit) {
       _syncSatelExitCountdown(satel);
-    } else if (knxExit) {
+    } else if (knxExit && !knxQuietExit) {
       final deadline = _deadline(knx.deadlineMs);
       if (deadline != _trackedDeadline || _deadlineInFinal(deadline)) {
         _armExitFast(

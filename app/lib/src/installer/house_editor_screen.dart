@@ -34,6 +34,7 @@ import '../satel_api.dart'
         mergeImportedSatelPartitions,
         mergeImportedSatelZones,
         satelArmModeDefaultName,
+        satelArmModeDefaultQuietExit,
         satelArmModeDescription,
         satelDeviceTypes,
         satelDeviceTypeLabel,
@@ -10672,6 +10673,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
   late TextEditingController _nameCtrl;
   late List<TextEditingController> _btnCtrls;
   late List<int> _btnModes;
+  late List<bool> _btnQuiet;
   int _syncedRevision = -1;
 
   SatelPartitionConfig get _p => widget.partition;
@@ -10683,6 +10685,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
     _nameCtrl = TextEditingController();
     _btnCtrls = [];
     _btnModes = [];
+    _btnQuiet = [];
     _syncFromPartition(force: true);
   }
 
@@ -10706,6 +10709,10 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
             _btnCtrls[i].text = _p.armModes[i].name;
           }
         }
+        if (i < _btnQuiet.length &&
+            _btnQuiet[i] != _p.armModes[i].quietExit) {
+          _btnQuiet[i] = _p.armModes[i].quietExit;
+        }
       }
     }
   }
@@ -10723,6 +10730,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
       c.dispose();
     }
     _btnModes = [for (final m in _p.armModes) m.mode];
+    _btnQuiet = [for (final m in _p.armModes) m.quietExit];
     _btnCtrls = [
       for (final m in _p.armModes) TextEditingController(text: m.name),
     ];
@@ -10740,7 +10748,13 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
 
   List<SatelArmMode> _modesFromCtrls() => [
         for (var i = 0; i < _btnCtrls.length; i++)
-          SatelArmMode(mode: _btnModes[i], name: _btnCtrls[i].text),
+          SatelArmMode(
+            mode: _btnModes[i],
+            name: _btnCtrls[i].text,
+            quietExit: i < _btnQuiet.length
+                ? _btnQuiet[i]
+                : satelArmModeDefaultQuietExit(_btnModes[i]),
+          ),
       ];
 
   /// Flush text fields into a config snapshot (call before Opslaan).
@@ -10867,6 +10881,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                             if (v == null) return;
                             setState(() {
                               _btnModes[j] = v;
+                              _btnQuiet[j] = satelArmModeDefaultQuietExit(v);
                               if (_btnCtrls[j].text.trim().isEmpty) {
                                 _btnCtrls[j].text = satelArmModeDefaultName(v);
                               }
@@ -10889,6 +10904,23 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                   ),
               ],
             ),
+            const SizedBox(height: 4),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Geen uitloop-piep'),
+              subtitle: const Text(
+                'App blijft stil tijdens paneel-uitlooptijd '
+                '(zoals KNX aanwezig). Mode 3 haalt géén uitloop weg.',
+              ),
+              value: j < _btnQuiet.length ? _btnQuiet[j] : false,
+              onChanged: !widget.enabled
+                  ? null
+                  : (v) {
+                      setState(() => _btnQuiet[j] = v);
+                      _emit();
+                    },
+            ),
           ],
           const SizedBox(height: 4),
           Align(
@@ -10907,6 +10939,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                         SatelArmMode(
                           mode: nextMode,
                           name: satelArmModeDefaultName(nextMode),
+                          quietExit: satelArmModeDefaultQuietExit(nextMode),
                         ),
                       ]);
                     },
