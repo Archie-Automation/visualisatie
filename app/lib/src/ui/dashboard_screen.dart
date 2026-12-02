@@ -576,9 +576,12 @@ class _FloorBrowseHeader extends StatelessWidget {
         0,
       ),
     );
-    const innerV = 12.0;
+    // Meer lucht boven/onder de gebouw- en verdiepingknoppen.
+    const innerV = 20.0;
     final inset = context.isPhone ? 12.0 : 16.0;
     return StickyHeaderSurface(
+      // Lijn uit met dashboard systeemtegels (Verlichting / Klimaat).
+      horizontalInset: context.hPad,
       height: top +
           StickyHeaderSurface.chromeV +
           innerV +
