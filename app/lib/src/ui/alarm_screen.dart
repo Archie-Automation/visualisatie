@@ -19,6 +19,7 @@ import '../satel_api.dart';
 import '../theme.dart';
 import 'app_nav.dart';
 import 'responsive.dart';
+import 'widgets/alarm_delay_sound.dart';
 import 'widgets/alarm_keypad.dart';
 import 'widgets/function_screen_header.dart';
 import 'widgets/luxe_backdrop.dart';
@@ -435,7 +436,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final pin = _pin;
     final token = ref.read(authProvider).token;
     setState(() => _lastArmModeName[partition.number] = mode.name);
-    await _runAction(
+    final ok = await _runAction(
       () => satelArm(
         partition.number,
         mode: mode.mode,
@@ -443,6 +444,9 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
         token: token,
       ),
     );
+    if (ok && mounted) {
+      unawaited(ref.read(satelStatusProvider.notifier).refresh());
+    }
   }
 
   Future<void> _disarmPartition(SatelPartitionInfo partition) async {
@@ -458,16 +462,32 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     );
     if (ok && mounted) {
       setState(() => _lastArmModeName.remove(partition.number));
+      // Panel often already disarmed while HTTP was still waiting; don't keep
+      // Exit_Delay audio until the next poll happens to clear state.
+      alarmDelayStop();
+      unawaited(ref.read(satelStatusProvider.notifier).refresh());
     }
   }
 
+  String? _armModeLabel(SatelPartitionInfo p) {
+    final mode = p.armedMode;
+    if (mode != null) {
+      for (final m in _armModesFor(p.number)) {
+        if (m.mode == mode) return m.name;
+      }
+      return satelArmModeDefaultName(mode);
+    }
+    return _lastArmModeName[p.number];
+  }
+
   String _statusTitle(SatelPartitionInfo p) {
-    final last = _lastArmModeName[p.number];
+    final modeLabel = _armModeLabel(p);
     return switch (p.state) {
       SatelPartitionState.entryDelay => 'Inlooptijd',
-      SatelPartitionState.exitDelay => 'Uitlooptijd',
+      SatelPartitionState.exitDelay =>
+        modeLabel == null ? 'Uitlooptijd' : 'Uitlooptijd · $modeLabel',
       SatelPartitionState.armed =>
-        last == null ? 'Ingeschakeld' : 'Ingeschakeld · $last',
+        modeLabel == null ? 'Ingeschakeld' : 'Ingeschakeld · $modeLabel',
       SatelPartitionState.disarmed => 'Uitgeschakeld',
     };
   }
@@ -697,6 +717,9 @@ bool satelZonesNeedPartitionLink(List<SatelZone> all) =>
     all.isNotEmpty && all.every((z) => z.partition == null);
 
 /// Circular partition prev/next control beside the title.
+///
+/// Same surface/ink chrome as [HeaderIconButton] — brass discs vanish on the
+/// light stone canvas (gold-on-cream).
 class _PartitionNavChevron extends StatelessWidget {
   const _PartitionNavChevron({
     required this.icon,
@@ -711,26 +734,38 @@ class _PartitionNavChevron extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
-    final rim = enabled
-        ? LuxeColors.brass.withValues(alpha: 0.85)
-        : LuxeColors.inkFaint.withValues(alpha: 0.35);
-    final fill = enabled
-        ? LuxeColors.brass.withValues(alpha: 0.12)
-        : LuxeColors.inkFaint.withValues(alpha: 0.06);
-    final iconColor = enabled ? LuxeColors.brass : LuxeColors.inkFaint;
+    final fill = LuxeChipChrome.tileFill(context, pressed: false);
+    final rim = LuxeBorders.solid(
+      LuxeColors.ink.withValues(alpha: enabled ? 0.18 : 0.10),
+    );
+    final iconColor = enabled
+        ? LuxeColors.ink
+        : LuxeColors.inkSoft.withValues(alpha: 0.35);
 
-    final visual = Container(
-      width: _size,
-      height: _size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: fill,
-        border: Border.all(color: rim, width: 1.5),
+    final visual = Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: Container(
+        width: _size,
+        height: _size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: fill,
+          border: Border.all(color: rim, width: 1.25),
+          boxShadow: enabled
+              ? const [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        // Fixed box + Align keeps the glyph optically centered in the circle
+        // (IconButton padding made chevrons look off-center / clipped).
+        child: Icon(icon, size: 16, color: iconColor),
       ),
-      // Fixed box + Align keeps the glyph optically centered in the circle
-      // (IconButton padding made chevrons look off-center / clipped).
-      child: Icon(icon, size: 16, color: iconColor),
     );
 
     return Padding(

@@ -275,6 +275,8 @@ class PartitionStatus(BaseModel):
     state:  str   # "Disarmed" | "Armed" | "Exit_Delay" | "Entry_Delay"
     # True while the panel's exit countdown is under 10 seconds.
     exit_final: bool = False
+    # Panel arm mode 0–3 while armed / in exit delay; omitted when disarmed.
+    armed_mode: int | None = None
 
 
 class StatusResponse(BaseModel):
@@ -304,6 +306,9 @@ async def get_status() -> StatusResponse:
             exit_final=(
                 bus_state is not None
                 and p.number in bus_state.partitions_exit_under_10
+            ),
+            armed_mode=(
+                bus_state.partition_armed_mode(p.number) if bus_state else None
             ),
         )
         for p in _config.partitions

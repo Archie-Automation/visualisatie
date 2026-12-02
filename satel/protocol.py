@@ -197,6 +197,7 @@ class SatelState:
         "zones_violated",
         "zones_bypassed",
         "partitions_armed",
+        "partitions_armed_mode",
         "partitions_entry",
         "partitions_exit",
         "partitions_exit_under_10",
@@ -206,9 +207,21 @@ class SatelState:
         self.zones_violated:   set[int] = set()   # 1-indexed zone numbers
         self.zones_bypassed:   set[int] = set()
         self.partitions_armed: set[int] = set()   # union of all arm modes
+        # partition number → arm mode 0–3 (panel truth from 0x0A/2A/0B/0C)
+        self.partitions_armed_mode: dict[int, int] = {}
         self.partitions_entry: set[int] = set()
         self.partitions_exit:  set[int] = set()
         self.partitions_exit_under_10: set[int] = set()
+
+    def clear(self) -> None:
+        """Drop all remembered bits (call on every new TCP session)."""
+        self.zones_violated.clear()
+        self.zones_bypassed.clear()
+        self.partitions_armed.clear()
+        self.partitions_armed_mode.clear()
+        self.partitions_entry.clear()
+        self.partitions_exit.clear()
+        self.partitions_exit_under_10.clear()
 
     def partition_state(self, partition: int) -> str:
         """Return a human-readable state string for a single partition."""
@@ -219,6 +232,10 @@ class SatelState:
         if partition in self.partitions_armed:
             return "Armed"
         return "Disarmed"
+
+    def partition_armed_mode(self, partition: int) -> int | None:
+        """Arm mode 0–3 while armed / in exit; ``None`` when disarmed."""
+        return self.partitions_armed_mode.get(partition)
 
 
 def _bits_to_set(data: bytes, offset: int = 1) -> set[int]:
@@ -266,9 +283,20 @@ _POLL_INTERVAL_EXIT = 0.4   # sneller tijdens uitloop → exit_final (0x10) op t
 _POLL_READ_WINDOW   = 0.8   # seconds to collect status replies while holding the IO lock
 _CONNECT_RETRY    = 5.0   # seconds before reconnect after failure
 _READ_TIMEOUT     = 10.0  # seconds before assuming connection is dead
+# Arm/disarm follow-up after 0xFF must stay under the Flutter (8s) / bridge (10s)
+# HTTP budgets — a second full 10s wait made the app hang while the panel already acted.
+_ACTION_FOLLOWUP_TIMEOUT = 2.5
 _NAME_READ_TIMEOUT = 1.5  # seconds to wait for one 0xEE reply
 _MAX_PARTITIONS   = 32
 _MAX_ZONES        = 128
+
+_ARMED_CMD_TO_MODE = {
+    CMD_PART_ARMED_MODE0: 0,
+    CMD_PART_ARMED_MODE1: 1,
+    CMD_PART_ARMED_MODE2: 2,
+    CMD_PART_ARMED_MODE3: 3,
+}
+_MODE_TO_ARMED_CMD = {m: c for c, m in _ARMED_CMD_TO_MODE.items()}
 
 
 def panel_zone_capacity(panel_type: int, expander_zone_slots: int = 0) -> int:
@@ -482,14 +510,46 @@ class SatelClient:
 
     async def arm(self, pin: str, partition: int, mode: int = 0) -> int:
         """Arm a partition. Returns 0xEF result code (0x00 = ok)."""
-        cmd = CMD_ARM_MODE.get(mode, CMD_ARM_MODE[0])
+        mode = mode if mode in CMD_ARM_MODE else 0
+        cmd = CMD_ARM_MODE[mode]
         payload = _encode_user_code(pin) + _le_bitmask([partition], 4)
-        return await self._send_action(cmd, payload)
+        code = await self._send_action(cmd, payload)
+        if code in (0x00, 0xFF):
+            # Panel usually enters exit delay; remember mode so status ≠ mode 0.
+            self._apply_arm_local(partition, mode)
+        return code
 
     async def disarm(self, pin: str, partition: int) -> int:
         """Disarm a partition. Returns 0xEF result code (0x00 = ok)."""
         payload = _encode_user_code(pin) + _le_bitmask([partition], 4)
-        return await self._send_action(CMD_DISARM, payload)
+        code = await self._send_action(CMD_DISARM, payload)
+        if code in (0x00, 0xFF):
+            # Don't wait for the next poll — clear exit/armed so the app
+            # stops Exit_Delay beeps even if the follow-up PDU is slow.
+            self._apply_disarm_local(partition)
+        return code
+
+    def _apply_arm_local(self, partition: int, mode: int) -> None:
+        cmd = _MODE_TO_ARMED_CMD.get(mode, CMD_PART_ARMED_MODE0)
+        for c in list(self._armed_by_cmd):
+            self._armed_by_cmd[c].discard(partition)
+        self._armed_by_cmd.setdefault(cmd, set()).add(partition)
+        self._rebuild_armed()
+        self.state.partitions_entry.discard(partition)
+        # Optimistic exit until 0x0F/0x10 poll confirms (or clears).
+        self.state.partitions_exit.add(partition)
+        self.state.partitions_armed_mode[partition] = mode
+
+    def _apply_disarm_local(self, partition: int) -> None:
+        for c in list(self._armed_by_cmd):
+            self._armed_by_cmd[c].discard(partition)
+        self._rebuild_armed()
+        self.state.partitions_entry.discard(partition)
+        self.state.partitions_exit.discard(partition)
+        self.state.partitions_exit_under_10.discard(partition)
+        for c in list(self._exit_by_cmd):
+            self._exit_by_cmd[c].discard(partition)
+        self.state.partitions_armed_mode.pop(partition, None)
 
     async def bypass(self, pin: str, zones: list[int], on: bool) -> int:
         """Bypass/unbypass zones. Returns 0xEF result code (0x00 = ok)."""
@@ -690,10 +750,21 @@ class SatelClient:
                 if self._crypto is not None:
                     frames = await self._exchange_encrypted(cmd, payload)
                     code = _final_ef_result(frames)
-                    # 0xFF = "accepted, will process" — wait for the real result.
+                    # 0xFF = "accepted, will process" — wait briefly for the real
+                    # result (not a full dead-link 10s read).
                     if code == 0xFF:
-                        more = await self._read_encrypted_followup()
-                        code = _final_ef_result(more) if more else code
+                        try:
+                            more = await self._read_encrypted_followup(
+                                timeout=_ACTION_FOLLOWUP_TIMEOUT,
+                            )
+                            code = _final_ef_result(more) if more else code
+                        except asyncio.TimeoutError:
+                            log.info(
+                                "Satel: cmd 0x%02X – 0xFF follow-up timed out; "
+                                "treating as accepted",
+                                cmd,
+                            )
+                            code = 0x00
                 else:
                     frames = await self._exchange_plain_action(cmd, payload)
                     code = _final_ef_result(frames)
@@ -741,7 +812,8 @@ class SatelClient:
         self._buf = bytearray()
         self._armed_by_cmd.clear()
         self._exit_by_cmd.clear()
-        self.state.partitions_exit_under_10 = set()
+        # Stale Exit_Delay / Armed across reconnect kept the app beeping.
+        self.state.clear()
         # A fresh encryption handler per connection (rolling counter resets).
         self._crypto = (
             EncryptedCommunicationHandler(self.integration_key)
@@ -905,13 +977,15 @@ class SatelClient:
 
         return await self._read_encrypted_followup()
 
-    async def _read_encrypted_followup(self) -> list[bytes]:
+    async def _read_encrypted_followup(
+        self, timeout: float = _READ_TIMEOUT
+    ) -> list[bytes]:
         """Read one encrypted response PDU. Caller holds ``_io_lock``."""
         assert self._reader and self._crypto
         reader, crypto = self._reader, self._crypto
-        len_byte = await asyncio.wait_for(reader.readexactly(1), _READ_TIMEOUT)
+        len_byte = await asyncio.wait_for(reader.readexactly(1), timeout)
         data = await asyncio.wait_for(
-            reader.readexactly(len_byte[0]), _READ_TIMEOUT)
+            reader.readexactly(len_byte[0]), timeout)
         decrypted = crypto.extract_data_from_pdu(data)
         frames, _ = _parse_frames(bytearray(decrypted))
         for frame in frames:
@@ -942,12 +1016,21 @@ class SatelClient:
         else:
             log.debug("Unhandled Satel cmd 0x%02X", cmd)
 
+    def _rebuild_armed(self) -> None:
+        """Recompute union + per-partition mode from ``_armed_by_cmd``."""
+        modes: dict[int, int] = {}
+        for cmd, parts in self._armed_by_cmd.items():
+            mode = _ARMED_CMD_TO_MODE.get(cmd)
+            if mode is None:
+                continue
+            for p in parts:
+                modes[p] = mode
+        self.state.partitions_armed = set(modes)
+        self.state.partitions_armed_mode = modes
+
     def _update_armed(self, cmd: int, value: set[int]) -> None:
         self._armed_by_cmd[cmd] = value
-        union: set[int] = set()
-        for s in self._armed_by_cmd.values():
-            union |= s
-        self.state.partitions_armed = union
+        self._rebuild_armed()
 
     def _update_exit(self, cmd: int, value: set[int]) -> None:
         """Merge 0x0F (>10 s) and 0x10 (<10 s) exit bitmasks.

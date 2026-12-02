@@ -239,6 +239,7 @@ class SatelPartitionInfo {
     required this.name,
     required this.state,
     this.exitFinal = false,
+    this.armedMode,
   });
 
   final int number;
@@ -247,6 +248,9 @@ class SatelPartitionInfo {
 
   /// Panel exit countdown is in its last 10 seconds.
   final bool exitFinal;
+
+  /// Panel arm mode 0–3 while armed / in exit; null when disarmed.
+  final int? armedMode;
 
   bool get isDisarmed   => state == SatelPartitionState.disarmed;
   bool get isArmed      => state == SatelPartitionState.armed;
@@ -259,6 +263,7 @@ class SatelPartitionInfo {
         name:   j['name'] as String,
         state:  SatelPartitionState.parse(j['state'] as String?),
         exitFinal: j['exit_final'] == true,
+        armedMode: (j['armed_mode'] as num?)?.toInt(),
       );
 }
 
@@ -296,7 +301,7 @@ String satelArmModeDescription(int mode) => switch (mode) {
       0 => 'Mode 0 — alles inschakelen (volledig / weg)',
       1 => 'Mode 1 — alles in, behalve al geactiveerde zones',
       2 =>
-        'Mode 2 — alles in, behalve in Satel aangegeven sensors (aanwezig)',
+        'Mode 2 — aanwezig: interior-zones uit (DLOADX), géén bypass',
       3 =>
         'Mode 3 — als mode 2 (nacht), zonder inloop- en volg-inlooptijd',
       _ => 'Mode $mode',
@@ -806,6 +811,9 @@ class _SatelStatusNotifier extends Notifier<SatelStatus> {
     }
   }
 
+  /// Force one status fetch (e.g. right after arm/disarm).
+  Future<void> refresh() => _poll(ref.read(authProvider).token);
+
   Future<void> _poll(String? token) async {
     try {
       final res = await http
@@ -860,7 +868,8 @@ Future<({bool ok, String? error})> _satelAction(
           headers: _satelHeaders(token: token, jsonBody: true),
           body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 6));
+        // Bridge allows 10s; keep under that but above Python action follow-up.
+        .timeout(const Duration(seconds: 8));
     if (res.statusCode == 204) return (ok: true, error: null);
     if (res.statusCode == 401 || res.statusCode == 403) {
       return (ok: false, error: 'Ongeldige code.');
