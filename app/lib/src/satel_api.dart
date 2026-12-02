@@ -356,13 +356,12 @@ bool satelStatusQuietExit(
   final byNum = {for (final c in configs) c.number: c};
   for (final p in exiting) {
     final last = lastArms[p.number];
-    final mode = p.armedMode ?? last?.mode;
+    // Sticky: piep-uit knop blijft stil tot einde uitloop, ook als het paneel
+    // later een andere armed_mode rapporteert (anders start de snelle fase wél).
+    if (last != null && last.quietExit) continue;
+    if (last != null && !last.quietExit) return false;
+    final mode = p.armedMode;
     if (mode == null) return false;
-    // Same exit cycle as the button we pressed → trust that quiet flag.
-    if (last != null && (p.armedMode == null || p.armedMode == last.mode)) {
-      if (!last.quietExit) return false;
-      continue;
-    }
     SatelArmMode? match;
     for (final m in byNum[p.number]?.armModes ?? const <SatelArmMode>[]) {
       if (m.mode == mode) {

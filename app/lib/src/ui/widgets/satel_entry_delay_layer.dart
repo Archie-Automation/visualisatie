@@ -41,6 +41,8 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   DateTime? _satelExitStarted;
   DateTime? _lastOpenAttempt;
   bool _openScheduled = false;
+  /// Sticky mute for current exit cycle (incl. snelle laatste 10 s).
+  bool _exitMuted = false;
 
   /// Satel: laatste 10 s uitloop = snelle korte piepen (cmd 0x10 / exitFinal).
   static const _exitFastTail = Duration(seconds: 10);
@@ -184,7 +186,8 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         // Inloop + actief alarm/brand:zelfde urgente looping piep.
         alarmDelayEntry();
       } else if (knxExit) {
-        if (knxQuietExit) {
+        if (knxQuietExit || _exitMuted) {
+          _exitMuted = true;
           _clearExitSound();
         } else if (!sameExit) {
           _beginExit(
@@ -194,9 +197,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
           );
         }
       } else if (worst == SatelPartitionState.exitDelay) {
-        if (satelQuietExit) {
+        if (satelQuietExit || _exitMuted) {
           // Aanwezig/Nacht-knop: stil — paneel telt nog wel uit.
           // Cancel arm-ack timer: die start anders alsnog slow/fast piep.
+          _exitMuted = true;
           _clearExitSound();
         } else if (sameExit) {
           // Alleen exitFinal gewisseld → sync cadence.
@@ -227,8 +231,15 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       }
     }
 
-    // Stille uitloop: nooit timers / countdown-piep laten doorlopen.
-    if (satelQuietExit || knxQuietExit) {
+    final inExit = (!knxOn && worst == SatelPartitionState.exitDelay) || knxExit;
+    if (!inExit) {
+      _exitMuted = false;
+    }
+
+    // Stille uitloop: sticky mute — ook als quiet-detectie even wegvalt bij
+    // exitFinal / snelle fase, mag _fastTimer niet alsnog piepen.
+    if (satelQuietExit || knxQuietExit || (_exitMuted && inExit)) {
+      _exitMuted = true;
       _clearExitSound();
       return;
     }
@@ -310,6 +321,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     required DateTime? deadline,
     required bool exitFinal,
   }) {
+    if (_exitMuted) {
+      _clearExitSound();
+      return;
+    }
     alarmDelayTriple();
     _postAckTimer?.cancel();
     final exitPrefix = expectedKey.startsWith('satel:exitDelay')
@@ -319,7 +334,7 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
             : expectedKey;
     _postAckTimer = Timer(_afterArmAck, () {
       // Prefix: exitFinal in de key mag wisselen tijdens de 3 piepen.
-      if (!mounted) return;
+      if (!mounted || _exitMuted) return;
       final now = _lastKey;
       if (now == null || !now.startsWith(exitPrefix)) return;
       // Quiet wisselde tijdens de 3 piepen → geen uitloop-loop.
@@ -337,6 +352,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   }
 
   void _startExit({required DateTime? deadline, required bool exitFinal}) {
+    if (_exitMuted) {
+      _clearExitSound();
+      return;
+    }
     if (exitFinal) {
       _setExitPhase('fast');
       return;
@@ -351,6 +370,10 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   /// Fallback: 30 s-uitloop aannemen → laatste 10 s snel (sommige panels
   /// sturen 0x10 niet betrouwbaar).
   void _syncSatelExitCountdown(SatelStatus status) {
+    if (_exitMuted) {
+      _clearExitSound();
+      return;
+    }
     if (status.worstState != SatelPartitionState.exitDelay) return;
 
     if (status.exitFinal) {
@@ -375,12 +398,16 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     _setExitPhase('slow');
     _fastTimer?.cancel();
     _fastTimer = Timer(untilFast - elapsed, () {
-      if (!mounted) return;
+      if (!mounted || _exitMuted) return;
       _setExitPhase('fast');
     });
   }
 
   void _armExitFast(DateTime? deadline, {required bool exitFinal}) {
+    if (_exitMuted) {
+      _clearExitSound();
+      return;
+    }
     _fastTimer?.cancel();
     _fastTimer = null;
     _trackedDeadline = deadline;
@@ -400,10 +427,14 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       return;
     }
     _setExitPhase('slow');
-    _fastTimer = Timer(wait, () => _setExitPhase('fast'));
+    _fastTimer = Timer(wait, () {
+      if (!mounted || _exitMuted) return;
+      _setExitPhase('fast');
+    });
   }
 
   void _setExitPhase(String phase) {
+    if (_exitMuted) return;
     if (_exitPhase == phase) return;
     _exitPhase = phase;
     if (phase == 'fast') {
