@@ -127,9 +127,15 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     final worst = knxOn ? SatelPartitionState.disarmed : satel.worstState;
     final cfgParts =
         ref.read(satelServiceConfigProvider).value?.partitions ??
+            ref.read(satelMainConfigProvider).value?.partitions ??
             const <SatelPartitionConfig>[];
-    final satelQuietExit =
-        !knxOn && satelStatusQuietExit(satel, cfgParts);
+    final lastArms = ref.read(satelLastArmModeProvider);
+    final satelQuietExit = !knxOn &&
+        satelStatusQuietExit(
+          satel,
+          cfgParts,
+          lastArms: lastArms,
+        );
     // exitFinal in de key: wissel slow→fast zonder fase-verandering te missen.
     // quiet mee in key zodat omschakelen piep ↔ stil opnieuw sync’t.
     final key = knxOn
@@ -179,7 +185,7 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         alarmDelayEntry();
       } else if (knxExit) {
         if (knxQuietExit) {
-          alarmDelayStop();
+          _clearExitSound();
         } else if (!sameExit) {
           _beginExit(
             expectedKey: key,
@@ -190,7 +196,8 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       } else if (worst == SatelPartitionState.exitDelay) {
         if (satelQuietExit) {
           // Aanwezig/Nacht-knop: stil — paneel telt nog wel uit.
-          alarmDelayStop();
+          // Cancel arm-ack timer: die start anders alsnog slow/fast piep.
+          _clearExitSound();
         } else if (sameExit) {
           // Alleen exitFinal gewisseld → sync cadence.
           _syncSatelExitCountdown(satel);
@@ -211,18 +218,27 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
         if (!prevQuiet) alarmDelayArmed();
       } else if (prev != null &&
           _armedInstant(prevPhase ?? prev, key, knxArmed, worst)) {
-        alarmDelayTriple();
+        // Instant armed zonder uitloop — stil als knop quiet was.
+        final quietArm = satel.partitions.any((p) {
+          if (!p.isArmed) return false;
+          return lastArms[p.number]?.quietExit == true;
+        });
+        if (!quietArm) alarmDelayTriple();
       }
+    }
+
+    // Stille uitloop: nooit timers / countdown-piep laten doorlopen.
+    if (satelQuietExit || knxQuietExit) {
+      _clearExitSound();
+      return;
     }
 
     // Niet tijdens de 3 korte arm-piepen de uitloop-loop al starten.
     if (_postAckTimer != null) return;
 
-    if (!knxOn &&
-        worst == SatelPartitionState.exitDelay &&
-        !satelQuietExit) {
+    if (!knxOn && worst == SatelPartitionState.exitDelay) {
       _syncSatelExitCountdown(satel);
-    } else if (knxExit && !knxQuietExit) {
+    } else if (knxExit) {
       final deadline = _deadline(knx.deadlineMs);
       if (deadline != _trackedDeadline || _deadlineInFinal(deadline)) {
         _armExitFast(
@@ -279,6 +295,15 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     return knx || satel;
   }
 
+  void _clearExitSound() {
+    _postAckTimer?.cancel();
+    _postAckTimer = null;
+    _fastTimer?.cancel();
+    _fastTimer = null;
+    _exitPhase = null;
+    alarmDelayStop();
+  }
+
   /// Satel: bij starten inschakelen eerst 3 korte piepen, daarna uitloop-loop.
   void _beginExit({
     required String expectedKey,
@@ -297,6 +322,8 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       if (!mounted) return;
       final now = _lastKey;
       if (now == null || !now.startsWith(exitPrefix)) return;
+      // Quiet wisselde tijdens de 3 piepen → geen uitloop-loop.
+      if (now.endsWith(':q')) return;
       final live = ref.read(satelStatusProvider);
       final knx = ref.read(knxAlarmStatusProvider);
       final liveFinal = exitPrefix.startsWith('satel:')
@@ -390,6 +417,11 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   Widget build(BuildContext context) {
     ref.listen<SatelStatus>(satelStatusProvider, (_, __) => _sync());
     ref.listen<KnxAlarmStatus>(knxAlarmStatusProvider, (_, __) => _sync());
+    // Quiet-flag van de net ingedrukte knop — opnieuw sync’en vóór/na status.
+    ref.listen<Map<int, SatelLastArm>>(
+      satelLastArmModeProvider,
+      (_, __) => _sync(),
+    );
     return widget.child;
   }
 }

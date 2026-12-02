@@ -2252,12 +2252,10 @@ class _SystemManageSheetState extends ConsumerState<_SystemManageSheet> {
                     ),
                     title: Row(
                       children: [
-                        _ManageGlyph(
+                        _ManageSystemIcon(
                           icon: chip.icon,
-                          color: visible
-                              ? (chip.accent ?? LuxeColors.brass)
-                              : LuxeColors.inkSoft.withValues(alpha: 0.4),
-                          ring: light && visible,
+                          accent: chip.accent ?? LuxeColors.brass,
+                          visible: visible,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -2277,20 +2275,23 @@ class _SystemManageSheetState extends ConsumerState<_SystemManageSheet> {
                     ),
                     trailing: Switch.adaptive(
                       value: visible,
-                      activeThumbColor:
-                          light ? LuxeColors.surface : LuxeColors.brass,
+                      // Dark: cream thumb on brass track — brass-on-brass
+                      // only showed a gold oval when on.
+                      activeThumbColor: LuxeColors.surface,
                       activeTrackColor: LuxeColors.brass,
-                      inactiveThumbColor:
-                          light ? LuxeColors.surface : null,
+                      inactiveThumbColor: light
+                          ? LuxeColors.surface
+                          : LuxeColors.inkSoft,
                       inactiveTrackColor: light
                           ? LuxeColors.inkSoft.withValues(alpha: 0.28)
-                          : null,
-                      trackOutlineColor: light
-                          ? WidgetStatePropertyAll(LuxeColors.inkSoft)
-                          : null,
-                      trackOutlineWidth: light
-                          ? const WidgetStatePropertyAll(1)
-                          : null,
+                          : LuxeColors.surfaceDim,
+                      trackOutlineColor: WidgetStatePropertyAll(
+                        light
+                            ? LuxeColors.inkSoft
+                            : LuxeColors.inkSoft.withValues(alpha: 0.45),
+                      ),
+                      trackOutlineWidth:
+                          const WidgetStatePropertyAll(1),
                       onChanged: (on) {
                         setState(() {
                           if (on) {
@@ -2355,6 +2356,37 @@ class _ManageGlyph extends StatelessWidget {
         border: Border.all(color: LuxeColors.inkSoft, width: 1),
       ),
       child: glyph,
+    );
+  }
+}
+
+/// Same rounded-square well as dashboard system chips ([LuxeAccentIconWell]).
+class _ManageSystemIcon extends StatelessWidget {
+  const _ManageSystemIcon({
+    required this.icon,
+    required this.accent,
+    required this.visible,
+  });
+
+  final IconData icon;
+  final Color accent;
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = visible
+        ? accent
+        : accent.withValues(alpha: 0.38);
+    const box = 36.0;
+    const radius = 10.0;
+    const glyph = 18.0;
+    return LuxeAccentIconWell(
+      size: box,
+      radius: radius,
+      accent: color,
+      fillAlpha: visible ? 0.22 : 0.10,
+      child: iconWidgetForData(icon, size: glyph, color: color) ??
+          Icon(icon, size: glyph, color: color),
     );
   }
 }

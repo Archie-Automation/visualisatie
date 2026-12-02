@@ -1040,7 +1040,12 @@ class SatelClient:
             log.debug("Unhandled Satel cmd 0x%02X", cmd)
 
     def _rebuild_armed(self) -> None:
-        """Recompute union + per-partition mode from ``_armed_by_cmd``."""
+        """Recompute union + per-partition mode from ``_armed_by_cmd``.
+
+        While a partition is still in exit delay the panel sometimes omits it
+        from the armed-mode bitmasks for a poll or two. Keep the last known
+        mode so the app can mute quiet-exit beeps without a gap.
+        """
         modes: dict[int, int] = {}
         for cmd, parts in self._armed_by_cmd.items():
             mode = _ARMED_CMD_TO_MODE.get(cmd)
@@ -1048,6 +1053,11 @@ class SatelClient:
                 continue
             for p in parts:
                 modes[p] = mode
+        for p in self.state.partitions_exit:
+            if p not in modes:
+                prev = self.state.partitions_armed_mode.get(p)
+                if prev is not None:
+                    modes[p] = prev
         self.state.partitions_armed = set(modes)
         self.state.partitions_armed_mode = modes
 

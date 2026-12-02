@@ -476,6 +476,14 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final pin = _pin;
     final token = ref.read(authProvider).token;
     setState(() => _lastArmModeName[partition.number] = mode.name);
+    // Remember button quiet flag before HTTP so web/iPhone/Android mute
+    // as soon as exit delay starts — no wait for armed_mode / config merge.
+    ref.read(satelLastArmModeProvider.notifier).setArm(
+          partition.number,
+          mode: mode.mode,
+          quietExit: mode.quietExit,
+        );
+    if (mode.quietExit) alarmDelayStop();
     final ok = await _runAction(
       () => satelArm(
         partition.number,
@@ -484,7 +492,11 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
         token: token,
       ),
     );
-    if (ok && mounted) {
+    if (!ok) {
+      ref.read(satelLastArmModeProvider.notifier).clear(partition.number);
+      return;
+    }
+    if (mounted) {
       unawaited(ref.read(satelStatusProvider.notifier).refresh());
     }
   }
@@ -502,6 +514,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     );
     if (ok && mounted) {
       setState(() => _lastArmModeName.remove(partition.number));
+      ref.read(satelLastArmModeProvider.notifier).clear(partition.number);
       // Panel often already disarmed while HTTP was still waiting; don't keep
       // Exit_Delay audio until the next poll happens to clear state.
       alarmDelayStop();

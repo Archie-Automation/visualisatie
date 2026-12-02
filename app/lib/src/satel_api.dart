@@ -342,16 +342,27 @@ String satelArmModeDescription(int mode) => switch (mode) {
     };
 
 /// True when every partition in exit-delay is a quiet arm mode.
+///
+/// [lastArms] is the mode (+ quiet flag) of the button the user just pressed.
+/// That wins over config/panel lag so web, iPhone and Android stay muted for
+/// the whole exit after Aanwezig/Nacht (or any knop with piep uit).
 bool satelStatusQuietExit(
   SatelStatus status,
-  List<SatelPartitionConfig> configs,
-) {
+  List<SatelPartitionConfig> configs, {
+  Map<int, SatelLastArm> lastArms = const {},
+}) {
   final exiting = status.partitions.where((p) => p.isExitDelay).toList();
   if (exiting.isEmpty) return false;
   final byNum = {for (final c in configs) c.number: c};
   for (final p in exiting) {
-    final mode = p.armedMode;
+    final last = lastArms[p.number];
+    final mode = p.armedMode ?? last?.mode;
     if (mode == null) return false;
+    // Same exit cycle as the button we pressed → trust that quiet flag.
+    if (last != null && (p.armedMode == null || p.armedMode == last.mode)) {
+      if (!last.quietExit) return false;
+      continue;
+    }
     SatelArmMode? match;
     for (final m in byNum[p.number]?.armModes ?? const <SatelArmMode>[]) {
       if (m.mode == mode) {
@@ -554,6 +565,9 @@ bool _isDefaultArmModes(List<SatelArmMode> modes) =>
 /// Oude house.json mist `arm_modes` → Flutter vult defaults. Als de Satel-
 /// dienst wél aangepaste knoppen heeft (Nacht), die behouden tot house is
 /// opgeslagen. Daarna is house.json leidend.
+///
+/// Bij service-migratie: mode 2/3 krijgen default quiet als de dienst nog
+/// `quiet_exit: false` dumpte (Pydantic-default vóór house-save).
 List<SatelArmMode> pickSatelArmModes({
   required List<SatelArmMode> main,
   List<SatelArmMode>? service,
@@ -561,7 +575,14 @@ List<SatelArmMode> pickSatelArmModes({
   if (service == null || service.isEmpty) return main;
   if (_armModesEqual(main, service)) return main;
   if (_isDefaultArmModes(main) && !_isDefaultArmModes(service)) {
-    return service;
+    return [
+      for (final m in service)
+        SatelArmMode(
+          mode: m.mode,
+          name: m.name,
+          quietExit: m.quietExit || satelArmModeDefaultQuietExit(m.mode),
+        ),
+    ];
   }
   return main;
 }
@@ -946,6 +967,36 @@ class SatelEnabledNotifier extends AsyncNotifier<bool> {
 // ---------------------------------------------------------------------------
 // Status provider — never loading, always holds the last known value.
 // ---------------------------------------------------------------------------
+
+/// Last arm button pressed in the app (mode + quiet) per partition.
+class SatelLastArm {
+  const SatelLastArm({required this.mode, required this.quietExit});
+  final int mode;
+  final bool quietExit;
+}
+
+/// Partition → last arm chosen in the app (exit-delay quiet fallback).
+class SatelLastArmModeNotifier extends Notifier<Map<int, SatelLastArm>> {
+  @override
+  Map<int, SatelLastArm> build() => {};
+
+  void setArm(int partition, {required int mode, required bool quietExit}) {
+    state = {
+      ...state,
+      partition: SatelLastArm(mode: mode, quietExit: quietExit),
+    };
+  }
+
+  void clear(int partition) {
+    if (!state.containsKey(partition)) return;
+    final next = Map<int, SatelLastArm>.from(state)..remove(partition);
+    state = next;
+  }
+}
+
+final satelLastArmModeProvider =
+    NotifierProvider<SatelLastArmModeNotifier, Map<int, SatelLastArm>>(
+        SatelLastArmModeNotifier.new);
 
 /// Live [SatelStatus]. Unlike a StreamProvider this never enters a "loading"
 /// state: toggling enabled updates the value synchronously so the UI reacts
