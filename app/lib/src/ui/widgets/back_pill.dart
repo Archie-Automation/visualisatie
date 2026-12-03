@@ -34,7 +34,7 @@ class HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final box = sizeOf(context);
+    final side = sizeOf(context);
     final iconSize = DeviceCardScale.glyphSize(context);
     final radius = DeviceCardScale.iconRadius(context);
     final fill = LuxeChipChrome.tileFill(context, pressed: false);
@@ -42,8 +42,8 @@ class HeaderIconButton extends StatelessWidget {
     const rimW = DeviceTileIconBadgeRim.width;
 
     final visual = LuxeRimBox(
-      width: box,
-      height: box,
+      width: side,
+      height: side,
       radius: radius,
       rimWidth: rimW,
       rimColor: LuxeChipChrome.border(context, pressed: false),
@@ -61,7 +61,7 @@ class HeaderIconButton extends StatelessWidget {
     );
 
     final target = hitSize;
-    final box = target == null || target <= size
+    final button = target == null || target <= side
         ? visual
         : SizedBox(
             width: target,
@@ -78,7 +78,7 @@ class HeaderIconButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: box,
+        child: button,
       ),
     );
   }
