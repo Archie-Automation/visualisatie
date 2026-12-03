@@ -372,31 +372,24 @@ abstract final class LuxeChipChrome {
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
 
-  /// Light-mode “luchtige” surface — canvas schemert erdoorheen.
-  static double lightFill({bool pressed = false}) => pressed ? 0.88 : 0.78;
+  /// Light-mode glass alpha — canvas/honeycomb schemert erdoorheen.
+  static double lightFill({bool pressed = false}) => pressed ? 0.90 : 0.82;
+
+  /// Dark-mode glass alpha — iets meer open dan light, geen dichte antraciet.
+  static double darkFill({bool pressed = false}) => pressed ? 0.82 : 0.70;
 
   static Color fill(BuildContext context, {required bool pressed}) {
     final a = isDark(context)
-        ? (pressed ? 1.0 : 0.88)
+        ? darkFill(pressed: pressed)
         : lightFill(pressed: pressed);
     return LuxeColors.surface.withValues(alpha: a);
   }
 
-  /// Scene-, systeem- en ruimtetegels, sticky headers, alarm-status.
-  ///
-  /// Opaque: translucent surface gebakken op canvas-cream, zodat header en
-  /// tegels dezelfde kleur houden (ook boven de statusbalk-gradient).
-  static Color tileFill(BuildContext context, {required bool pressed}) {
-    final dark = isDark(context);
-    final p = Theme.of(context).extension<LuxePalette>() ??
-        (dark ? LuxePalette.dark : LuxePalette.light);
-    final phoneLight = !dark && context.isPhone;
-    final field = phoneLight ? LuxePalette.phoneCream : p.cream;
-    final tint = dark
-        ? p.surface.withValues(alpha: pressed ? 0.58 : 0.40)
-        : p.surface.withValues(alpha: lightFill(pressed: pressed));
-    return Color.alphaBlend(tint, field);
-  }
+  /// Scene-, systeem- en ruimtetegels, sticky headers, alarm-status, device-
+  /// kaarten. Semi-transparant (glass) — zelfde tint overal, honingraat
+  /// schemert er licht doorheen.
+  static Color tileFill(BuildContext context, {required bool pressed}) =>
+      fill(context, pressed: pressed);
 
   static Color border(
     BuildContext context, {

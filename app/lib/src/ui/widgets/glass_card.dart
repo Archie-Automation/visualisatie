@@ -49,8 +49,7 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    // Zelfde vlakke tegelkleur als sticky headers / systeemchips — geen
-    // antraciet + top-gradient meer in dark mode.
+    // Zelfde glass-tint als headers / systeemchips (semi-transparant).
     final effectiveTint =
         tint ?? LuxeChipChrome.tileFill(context, pressed: false);
 
