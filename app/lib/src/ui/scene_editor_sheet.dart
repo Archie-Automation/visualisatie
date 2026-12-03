@@ -173,10 +173,20 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
 
   Future<void> _addDevices() async {
     final excluded = {for (final e in _draft.entries) e.device.id};
+    // Alleen apparaten van de gebouwen waarop deze scene zichtbaar is.
+    final scope = <String>{
+      for (final id in _sceneBuildings)
+        if (widget.config.scopedBuildingId(id) != null) id,
+    };
+    if (scope.isEmpty) {
+      final one = widget.config.scopedBuildingId(widget.buildingId);
+      if (one != null) scope.add(one);
+    }
     final picked = await pickDevicesForScene(
       context,
       config: widget.config,
       excludeIds: excluded,
+      buildingIds: scope.isEmpty ? null : scope,
     );
     if (picked == null || picked.isEmpty) return;
     final bus = ref.read(busProvider);

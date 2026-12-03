@@ -1485,6 +1485,7 @@ class SceneDeviceRoomSection extends StatelessWidget {
     required this.children,
     this.padding = const EdgeInsets.fromLTRB(16, 10, 16, 6),
     this.separateCards = false,
+    this.titleTrailing,
   });
 
   final String title;
@@ -1492,6 +1493,8 @@ class SceneDeviceRoomSection extends StatelessWidget {
   final EdgeInsets padding;
   /// Losse kaarten met kleine tussenruimte (scene-editor) i.p.v. één gegroepeerde lijst.
   final bool separateCards;
+  /// Optioneel rechts van de kamerkop (bijv. Alles selecteren).
+  final Widget? titleTrailing;
 
   static const _cardGap = 6.0;
 
@@ -1515,18 +1518,26 @@ class SceneDeviceRoomSection extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(
                 left: 4,
+                right: titleTrailing != null ? 0 : 4,
                 bottom: phone ? 6 : 4,
                 top: phone ? 12 : 8,
               ),
-              child: Text(
-                title.toUpperCase(),
-                style: TextStyle(
-                  color: LuxeColors.inkSoft,
-                  fontSize: phone ? 11.5 : 10.5,
-                  letterSpacing: phone ? 1.6 : 2.0,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title.toUpperCase(),
+                      style: TextStyle(
+                        color: LuxeColors.inkSoft,
+                        fontSize: phone ? 11.5 : 10.5,
+                        letterSpacing: phone ? 1.6 : 2.0,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                  if (titleTrailing != null) titleTrailing!,
+                ],
               ),
             ),
           if (separateCards)
@@ -1566,13 +1577,55 @@ class SceneDeviceRoomSection extends StatelessWidget {
 
 /* ---------------------------- device picker --------------------------- */
 
-/// Returns a list of device IDs the user wants to add to the scene.
+bool _deviceInSceneBuildings(
+  HouseConfig config,
+  Device d,
+  Set<String>? buildingIds,
+) {
+  if (buildingIds == null || buildingIds.isEmpty || !config.usesBuildings) {
+    return true;
+  }
+  for (final id in buildingIds) {
+    if (config.deviceInBuilding(d, id)) return true;
+  }
+  return false;
+}
+
+List<Floor> _floorsForSceneBuildings(
+  HouseConfig config,
+  Set<String>? buildingIds,
+) {
+  if (buildingIds == null || buildingIds.isEmpty || !config.usesBuildings) {
+    return config.floors;
+  }
+  final scopes = {
+    for (final id in buildingIds)
+      if (config.scopedBuildingId(id) != null) id,
+  };
+  if (scopes.isEmpty) return config.floors;
+  return [
+    for (final f in config.floors)
+      if (scopes.contains(config.resolveBuildingId(f.buildingId))) f,
+  ];
+}
+
+/// Returns devices the user wants to add to the scene.
+///
+/// [buildingIds] beperkt de lijst tot die gebouwen (dashboard-scene per gebouw).
 Future<List<Device>?> pickDevicesForScene(
   BuildContext context, {
   required HouseConfig config,
   required Set<String> excludeIds,
+  Set<String>? buildingIds,
 }) async {
   final selected = <String>{};
+  final floors = _floorsForSceneBuildings(config, buildingIds);
+  bool keep(Device d) {
+    if (excludeIds.contains(d.id)) return false;
+    if (!_deviceInSceneBuildings(config, d, buildingIds)) return false;
+    return d.defaultSceneEntry() != null;
+  }
+
   return await showModalBottomSheet<List<Device>>(
     context: context,
     useSafeArea: true,
@@ -1610,8 +1663,7 @@ Future<List<Device>?> pickDevicesForScene(
                         Expanded(
                           child: Text(
                             'Kies apparaten',
-                            style:
-                                Theme.of(ctx).textTheme.displayMedium,
+                            style: Theme.of(ctx).textTheme.titleLarge,
                           ),
                         ),
                         Text(
@@ -1627,14 +1679,11 @@ Future<List<Device>?> pickDevicesForScene(
                       controller: scrollCtl,
                       padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
                       children: [
-                        for (final f in config.floors)
+                        for (final f in floors)
                           for (final r in f.rooms)
                             _RoomSection(
                               title: '${f.name} · ${r.name}',
-                              devices: r.devices.where((d) {
-                                if (excludeIds.contains(d.id)) return false;
-                                return d.defaultSceneEntry() != null;
-                              }).toList(),
+                              devices: r.devices.where(keep).toList(),
                               selected: selected,
                               onToggle: (id) => setState(() {
                                 if (selected.contains(id)) {
@@ -1643,19 +1692,31 @@ Future<List<Device>?> pickDevicesForScene(
                                   selected.add(id);
                                 }
                               }),
+                              onToggleAll: (ids, select) => setState(() {
+                                if (select) {
+                                  selected.addAll(ids);
+                                } else {
+                                  selected.removeAll(ids);
+                                }
+                              }),
                             ),
                         _RoomSection(
                           title: 'Algemeen',
-                          devices: config.globalDevices.where((d) {
-                            if (excludeIds.contains(d.id)) return false;
-                            return d.defaultSceneEntry() != null;
-                          }).toList(),
+                          devices:
+                              config.globalDevices.where(keep).toList(),
                           selected: selected,
                           onToggle: (id) => setState(() {
                             if (selected.contains(id)) {
                               selected.remove(id);
                             } else {
                               selected.add(id);
+                            }
+                          }),
+                          onToggleAll: (ids, select) => setState(() {
+                            if (select) {
+                              selected.addAll(ids);
+                            } else {
+                              selected.removeAll(ids);
                             }
                           }),
                         ),
@@ -1684,12 +1745,14 @@ Future<List<Device>?> pickDevicesForScene(
                                 ? null
                                 : () {
                                     final devices = [
-                                      for (final f in config.floors)
+                                      for (final f in floors)
                                         for (final r in f.rooms)
                                           for (final d in r.devices)
                                             if (selected.contains(d.id)) d,
                                       for (final d in config.globalDevices)
-                                        if (selected.contains(d.id)) d,
+                                        if (selected.contains(d.id) &&
+                                            keep(d))
+                                          d,
                                     ];
                                     Navigator.of(ctx).pop(devices);
                                   },
@@ -1723,17 +1786,30 @@ class _RoomSection extends StatelessWidget {
     required this.devices,
     required this.selected,
     required this.onToggle,
+    required this.onToggleAll,
   });
   final String title;
   final List<Device> devices;
   final Set<String> selected;
   final ValueChanged<String> onToggle;
+  final void Function(Iterable<String> ids, bool select) onToggleAll;
 
   @override
   Widget build(BuildContext context) {
     if (devices.isEmpty) return const SizedBox.shrink();
+    final ids = [for (final d in devices) d.id];
+    final allOn = ids.every(selected.contains);
     return SceneDeviceRoomSection(
       title: title,
+      titleTrailing: TextButton(
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          foregroundColor: allOn ? LuxeColors.inkSoft : LuxeColors.brassDeep,
+        ),
+        onPressed: () => onToggleAll(ids, !allOn),
+        child: Text(allOn ? 'Deselecteer' : 'Alles'),
+      ),
       children: [
         for (final d in devices)
           _DeviceCheckbox(
