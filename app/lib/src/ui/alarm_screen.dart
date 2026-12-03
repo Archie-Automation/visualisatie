@@ -272,6 +272,7 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
         FunctionScreenHeader(
           onBack: () => appBack(context),
           title: 'Alarm',
+          horizontalInset: hp,
         ),
         Expanded(
           child: SafeArea(
@@ -669,6 +670,8 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           onBack: () => appBack(context),
           title: current.name,
           subtitle: demo ? 'Democode $kDemoPin' : null,
+          // Zelfde breedte/start als het statusvenster eronder.
+          horizontalInset: hp,
           titleBar: multi
               ? _PartitionTitleBar(
                   name: current.name,
@@ -788,7 +791,7 @@ class _PartitionTitleBar extends StatelessWidget {
     final isPhone = context.isPhone;
     final titleFont = isPhone ? 16.0 : 18.0;
     final fill = LuxeChipChrome.tileFill(context, pressed: false);
-    final rim = LuxeBorders.solid(LuxeColors.ink.withValues(alpha: 0.16));
+    final rim = LuxeChipChrome.border(context, pressed: false);
 
     return Align(
       child: ConstrainedBox(
@@ -907,13 +910,12 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final cfg = _stateConfig(partition.state, dark: dark);
-    final fill = LuxeColors.surface.withValues(alpha: dark ? 0.34 : 0.46);
-    final rim = dark
-        ? LuxeColors.glassRim
-        : LuxeBorders.solid(LuxeColors.ink.withValues(alpha: 0.16));
+    // Zelfde chrome als sticky header / systeemtegels.
+    final fill = LuxeChipChrome.tileFill(context, pressed: false);
+    final rim = LuxeChipChrome.border(context, pressed: false);
     final discFill = Color.alphaBlend(
       cfg.color.withValues(alpha: dark ? 0.28 : 0.14),
-      LuxeColors.surface.withValues(alpha: dark ? 0.55 : 0.72),
+      fill,
     );
     final discRim = LuxeBorders.solid(
       cfg.color.withValues(alpha: dark ? 0.75 : 0.50),

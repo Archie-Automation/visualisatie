@@ -18,6 +18,7 @@ class FunctionScreenHeader extends StatelessWidget {
     this.titleLeading,
     this.titleTrailing,
     this.titleBar,
+    this.horizontalInset,
   });
 
   final VoidCallback onBack;
@@ -35,6 +36,9 @@ class FunctionScreenHeader extends StatelessWidget {
   /// When set, replaces the default title row (leading / title / trailing).
   final Widget? titleBar;
 
+  /// Left/right inset of the header card. Alarm: [hPad] (= statusvenster).
+  final double? horizontalInset;
+
   @override
   Widget build(BuildContext context) {
     final isPhone = context.isPhone;
@@ -45,6 +49,7 @@ class FunctionScreenHeader extends StatelessWidget {
     final inset = isPhone ? 12.0 : 16.0;
     return StickyHeaderSurface(
       height: context.roomStickyHeaderExtent,
+      horizontalInset: horizontalInset,
       child: Padding(
         padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
         child: Stack(

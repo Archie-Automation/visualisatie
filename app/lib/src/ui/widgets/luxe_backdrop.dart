@@ -113,9 +113,9 @@ class LuxeCanvas extends StatelessWidget {
   }
 }
 
-/// Sticky header: same perceived fill/rim as dashboard system tiles
-/// (Verlichting / Klimaat), rounded corners. [child] sits inside the tile
-/// (no status-bar padding — that is handled here).
+/// Sticky header: same fill/rim as dashboard system tiles (Verlichting /
+/// Klimaat), rounded corners. [child] sits inside the tile (no status-bar
+/// padding — that is handled here).
 class StickyHeaderSurface extends StatelessWidget {
   const StickyHeaderSurface({
     super.key,
@@ -129,31 +129,14 @@ class StickyHeaderSurface extends StatelessWidget {
   final double? height;
   final List<BoxShadow>? boxShadow;
 
-  /// Override left/right inset. Default = system device-tile list padding
-  /// (14 phone / 28 desktop) so the header lines up with those tegels.
+  /// Override left/right inset. Default = [listHPad] (apparaat-tegels).
   final double? horizontalInset;
 
   /// Outer gap above the card (below status bar) / below the card.
   static const double chromeV = 6;
 
   /// Zelfde horizontale start als apparaat-tegels in systeemschermen.
-  static double contentInset(BuildContext context) =>
-      context.isPhone ? 14.0 : 28.0;
-
-  /// Bake [LuxeChipChrome.tileFill] onto the canvas cream so the header
-  /// matches a Verlichting-tegel on the main field — not a different alpha
-  /// over the darker status-bar gradient strip.
-  static Color tileFillOpaque(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final p = Theme.of(context).extension<LuxePalette>() ??
-        (isDark ? LuxePalette.dark : LuxePalette.light);
-    final phoneLight = !isDark && context.isPhone;
-    final field = phoneLight ? LuxePalette.phoneCream : p.cream;
-    return Color.alphaBlend(
-      LuxeChipChrome.tileFill(context, pressed: false),
-      field,
-    );
-  }
+  static double contentInset(BuildContext context) => context.listHPad;
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +149,7 @@ class StickyHeaderSurface extends StatelessWidget {
       radius: radius,
       rimWidth: 1.25,
       rimColor: LuxeChipChrome.border(context, pressed: false),
-      fillColor: tileFillOpaque(context),
+      fillColor: LuxeChipChrome.tileFill(context, pressed: false),
       child: child,
     );
 

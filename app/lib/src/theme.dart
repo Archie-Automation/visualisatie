@@ -382,13 +382,20 @@ abstract final class LuxeChipChrome {
     return LuxeColors.surface.withValues(alpha: a);
   }
 
-  /// Scene-, systeem- en ruimtetegels, plus de headerknoppen.
-  /// Donker moet laag, anders valt de vulling weg tegen het veld.
-  /// Licht blijft bijna dicht: 40% op papier wordt een grijze waas.
-  /// De icoonvakjes ín een tegel gebruiken dit niet.
+  /// Scene-, systeem- en ruimtetegels, sticky headers, alarm-status.
+  ///
+  /// Opaque: translucent surface gebakken op canvas-cream, zodat header en
+  /// tegels dezelfde kleur houden (ook boven de statusbalk-gradient).
   static Color tileFill(BuildContext context, {required bool pressed}) {
-    if (!isDark(context)) return fill(context, pressed: pressed);
-    return LuxeColors.surface.withValues(alpha: pressed ? 0.58 : 0.40);
+    final dark = isDark(context);
+    final p = Theme.of(context).extension<LuxePalette>() ??
+        (dark ? LuxePalette.dark : LuxePalette.light);
+    final phoneLight = !dark && context.isPhone;
+    final field = phoneLight ? LuxePalette.phoneCream : p.cream;
+    final tint = dark
+        ? p.surface.withValues(alpha: pressed ? 0.58 : 0.40)
+        : p.surface.withValues(alpha: lightFill(pressed: pressed));
+    return Color.alphaBlend(tint, field);
   }
 
   static Color border(
