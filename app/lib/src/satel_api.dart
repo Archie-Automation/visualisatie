@@ -1254,9 +1254,11 @@ final satelServiceConfigProvider =
         SatelPartitionConfig(
           number: 1,
           name: 'Woning',
+          // Zelfde knoppen/quiet-defaults als live (Aanwezig stil, Afwezig piept).
           armModes: [
-            SatelArmMode(mode: 0, name: 'Volledig'),
-            SatelArmMode(mode: 2, name: 'Nacht'),
+            SatelArmMode(mode: 2, name: 'Aanwezig', quietExit: true),
+            SatelArmMode(mode: 0, name: 'Afwezig', quietExit: false),
+            SatelArmMode(mode: 3, name: 'Nacht', quietExit: true),
           ],
         ),
       ],
@@ -1649,7 +1651,10 @@ class DemoAlarm {
   }
 }
 
-const kDemoExitDelay = Duration(seconds: 8);
+/// Zelfde uitlooplengte als de aanname in [SatelEntryDelayLayer] (~30 s,
+/// waarvan de laatste 10 s snelle piepen) — anders springt demo meteen naar
+/// de snelle fase en klinkt het anders dan live Satel.
+const kDemoExitDelay = Duration(seconds: 30);
 
 SatelStatus demoAlarmStatus(
   SatelPartitionState partition, {
@@ -1672,6 +1677,8 @@ SatelStatus demoAlarmStatus(
       deviceType: type,
       violated: violated && !bypassed.contains(number),
       bypassed: bypassed.contains(number),
+      // Zonder partition denkt de UI dat Uitlezen+Opslaan nog moet.
+      partition: 1,
     );
   }
 
@@ -1703,10 +1710,21 @@ SatelStatus demoAlarmStatus(
     byRoom.putIfAbsent(item.room, () => []).add(item);
   }
 
+  final inExit = partition == SatelPartitionState.exitDelay;
+  final exitFinal = inExit &&
+      exitDeadline != null &&
+      !exitDeadline.difference(DateTime.now()).isNegative &&
+      exitDeadline.difference(DateTime.now()) <= const Duration(seconds: 10);
+
   return SatelStatus(
     connected: true,
     partitions: [
-      SatelPartitionInfo(number: 1, name: 'Woning', state: partition),
+      SatelPartitionInfo(
+        number: 1,
+        name: 'Woning',
+        state: partition,
+        exitFinal: exitFinal,
+      ),
     ],
     rooms: [
       for (final entry in byRoom.entries)

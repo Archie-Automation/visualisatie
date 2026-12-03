@@ -82,12 +82,8 @@ Future<void> runDemoScene(Ref ref, String sceneId) async {
     });
   }
 
-  if (sceneId == 'scn-welkom' ||
-      sceneId == 'scn-welcome' ||
-      scene.name.toLowerCase().contains('welkom')) {
-    DemoAlarm.instance.tryDisarm(skipPin: true);
-  }
 }
+
 
 Scene? _sceneById(HouseConfig cfg, String id) {
   for (final scene in cfg.scenes) {

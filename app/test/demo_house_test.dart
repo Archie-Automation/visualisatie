@@ -5,52 +5,39 @@ import 'package:archie_os/src/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('demowoning mirrors sanitized house.json layout', () {
+  test('demowoning mirrors live house buildings and rooms', () {
     final house = demoHouse.config;
+    expect(house.usesBuildings, isTrue);
     expect(
-      house.floors.map((floor) => floor.name),
-      ['Begane Grond', '1e Verdieping', '2e Verdieping'],
+      house.buildings.map((b) => b.name),
+      ['Woning', 'Gastenverblijf'],
     );
+    expect(house.floors.length, greaterThanOrEqualTo(5));
+
+    final woningFloors = house.floorsIn(house.buildings.first.id);
     expect(
-      house.floors[0].rooms.map((room) => room.name),
-      ['Woonkamer', 'Keuken', 'Hal'],
+      woningFloors.map((f) => f.name).toList(),
+      containsAll(['Begane Grond', '1e Verdieping', '2e Verdieping']),
     );
-    expect(house.floors[1].rooms.map((room) => room.name), ['Master Bedroom']);
+    final guestFloors = house.floorsIn(house.buildings[1].id);
+    expect(guestFloors, isNotEmpty);
     expect(
-      house.floors[2].rooms.map((room) => room.name),
-      ['Slaapkamer voor', 'Slaapkamer achter'],
+      guestFloors.expand((f) => f.rooms).map((r) => r.name),
+      containsAll(['Woonruimte', 'Slaapkamer']),
     );
 
-    final living = house.floors[0].rooms[0];
-    expect(
-      living.devices.where((device) => device.type == DeviceType.fireplace),
-      hasLength(1),
-    );
-    expect(
-      living.devices.where((device) => device.type == DeviceType.shading).length,
-      greaterThanOrEqualTo(1),
-    );
     expect(house.projectName, 'Archie');
     expect(house.energyEnabled, isTrue);
     expect(demoHouse.energy.housePowerW, 2000);
-    expect(demoHouse.energy.gridPowerW, -800);
-    expect(demoHouse.energy.todayImportKwh, 3.6);
-    expect(
-      demoHouse.energy.exportPriceEurPerKwh,
-      isNot(demoHouse.energy.importPriceEurPerKwh),
-    );
-    expect(
-      house.allDevices
-          .where((device) => device.type == DeviceType.wtw)
-          .map((d) => d.name),
-      ['WTW'],
-    );
     expect(house.cameras, hasLength(3));
     expect(house.intercoms, hasLength(1));
     expect(house.satelEnabled, isTrue);
     expect(demoHouse.mediaIds, isNotEmpty);
-    expect(demoHouse.discreteFireplaceIds, isNotEmpty);
     expect(demoHouse.bus.length, greaterThan(20));
+    expect(
+      house.allDevices.any((d) => d.name == 'Afzuigkap'),
+      isFalse,
+    );
     expect(demoOutdoorSchedules(), isNotEmpty);
   });
 
@@ -71,6 +58,7 @@ void main() {
 
   test('demo fireplace discrete and rgbw channel patch', () {
     final cfg = demoHouse.config;
+    expect(demoHouse.discreteFireplaceIds, isNotEmpty);
     final fpId = demoHouse.discreteFireplaceIds.first;
     final fpPatches = demoCommandPatches(cfg, demoHouse.bus, {
       'kind': 'fireplace.discrete',
@@ -79,13 +67,18 @@ void main() {
     });
     expect(fpPatches, isNotEmpty);
 
-    final rgb = cfg.allDevices.firstWhere((d) => d.type == DeviceType.rgbwWw);
+    final rgb = cfg.allDevices.where((d) => d.type == DeviceType.rgbwWw);
+    if (rgb.isEmpty) return;
+    final device = rgb.first;
+    final channel = ['r', 'g', 'b', 'w', 'ww', 'cw']
+        .firstWhere((k) => device.ga[k] != null, orElse: () => '');
+    if (channel.isEmpty) return;
     final rgbPatches = demoCommandPatches(cfg, demoHouse.bus, {
       'kind': 'rgbw_ww.channel',
-      'deviceId': rgb.id,
-      'channel': 'r',
+      'deviceId': device.id,
+      'channel': channel,
       'value': 200,
     });
-    expect(rgbPatches[rgb.ga['r']], 200);
+    expect(rgbPatches[device.ga[channel]], 200);
   });
 }

@@ -27,6 +27,7 @@ docker/.env
 # Per-huis configuratie: nooit in de repo. install.sh maakt house.json uit
 # house.empty.json; go2rtc.yaml wordt door de backend gegenereerd.
 config/house.json
+config/house.live.json
 docker/go2rtc/go2rtc.yaml
 
 # Runtime update-agent files

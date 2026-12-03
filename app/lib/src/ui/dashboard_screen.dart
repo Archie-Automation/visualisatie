@@ -1707,7 +1707,7 @@ Widget _header(
               if (isDemoToken(auth.token)) ...[
                 const SizedBox(height: 6),
                 Text(
-                  'Rondleiding · er wordt niets in een echte installatie geschakeld',
+                  'Demo',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: LuxeColors.inkSoft,
                       ),

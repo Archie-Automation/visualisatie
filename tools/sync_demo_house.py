@@ -7,9 +7,25 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "config" / "house.json"
+# Voorkeur: verse dump van de NUC (config/house.live.json), anders house.json.
+LIVE = ROOT / "config" / "house.live.json"
+SRC = LIVE if LIVE.is_file() else ROOT / "config" / "house.json"
 ASSET = ROOT / "app" / "assets" / "demo" / "house.json"
 DART = ROOT / "app" / "lib" / "src" / "demo" / "demo_house_json.dart"
+
+
+def _strip_demo_only(devices: list | None) -> list:
+    """Apparaten die in de echte woning mogen, maar niet in de demo."""
+    out: list = []
+    for d in devices or []:
+        if not isinstance(d, dict):
+            continue
+        name = (d.get("name") or "").strip().lower()
+        # Afzuigkap hoort niet in de prospect-demo.
+        if name == "afzuigkap" or d.get("id") == "dev-kitchen-hood":
+            continue
+        out.append(d)
+    return out
 
 
 def walk_devices(devices: list | None) -> None:
@@ -56,7 +72,9 @@ def main() -> None:
 
     for floor in data.get("floors") or []:
         for room in floor.get("rooms") or []:
+            room["devices"] = _strip_demo_only(room.get("devices"))
             walk_devices(room.get("devices"))
+    data["devices"] = _strip_demo_only(data.get("devices"))
     walk_devices(data.get("devices"))
 
     lutron = data.get("lutron")
@@ -124,8 +142,13 @@ def main() -> None:
         encoding="utf-8",
     )
 
+    print(f"source {SRC}")
     print(f"wrote {ASSET} ({ASSET.stat().st_size} bytes)")
     print(f"wrote {DART} ({DART.stat().st_size} bytes)")
+    print(
+        "buildings:",
+        [b.get("name") for b in data.get("buildings") or []],
+    )
     print("floors:", [f.get("name") for f in data.get("floors") or []])
     print(
         "rooms:",
