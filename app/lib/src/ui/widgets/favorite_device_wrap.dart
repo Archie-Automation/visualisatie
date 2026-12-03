@@ -4,9 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models.dart';
 import '../../theme.dart';
 import '../../user_favorite_shortcuts.dart';
-import 'device_card_scale.dart';
 
-/// Star under a device tile so it can sit on the dashboard Favorieten chip.
+/// Star to the right of a device tile (dashboard Favorieten).
 class FavoriteDeviceWrap extends ConsumerWidget {
   const FavoriteDeviceWrap({
     super.key,
@@ -24,70 +23,53 @@ class FavoriteDeviceWrap extends ConsumerWidget {
     final favOverrides = ref.watch(userFavoriteDevicesProvider);
     final isFav = effectiveDeviceFav(favOverrides, device);
 
-    final star = Align(
-      alignment: Alignment.centerRight,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () async {
-          final wasFav = isFav;
-          await toggleUserFavoriteDevice(ref, cfg, device.id, wasFav);
-          if (!context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                wasFav
-                    ? '${device.name} verwijderd uit favorieten.'
-                    : '${device.name} toegevoegd aan favorieten.',
-              ),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.only(top: 10, right: 2),
-          child: Semantics(
-            button: true,
-            label: isFav
-                ? 'Verwijder uit favorieten'
-                : 'Toevoegen aan favorieten',
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: LuxeColors.ink.withValues(alpha: 0.04),
-                border: Border.all(
-                  color: LuxeColors.ink.withValues(alpha: 0.18),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: child),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () async {
+            final wasFav = isFav;
+            await toggleUserFavoriteDevice(ref, cfg, device.id, wasFav);
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(
+                  wasFav
+                      ? '${device.name} verwijderd uit favorieten.'
+                      : '${device.name} toegevoegd aan favorieten.',
                 ),
               ),
-              child: Center(
-                child: _FavoriteStar(active: isFav, size: 22),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.only(left: 10),
+            child: Semantics(
+              button: true,
+              label: isFav
+                  ? 'Verwijder uit favorieten'
+                  : 'Toevoegen aan favorieten',
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: LuxeColors.ink.withValues(alpha: 0.04),
+                  border: Border.all(
+                    color: LuxeColors.ink.withValues(alpha: 0.18),
+                  ),
+                ),
+                child: Center(
+                  child: _FavoriteStar(active: isFav, size: 22),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-
-    final column = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        child,
-        star,
       ],
-    );
-
-    // Zelfde max-breedte als de device-kaart, anders hangt de ster rechts
-    // in de lijst terwijl de kaart smaller is (tablet/desktop).
-    final maxW = DeviceCardScale.listCardMaxWidth(context);
-    if (maxW.isInfinite) return column;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxW),
-        child: column,
-      ),
     );
   }
 }
