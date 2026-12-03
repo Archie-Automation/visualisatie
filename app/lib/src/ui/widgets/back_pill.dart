@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
-import '../responsive.dart';
 import 'device_card_scale.dart';
 import 'device_tile_shell.dart';
 
