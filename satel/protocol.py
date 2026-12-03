@@ -508,6 +508,10 @@ class SatelClient:
         # Per-mode armed/exit sets so the union stays accurate across modes.
         self._armed_by_cmd: dict[int, set[int]] = {}
         self._exit_by_cmd: dict[int, set[int]] = {}
+        # Laatst gekozen arm-modus per partitie (app/keypad via onze arm()).
+        # Paneelbitmasks 0x0A/0x0B/0x0C flikkeren tijdens de poll (mode 2 vóór
+        # mode 3) — sticky voorkomt kort “Aanwezig” na “Nacht”.
+        self._armed_mode_sticky: dict[int, int] = {}
 
     # ------------------------------------------------------------------
     # Public API
@@ -551,6 +555,7 @@ class SatelClient:
         for c in list(self._armed_by_cmd):
             self._armed_by_cmd[c].discard(partition)
         self._armed_by_cmd.setdefault(cmd, set()).add(partition)
+        self._armed_mode_sticky[partition] = mode
         self._rebuild_armed()
         self.state.partitions_entry.discard(partition)
         # Optimistic exit until 0x0F/0x10 poll confirms (or clears).
@@ -560,6 +565,7 @@ class SatelClient:
     def _apply_disarm_local(self, partition: int) -> None:
         for c in list(self._armed_by_cmd):
             self._armed_by_cmd[c].discard(partition)
+        self._armed_mode_sticky.pop(partition, None)
         self._rebuild_armed()
         self.state.partitions_entry.discard(partition)
         self.state.partitions_exit.discard(partition)
@@ -831,6 +837,7 @@ class SatelClient:
         self._buf = bytearray()
         self._armed_by_cmd.clear()
         self._exit_by_cmd.clear()
+        self._armed_mode_sticky.clear()
         # Stale Exit_Delay / Armed across reconnect kept the app beeping.
         self.state.clear()
         # A fresh encryption handler per connection (rolling counter resets).
@@ -1045,6 +1052,10 @@ class SatelClient:
         While a partition is still in exit delay the panel sometimes omits it
         from the armed-mode bitmasks for a poll or two. Keep the last known
         mode so the app can mute quiet-exit beeps without a gap.
+
+        Sticky arm mode wins while the partition is still armed/exiting: the
+        panel often reports mode 2 (Aanwezig) for a reply or two before mode 3
+        (Nacht) after a night arm.
         """
         modes: dict[int, int] = {}
         for cmd, parts in self._armed_by_cmd.items():
@@ -1054,10 +1065,16 @@ class SatelClient:
             for p in parts:
                 modes[p] = mode
         for p in self.state.partitions_exit:
-            if p not in modes:
-                prev = self.state.partitions_armed_mode.get(p)
-                if prev is not None:
-                    modes[p] = prev
+            prev = self.state.partitions_armed_mode.get(p)
+            if prev is not None:
+                # Exit: always keep the mode we armed with (bitmasks lag).
+                modes[p] = prev
+        for p, sticky in list(self._armed_mode_sticky.items()):
+            if p in modes or p in self.state.partitions_exit:
+                modes[p] = sticky
+            else:
+                # Paneel heeft uitgeschakeld (bijv. code op het bedienpaneel).
+                self._armed_mode_sticky.pop(p, None)
         self.state.partitions_armed = set(modes)
         self.state.partitions_armed_mode = modes
 

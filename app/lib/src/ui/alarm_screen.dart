@@ -524,6 +524,17 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   }
 
   String? _armModeLabel(SatelPartitionInfo p) {
+    // Gekozen knop wint: paneel rapporteert soms kort mode 2 (Aanwezig)
+    // vóór mode 3 (Nacht) tijdens/na uitloop.
+    final last = ref.watch(satelLastArmModeProvider)[p.number];
+    if (last != null && (p.isExitDelay || p.isArmed)) {
+      final named = _lastArmModeName[p.number];
+      if (named != null && named.isNotEmpty) return named;
+      for (final m in _armModesFor(p.number)) {
+        if (m.mode == last.mode) return m.name;
+      }
+      return satelArmModeDefaultName(last.mode);
+    }
     final mode = p.armedMode;
     if (mode != null) {
       for (final m in _armModesFor(p.number)) {
@@ -532,6 +543,20 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       return satelArmModeDefaultName(mode);
     }
     return _lastArmModeName[p.number];
+  }
+
+  void _syncLastArmWithStatus(SatelStatus status) {
+    final last = ref.read(satelLastArmModeProvider);
+    if (last.isEmpty && _lastArmModeName.isEmpty) return;
+    for (final p in status.partitions) {
+      if (!p.isDisarmed) continue;
+      if (_lastArmModeName.containsKey(p.number)) {
+        _lastArmModeName.remove(p.number);
+      }
+      if (last.containsKey(p.number)) {
+        ref.read(satelLastArmModeProvider.notifier).clear(p.number);
+      }
+    }
   }
 
   String _statusTitle(SatelPartitionInfo p) {
@@ -626,6 +651,10 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final status = ref.watch(satelStatusProvider);
     ref.watch(satelMainConfigProvider);
     ref.watch(satelServiceConfigProvider);
+    // Keypad/uit-schakelen: sticky knoplabel opruimen.
+    ref.listen<SatelStatus>(satelStatusProvider, (_, next) {
+      _syncLastArmWithStatus(next);
+    });
     final partitions = _resolvedPartitions(status);
     final hp = context.hPad;
     final pageCount = partitions.isEmpty ? 1 : partitions.length;

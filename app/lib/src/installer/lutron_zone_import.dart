@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../ui/widgets/function_screen_header.dart';
 import '../ui/widgets/luxe_backdrop.dart';
+import '../ui/widgets/luxe_form.dart';
 import 'installer_api.dart';
 
 /// Apparaattype dat een LEAP-zone in het huis wordt.
@@ -366,6 +367,7 @@ class _LutronZoneImportPageState extends State<_LutronZoneImportPage> {
               onBack: () => Navigator.pop(context),
               title: 'Zones in het huis zetten',
               subtitle: 'Lutron',
+              horizontalInset: LuxeListCard.hPad,
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),

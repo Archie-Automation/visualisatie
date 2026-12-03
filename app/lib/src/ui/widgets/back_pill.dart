@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
@@ -33,51 +35,79 @@ class HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side = sizeOf(context);
+    final wanted = sizeOf(context);
     final iconSize = DeviceCardScale.glyphSize(context);
     final radius = DeviceCardScale.iconRadius(context);
     final fill = LuxeChipChrome.tileFill(context, pressed: false);
     // Zelfde dikte als DeviceTileIconBadge (dimmer licht-icoon).
     const rimW = DeviceTileIconBadgeRim.width;
-
-    final visual = LuxeRimBox(
-      width: side,
-      height: side,
-      radius: radius,
-      rimWidth: rimW,
-      rimColor: LuxeChipChrome.border(context, pressed: false),
-      fillColor: fill,
-      shadows: const [
-        BoxShadow(
-          color: Color(0x14000000),
-          blurRadius: 8,
-          offset: Offset(0, 2),
-        ),
-      ],
-      child: Center(
-        child: Icon(icon, size: iconSize, color: LuxeColors.ink),
-      ),
-    );
-
-    final target = hitSize;
-    final button = target == null || target <= side
-        ? visual
-        : SizedBox(
-            width: target,
-            height: target,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: visual,
-            ),
-          );
+    final rimColor = LuxeChipChrome.border(context, pressed: false);
 
     return Semantics(
       button: true,
       label: tooltip ?? 'Terug',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: button,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Nooit platdrukken tot een rechthoek: side = min(wanted, maxW, maxH).
+          var side = wanted;
+          if (constraints.maxWidth.isFinite) {
+            side = math.min(side, constraints.maxWidth);
+          }
+          if (constraints.maxHeight.isFinite) {
+            side = math.min(side, constraints.maxHeight);
+          }
+
+          final visual = LuxeRimBox(
+            width: side,
+            height: side,
+            radius: math.min(radius, side / 2),
+            rimWidth: rimW,
+            rimColor: rimColor,
+            fillColor: fill,
+            shadows: const [
+              BoxShadow(
+                color: Color(0x14000000),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
+            child: Center(
+              child: Icon(
+                icon,
+                size: math.min(iconSize, side * 0.45),
+                color: LuxeColors.ink,
+              ),
+            ),
+          );
+
+          final target = hitSize;
+          final button = target == null || target <= side
+              ? visual
+              : SizedBox(
+                  width: math.min(
+                    target,
+                    constraints.maxWidth.isFinite
+                        ? constraints.maxWidth
+                        : target,
+                  ),
+                  height: math.min(
+                    target,
+                    constraints.maxHeight.isFinite
+                        ? constraints.maxHeight
+                        : target,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: visual,
+                  ),
+                );
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: button,
+          );
+        },
       ),
     );
   }

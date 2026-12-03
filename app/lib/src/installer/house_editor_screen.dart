@@ -3165,6 +3165,8 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               FunctionScreenHeader(
                 onBack: () => _onHeaderBack(wide: wide),
                 title: _headerTitle,
+                // Zelfde breedte als LuxeListCard-tegels eronder.
+                horizontalInset: LuxeListCard.hPad,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

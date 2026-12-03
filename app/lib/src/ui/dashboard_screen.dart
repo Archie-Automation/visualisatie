@@ -558,7 +558,10 @@ class _FloorBrowseHeader extends StatelessWidget {
         !kIsWeb &&
         defaultTargetPlatform == TargetPlatform.android;
     final top = MediaQuery.paddingOf(context).top;
-    final buildingBlock = showBuilding && !oneRow ? _scopeTileH + 8 : 0.0;
+    // Rijhoogte = terugknop (vierkant 56), niet de lagere scope-chips (48),
+    // anders wordt de knop platgedrukt tot 56×48.
+    const rowH = HeaderIconButton.size;
+    final buildingBlock = showBuilding && !oneRow ? rowH + 8 : 0.0;
     // Zelfde inspringing als de gebouwchip: knopbreedte plus tussenruimte.
     const backGap = 10.0;
     const floorGap = 20.0;
@@ -586,7 +589,7 @@ class _FloorBrowseHeader extends StatelessWidget {
           StickyHeaderSurface.chromeV +
           innerV +
           buildingBlock +
-          _scopeTileH +
+          rowH +
           innerV +
           StickyHeaderSurface.chromeV,
       child: Padding(
@@ -613,7 +616,7 @@ class _FloorBrowseHeader extends StatelessWidget {
                 children: [
                   if (showBuilding)
                     SizedBox(
-                      height: _scopeTileH,
+                      height: rowH,
                       child: Row(
                         children: [
                           HeaderIconButton(

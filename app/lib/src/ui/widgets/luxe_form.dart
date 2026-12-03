@@ -399,13 +399,17 @@ class LuxeAddRow extends StatelessWidget {
 class LuxeListCard extends StatelessWidget {
   const LuxeListCard({super.key, required this.child, this.padding});
 
+  /// Zelfde linker/rechter inset als instellingen- en installer-tegels.
+  /// Sticky headers op die schermen gebruiken deze waarde als [horizontalInset].
+  static const double hPad = 22;
+
   final Widget child;
   final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 5, 22, 9),
+      padding: const EdgeInsets.fromLTRB(hPad, 5, hPad, 9),
       child: GlassCard(
         padding: padding ?? const EdgeInsets.fromLTRB(16, 12, 14, 12),
         radius: 18,

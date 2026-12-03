@@ -30,6 +30,7 @@ import 'schedule_editor_sheet.dart';
 import 'knx_scene_learn_section.dart';
 import 'pairing_section.dart';
 import 'users_admin_section.dart';
+import 'widgets/back_pill.dart';
 import 'widgets/confirm_dialog.dart';
 import 'widgets/function_screen_header.dart';
 import 'widgets/glass_card.dart';
@@ -133,7 +134,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         children: [
           _header(auth),
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 4, 22, 12),
+            padding: const EdgeInsets.fromLTRB(
+                LuxeListCard.hPad, 4, LuxeListCard.hPad, 12),
             child: GlassCard(
               radius: 16,
               padding: EdgeInsets.zero,
@@ -349,6 +351,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           subtitle: topic == _SettingsTopic.tablet
               ? 'Alleen dit scherm'
               : null,
+          // Zelfde breedte als LuxeListCard / _SettingsCard-tegels.
+          horizontalInset: LuxeListCard.hPad,
           trailing: LuxeInfoIconButton(title: infoTitle, body: infoBody),
         ),
         Expanded(
@@ -399,7 +403,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _installerTile(BuildContext ctx, AuthState auth) {
     final locked = !auth.isInstaller;
     return Padding(
-      padding: EdgeInsets.fromLTRB(28, 8, 28, 8),
+      padding: const EdgeInsets.fromLTRB(
+          LuxeListCard.hPad, 8, LuxeListCard.hPad, 8),
       child: GlassCard(
         padding: const EdgeInsets.fromLTRB(24, 20, 16, 20),
         radius: 28,
@@ -455,10 +460,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Widget _header(AuthState auth) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 22, 8),
+      padding: const EdgeInsets.fromLTRB(
+          LuxeListCard.hPad, 12, LuxeListCard.hPad, 8),
       child: Row(
         children: [
-          _GlassBack(onTap: () => _popSettings(context)),
+          BackPill(onTap: () => _popSettings(context)),
           const SizedBox(width: 14),
           Text(
             'Instellingen',
@@ -2424,7 +2430,8 @@ class _SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 5, 22, 9),
+      padding: const EdgeInsets.fromLTRB(
+          LuxeListCard.hPad, 5, LuxeListCard.hPad, 9),
       child: GlassCard(
         padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
         radius: 18,
@@ -2593,24 +2600,3 @@ class _SettingsSectionTitle extends StatelessWidget {
   }
 }
 
-class _GlassBack extends StatelessWidget {
-  const _GlassBack({required this.onTap});
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-        child: LuxeRimBox(
-          width: 48,
-          height: 48,
-          radius: 14,
-          rimWidth: 1,
-          rimColor: LuxeColors.glassRim,
-          fillColor: LuxeChipChrome.tileFill(context, pressed: false),
-          shadows: LuxeShadows.soft,
-          child: Icon(Icons.arrow_back_ios_new,
-              size: 16, color: LuxeColors.ink),
-        ),
-    );
-  }
-}
