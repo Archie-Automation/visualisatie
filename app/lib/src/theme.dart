@@ -459,7 +459,8 @@ class LuxeRimBox extends StatelessWidget {
     // rim per chip jankt under scroll. Wall-tablet Impeller keeps the ring
     // painter to avoid grainy Border.all.
     if (kIsWeb || context.isPhone) {
-      final phone = context.isPhone;
+      // Altijd clippen: anders steekt content (bv. alarm-kleurstreep) buiten
+      // de ronde hoeken op telefoon.
       Widget body = DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: borderRadius,
@@ -467,13 +468,11 @@ class LuxeRimBox extends StatelessWidget {
           border: Border.all(color: opaqueRim, width: rimWidth),
           boxShadow: shadows,
         ),
-        child: phone
-            ? content
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(innerR),
-                clipBehavior: Clip.hardEdge,
-                child: content,
-              ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(innerR),
+          clipBehavior: Clip.hardEdge,
+          child: content,
+        ),
       );
       if (width != null || height != null) {
         body = SizedBox(width: width, height: height, child: body);
