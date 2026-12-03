@@ -373,10 +373,10 @@ abstract final class LuxeChipChrome {
       Theme.of(context).brightness == Brightness.dark;
 
   /// Light-mode glass alpha — canvas/honeycomb schemert erdoorheen.
-  static double lightFill({bool pressed = false}) => pressed ? 0.90 : 0.82;
+  static double lightFill({bool pressed = false}) => pressed ? 0.94 : 0.88;
 
   /// Dark-mode glass alpha — iets meer open dan light, geen dichte antraciet.
-  static double darkFill({bool pressed = false}) => pressed ? 0.82 : 0.70;
+  static double darkFill({bool pressed = false}) => pressed ? 0.88 : 0.80;
 
   static Color fill(BuildContext context, {required bool pressed}) {
     final a = isDark(context)
