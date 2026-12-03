@@ -17,7 +17,7 @@ class CameraLivePlayer extends ConsumerStatefulWidget {
   const CameraLivePlayer({
     super.key,
     required this.info,
-    this.fit = BoxFit.contain,
+    this.fit = BoxFit.cover,
     this.expand = false,
     this.onIntrinsicAspect,
   });
@@ -114,7 +114,8 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
       live = const SizedBox.shrink();
     }
 
-    // Still meteen, live eroverheen zodra WebRTC of HLS een beeld heeft.
+    // Still meteen (en die zet de stage-aspect), live eroverheen zonder
+    // de maat opnieuw te wijzigen zodra WebRTC/HLS pixels heeft.
     final picture = Stack(
       fit: StackFit.expand,
       children: [
@@ -125,6 +126,7 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
           expand: true,
           showLiveBadge: false,
           radius: 0,
+          onIntrinsicAspect: widget.onIntrinsicAspect,
         ),
         live,
       ],

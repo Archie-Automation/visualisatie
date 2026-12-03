@@ -97,9 +97,9 @@ void clearCameraFrameAspectCache() => _cameraFrameAspect.clear();
 bool _plausibleFrameAspect(double aspect) =>
     aspect.isFinite && aspect >= 0.2 && aspect <= 5;
 
-/// One fixed frame for snapshot and live. The size is decided before anything
-/// loads (last measured ratio of this camera, else [fallbackAspect]) and never
-/// changes while the view is open. Measurements only feed the next opening.
+/// Snapshot + live in één frame. Startgrootte = cache of [fallbackAspect].
+/// De eerste echte JPEG/stream-meting zet de maat meteen goed, daarna blijft
+/// die vast zodat live over de snapshot kan liggen zonder verspringing.
 class LiveVideoHuggingStage extends StatefulWidget {
   const LiveVideoHuggingStage({
     super.key,
@@ -122,11 +122,15 @@ class LiveVideoHuggingStage extends StatefulWidget {
 
 class _LiveVideoHuggingStageState extends State<LiveVideoHuggingStage> {
   late double _aspect;
+  bool _locked = false;
 
   @override
   void initState() {
     super.initState();
     _aspect = _initialAspect();
+    // Cache telt als al gemeten: live mag de maat niet meer wijzigen.
+    final id = widget.identity;
+    _locked = id != null && cachedCameraFrameAspect(id) != null;
   }
 
   @override
@@ -134,6 +138,8 @@ class _LiveVideoHuggingStageState extends State<LiveVideoHuggingStage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.identity != widget.identity) {
       _aspect = _initialAspect();
+      final id = widget.identity;
+      _locked = id != null && cachedCameraFrameAspect(id) != null;
     }
   }
 
@@ -147,6 +153,10 @@ class _LiveVideoHuggingStageState extends State<LiveVideoHuggingStage> {
     if (!_plausibleFrameAspect(aspect)) return;
     final id = widget.identity;
     if (id != null) rememberCameraFrameAspect(id, aspect);
+    if (_locked) return;
+    _locked = true;
+    if ((aspect - _aspect).abs() < 0.02) return;
+    setState(() => _aspect = aspect);
   }
 
   @override
@@ -155,8 +165,10 @@ class _LiveVideoHuggingStageState extends State<LiveVideoHuggingStage> {
       aspectRatio: _aspect,
       heroTag: widget.heroTag,
       factor: widget.factor,
+      // Geen zwarte letterbox: cover vult het frame; achtergrond alleen als
+      // er nog geen pixels zijn.
       child: ColoredBox(
-        color: Colors.black,
+        color: const Color(0xFF121212),
         child: widget.builder(_onIntrinsic),
       ),
     );

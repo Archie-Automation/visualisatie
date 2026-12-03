@@ -1675,14 +1675,27 @@ SatelStatus demoAlarmStatus(
     );
   }
 
+  // Zone-roomId's matchen de demowoning (= gesanitizede house.json).
   final zones = [
-    zone(1, 'Beweging woonkamer', 'Woonkamer', 'room-woonkamer', 'pir_beweging'),
-    zone(2, 'Raam keuken', 'Keuken', 'room-keuken', 'magneetcontact'),
-    zone(3, 'Achterdeur', 'Bijkeuken', 'room-bijkeuken', 'magneetcontact'),
-    zone(4, 'Raam slaapkamer 1', 'Slaapkamer 1', 'room-sl1', 'magneetcontact'),
-    zone(5, 'Raam slaapkamer 2', 'Slaapkamer 2', 'room-sl2', 'magneetcontact'),
-    zone(6, 'Raam slaapkamer 3', 'Slaapkamer 3', 'room-sl3', 'magneetcontact'),
-    zone(7, 'Beweging overloop', 'Overloop', 'room-overloop', 'pir_beweging'),
+    zone(1, 'Beweging woonkamer', 'Woonkamer', 'room-living', 'pir_beweging'),
+    zone(2, 'Raam keuken', 'Keuken', 'room-kitchen', 'magneetcontact'),
+    zone(3, 'Voordeur', 'Hal', 'room-hall', 'magneetcontact'),
+    zone(4, 'Raam master', 'Master Bedroom', 'room-master', 'magneetcontact'),
+    zone(5, 'Beweging hal', 'Hal', 'room-hall', 'pir_beweging'),
+    zone(
+      6,
+      'Raam slaapkamer voor',
+      'Slaapkamer voor',
+      'rm-14102114-516a-40cc-9446-c12eb823327b',
+      'magneetcontact',
+    ),
+    zone(
+      7,
+      'Raam slaapkamer achter',
+      'Slaapkamer achter',
+      'rm-268e7d26-b37c-422f-9f68-2e02fbcff842',
+      'magneetcontact',
+    ),
   ];
 
   final byRoom = <String, List<SatelZone>>{};

@@ -462,6 +462,10 @@
         },
         "name": { "type": "string" },
         "favorite": { "type": "boolean" },
+        "icon": {
+          "type": "string",
+          "description": "Icoon-sleutel voor switch_actuator (plug, pump, valve, …). Zie app kSwitchActuatorIconLabels."
+        },
         "systemId": {
           "type": "string",
           "description": "Systeemtegel op het startscherm (slug van een vaste tegel of houseSystems.id)."

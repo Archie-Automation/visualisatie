@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
 import '../energy_state.dart';
+import '../fireplace_virtual.dart';
 import '../media_api.dart';
 import '../models.dart';
 import '../satel_api.dart';
@@ -33,6 +34,10 @@ void registerDemoHooks() {
     _seedMedia(ref);
     ref.read(energyStateProvider.notifier).show(demoEnergyNow());
     DemoAlarm.instance.reset();
+    ref.read(fireplaceVirtualProvider.notifier).snapshot([
+      for (final id in demoHouse.discreteFireplaceIds)
+        {'deviceId': id, 'on': false},
+    ]);
   };
   demoCommandHook = (ref, command, readBus, writeBus) {
     _onCommand(ref, command, readBus, writeBus);
@@ -77,7 +82,9 @@ Future<void> runDemoScene(Ref ref, String sceneId) async {
     });
   }
 
-  if (sceneId == 'scn-welkom') {
+  if (sceneId == 'scn-welkom' ||
+      sceneId == 'scn-welcome' ||
+      scene.name.toLowerCase().contains('welkom')) {
     DemoAlarm.instance.tryDisarm(skipPin: true);
   }
 }
@@ -114,6 +121,14 @@ void _onCommand(
   }
   if (kind is String && kind.startsWith('media.')) {
     _applyMedia(ref, command);
+    return;
+  }
+  if (kind == 'fireplace.discrete') {
+    final id = command['deviceId'] as String?;
+    final action = command['action'] as String? ?? '';
+    if (id != null && (action == 'on' || action == 'off')) {
+      ref.read(fireplaceVirtualProvider.notifier).apply(id, action == 'on');
+    }
     return;
   }
   if (kind == 'wtw.press' && command['buttonId'] != 'boost') {

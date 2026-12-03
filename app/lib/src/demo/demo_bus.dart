@@ -89,6 +89,104 @@ Map<String, dynamic> demoCommandPatches(
       final pct = _flamePercent(flame, command['value']);
       put(flame['ga'] as String?, pct);
       put(flame['statusGa'] as String?, pct);
+    case 'fireplace.discrete':
+      // Pulse GA's: visueel geen latched bits; virtuele state zit in demo_effects.
+      final fp = device.raw['fireplace'];
+      final dl = fp is Map ? fp['discreteLevel'] : null;
+      if (dl is! Map) break;
+      final action = command['action'] as String? ?? '';
+      final node = dl[action];
+      if (node is Map) {
+        put(node['ga'] as String?, true);
+      }
+      if (action == 'on' || action == 'off') {
+        final onOff = fp is Map ? fp['onOff'] : null;
+        if (onOff is Map) {
+          final on = action == 'on';
+          put(onOff['ga'] as String?, on);
+          put(onOff['statusGa'] as String?, on);
+        }
+      }
+    case 'fan.on':
+      final fan = device.raw['fan'];
+      final onOff = fan is Map ? fan['onOff'] : null;
+      if (onOff is Map) {
+        _putBoth(put, onOff, command['on'] == true);
+      } else {
+        final on = command['on'] == true;
+        put(device.ga['switch'], on);
+        put(device.ga['switch_status'], on);
+      }
+    case 'fan.speed':
+      final fan = device.raw['fan'];
+      final speed = fan is Map ? fan['speed'] : null;
+      final value = command['value'] ?? command['percent'] ?? 0;
+      if (speed is Map) {
+        _putBoth(put, speed, value);
+      } else {
+        put(device.ga['speed'], value);
+        put(device.ga['speed_status'], value);
+      }
+    case 'fan.oscillate':
+      final fan = device.raw['fan'];
+      final osc = fan is Map ? fan['oscillate'] : null;
+      if (osc is Map) _putBoth(put, osc, command['on'] == true);
+    case 'fan.direction':
+      final fan = device.raw['fan'];
+      final dir = fan is Map ? fan['direction'] : null;
+      if (dir is Map) _putBoth(put, dir, command['reverse'] == true);
+    case 'fan.press':
+      final fan = device.raw['fan'];
+      final mv = fan is Map ? fan['mv'] : null;
+      final buttonId = command['buttonId'] as String? ?? '';
+      if (mv is Map && buttonId.isNotEmpty) {
+        final node = mv[buttonId];
+        if (node is Map) _putBoth(put, node, true);
+      }
+    case 'rgbw_ww.channel':
+      final ch = command['channel'] as String?;
+      final value = (command['value'] as num?)?.round().clamp(0, 255) ?? 0;
+      if (ch != null) put(device.ga[ch], value);
+    case 'rgbw_ww.composite':
+      put(device.ga['composite'], command['bytes'] ?? command['value']);
+    case 'rgbw_ww.rgb232':
+      put(device.ga['rgb232'], {
+        'red': command['red'] ?? 0,
+        'green': command['green'] ?? 0,
+        'blue': command['blue'] ?? 0,
+      });
+    case 'rgbw_ww.tunable_white':
+      final brightness =
+          (command['brightness'] as num?)?.round().clamp(0, 255) ?? 0;
+      final ratio =
+          ((command['warmCoolRatio'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0);
+      final cool = (brightness * ratio).round().clamp(0, 255);
+      final warm = (brightness - cool).clamp(0, 255);
+      put(device.ga['ww'], warm);
+      put(device.ga['cw'], cool);
+      put(device.ga['bright'], brightness);
+      put(device.ga['w'], brightness);
+    case 'universal.press':
+      final uni = device.raw['universal'];
+      final buttons = uni is Map ? uni['buttons'] : null;
+      final buttonId = command['buttonId'];
+      if (buttons is List) {
+        for (final b in buttons) {
+          if (b is! Map || b['id'] != buttonId) continue;
+          final on = command['on'] != false;
+          final action = on ? b['action'] : (b['actionOff'] ?? b['action']);
+          if (action is Map) {
+            put(action['ga'] as String?, action['value'] ?? on);
+          }
+          put(b['statusGa'] as String?, on);
+        }
+      }
+    case 'universal.level':
+      final uni = device.raw['universal'];
+      final level = uni is Map ? uni['level'] : null;
+      if (level is Map) {
+        _putBoth(put, level, command['value'] ?? command['percent'] ?? 0);
+      }
     case 'ac.on':
       final onOff = _acNode(device, 'onOff');
       if (onOff != null) _putBoth(put, onOff, command['on'] == true);

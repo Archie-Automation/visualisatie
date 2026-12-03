@@ -148,6 +148,8 @@ export interface LightSwitchDevice extends DeviceBase {
 /** KNX aan/uit zonder lamp-categorie (stekker, pomp, relais, …). */
 export interface SwitchActuatorDevice extends DeviceBase {
   type: "switch_actuator";
+  /** Icoon uit de schakelaar-set (plug, pump, valve, …). */
+  icon?: string;
   ga: LightSwitchGA;
 }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,11 +9,13 @@ import '../../device_control_specs.dart';
 import '../../fireplace_step_ranges.dart';
 import '../../media_api.dart';
 import '../../models.dart';
+import '../../room_control_category.dart';
 import '../../scene_entry.dart';
 import '../../shading_subtype_glyph.dart';
 import '../../theme.dart';
 import '../responsive.dart';
 import 'device_control_panel.dart';
+import 'rgb_pickers.dart';
 
 /// Apparaatnaam, optionele kamerlocatie en samenvatting in scene/tijdschema-editor.
 class SceneEntryHeader extends StatelessWidget {
@@ -1271,120 +1274,371 @@ class _MediaControls extends ConsumerWidget {
 
 /* ------------------------------ rgbw_ww ------------------------------ */
 
-const _rgbwChOrder = ['r', 'g', 'b', 'w', 'ww', 'cw'];
-
-class _RgbwWwSceneControls extends StatelessWidget {
+/// Zelfde bediening als de tegel: kleurenwiel of CW/WW + helderheid.
+class _RgbwWwSceneControls extends StatefulWidget {
   const _RgbwWwSceneControls({required this.entry, required this.onChanged});
   final RgbwWwEntry entry;
   final ValueChanged<SceneEntry> onChanged;
 
   @override
+  State<_RgbwWwSceneControls> createState() => _RgbwWwSceneControlsState();
+}
+
+class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
+  late double _hue;
+  late double _sat;
+  late double _val;
+  late double _warmCool;
+  late double _white;
+  /// true = RGB-wiel, false = CW/WW.
+  late bool _rgbMode;
+
+  RgbwWwEntry get entry => widget.entry;
+  Device get device => entry.device;
+
+  bool get _hasRgbGa =>
+      device.ga['r'] != null &&
+      device.ga['g'] != null &&
+      device.ga['b'] != null;
+  bool get _hasRgb232 => device.ga['rgb232'] != null;
+  bool get _hasRgb => _hasRgbGa || _hasRgb232 || entry.mode == 'rgb232';
+  bool get _hasW => device.ga['w'] != null;
+  bool get _hasWw => device.ga['ww'] != null;
+  bool get _hasCw => device.ga['cw'] != null;
+  bool get _hasTw =>
+      entry.mode == 'tunable_white' || _hasWw || _hasCw;
+  bool get _compositeAsRgb =>
+      entry.mode == 'composite' && entry.composite.length >= 3;
+
+  @override
+  void initState() {
+    super.initState();
+    _hydrate();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RgbwWwSceneControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.device.id != entry.device.id ||
+        oldWidget.entry.mode != entry.mode) {
+      _hydrate();
+    }
+  }
+
+  void _hydrate() {
+    _warmCool = 0.35;
+    _white = 0;
+    _rgbMode = _hasRgb || !_hasTw;
+
+    int ch(String k) => entry.channels[k] ?? 0;
+    int r = 0, g = 0, b = 0;
+    if (entry.mode == 'channels') {
+      r = ch('r');
+      g = ch('g');
+      b = ch('b');
+      _white = ch('w').toDouble();
+      final ww = ch('ww');
+      final cw = ch('cw');
+      final sum = ww + cw;
+      if (sum > 0) {
+        _warmCool = cw / sum;
+        _val = (sum / 255).clamp(0.0, 1.0);
+        if (!_hasRgb) _rgbMode = false;
+      }
+    } else if (entry.mode == 'composite' && entry.composite.length >= 3) {
+      r = entry.composite[0];
+      g = entry.composite[1];
+      b = entry.composite[2];
+    } else {
+      r = entry.red;
+      g = entry.green;
+      b = entry.blue;
+    }
+
+    if (r > 0 || g > 0 || b > 0) {
+      final hsv = HSVColor.fromColor(Color.fromARGB(255, r, g, b));
+      _hue = hsv.hue;
+      _sat = hsv.saturation;
+      _val = hsv.value.clamp(0.05, 1.0);
+      _rgbMode = true;
+    } else if (_rgbMode) {
+      _hue = 30;
+      _sat = 0.85;
+      _val = 0.7;
+    } else if (_val <= 0) {
+      _val = 0.7;
+    }
+  }
+
+  void _emitRgb() {
+    final c = HSVColor.fromAHSV(1, _hue, _sat, _val).toColor();
+    final ri = (c.r * 255).round().clamp(0, 255);
+    final gi = (c.g * 255).round().clamp(0, 255);
+    final bi = (c.b * 255).round().clamp(0, 255);
+    final wi = _white.round().clamp(0, 255);
+
+    if (entry.mode == 'channels') {
+      final next = Map<String, int>.from(entry.channels);
+      if (device.ga['r'] != null) next['r'] = ri;
+      if (device.ga['g'] != null) next['g'] = gi;
+      if (device.ga['b'] != null) next['b'] = bi;
+      if (device.ga['w'] != null) next['w'] = wi;
+      widget.onChanged(RgbwWwEntry(
+        device: device,
+        mode: entry.mode,
+        channels: next,
+        delayMs: entry.delayMs,
+      ));
+      return;
+    }
+    if (entry.mode == 'composite') {
+      final next = List<int>.from(
+        entry.composite.isEmpty
+            ? List<int>.filled(3, 0)
+            : entry.composite,
+      );
+      if (next.length < 3) {
+        next.addAll(List<int>.filled(3 - next.length, 0));
+      }
+      next[0] = ri;
+      next[1] = gi;
+      next[2] = bi;
+      widget.onChanged(RgbwWwEntry(
+        device: device,
+        mode: entry.mode,
+        composite: next,
+        delayMs: entry.delayMs,
+      ));
+      return;
+    }
+    widget.onChanged(RgbwWwEntry(
+      device: device,
+      mode: entry.mode,
+      red: ri,
+      green: gi,
+      blue: bi,
+      delayMs: entry.delayMs,
+    ));
+  }
+
+  void _emitTw() {
+    final bright = (_val * 255).round().clamp(0, 255);
+    final cool = (bright * _warmCool).round().clamp(0, 255);
+    final warm = (bright - cool).clamp(0, 255);
+    if (entry.mode == 'channels' || entry.mode == 'tunable_white') {
+      final next = Map<String, int>.from(entry.channels);
+      if (device.ga['ww'] != null) next['ww'] = warm;
+      if (device.ga['cw'] != null) next['cw'] = cool;
+      if (device.ga['w'] != null && !_hasWw && !_hasCw) {
+        next['w'] = bright;
+      }
+      // Geen RGB in TW-modus: kanalen op 0 houden als ze bestaan.
+      if (device.ga['r'] != null) next['r'] = 0;
+      if (device.ga['g'] != null) next['g'] = 0;
+      if (device.ga['b'] != null) next['b'] = 0;
+      widget.onChanged(RgbwWwEntry(
+        device: device,
+        mode: entry.mode == 'tunable_white' ? 'tunable_white' : 'channels',
+        channels: next,
+        delayMs: entry.delayMs,
+      ));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final mode = entry.mode;
-    if (mode == 'channels') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final k in _rgbwChOrder)
-            if (entry.device.ga[k] != null) ...[
-              _ValueSlider(
-                label: k.toUpperCase(),
-                value: (entry.channels[k] ?? 0).toDouble(),
-                min: 0,
-                max: 255,
-                suffix: '',
-                onChanged: (v) {
-                  final next = Map<String, int>.from(entry.channels);
-                  next[k] = v.round().clamp(0, 255);
-                  onChanged(RgbwWwEntry(
-                    device: entry.device,
-                    mode: mode,
-                    channels: next,
-                    delayMs: entry.delayMs,
-                  ));
+    final showToggle = _hasRgb && _hasTw;
+    final wheel = math.min(
+      180.0,
+      MediaQuery.sizeOf(context).width * 0.42,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showToggle) ...[
+          Row(
+            children: [
+              _modeChip(
+                context,
+                label: 'Kleur',
+                selected: _rgbMode,
+                onTap: () {
+                  setState(() => _rgbMode = true);
+                  _emitRgb();
                 },
               ),
-              const SizedBox(height: 4),
+              const SizedBox(width: 8),
+              _modeChip(
+                context,
+                label: 'CW / WW',
+                selected: !_rgbMode,
+                onTap: () {
+                  setState(() => _rgbMode = false);
+                  _emitTw();
+                },
+              ),
             ],
+          ),
+          const SizedBox(height: 12),
         ],
-      );
-    }
-    if (mode == 'composite') {
-      final list = entry.composite;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (int i = 0; i < list.length; i++) ...[
-            _ValueSlider(
+        if (_rgbMode && (_hasRgb || _compositeAsRgb)) ...[
+          Center(
+            child: HsvWheelPicker(
+              hue: _hue,
+              saturation: _sat,
+              diameter: wheel,
+              onChanged: (h, s) => setState(() {
+                _hue = h;
+                _sat = s;
+              }),
+              onChangeEnd: (h, s) {
+                setState(() {
+                  _hue = h;
+                  _sat = s;
+                });
+                _emitRgb();
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          _ValueSlider(
+            label: 'Helderheid',
+            value: _val * 100,
+            min: 0,
+            max: 100,
+            suffix: '%',
+            onChanged: (v) {
+              setState(() => _val = (v / 100).clamp(0.0, 1.0));
+              _emitRgb();
+            },
+          ),
+          if (_hasW) ...[
+            const SizedBox(height: 8),
+            LuxeGradientBar(
+              value: (_white / 255).clamp(0.0, 1.0),
+              label: 'Wit (W)',
+              colors: const [Colors.black, Colors.white],
+              onChanged: (v) => setState(() => _white = v * 255),
+              onChangeEnd: (v) {
+                setState(() => _white = v * 255);
+                _emitRgb();
+              },
+            ),
+          ],
+        ] else if (_hasTw || entry.mode == 'tunable_white') ...[
+          LuxeGradientBar(
+            value: _warmCool,
+            label: 'Kleurtemperatuur (warm → koud)',
+            colors: const [
+              Color(0xFFFF9A3C),
+              Color(0xFFFFEFCF),
+              Color(0xFFCCE8FF),
+            ],
+            onChanged: (v) => setState(() => _warmCool = v),
+            onChangeEnd: (v) {
+              setState(() => _warmCool = v);
+              _emitTw();
+            },
+            thumbColor: const Color(0xFFFFD88A),
+          ),
+          const SizedBox(height: 12),
+          _ValueSlider(
+            label: 'Helderheid',
+            value: _val * 100,
+            min: 0,
+            max: 100,
+            suffix: '%',
+            onChanged: (v) {
+              setState(() => _val = (v / 100).clamp(0.0, 1.0));
+              _emitTw();
+            },
+          ),
+        ] else if (entry.mode == 'composite') ...[
+          // Exotische composite zonder RGB-interpretatie: bytes als gradient.
+          for (int i = 0; i < entry.composite.length; i++) ...[
+            LuxeGradientBar(
+              value: entry.composite[i] / 255,
               label: 'B$i',
-              value: list[i].toDouble(),
-              min: 0,
-              max: 255,
-              suffix: '',
+              colors: const [Colors.black, Colors.white],
               onChanged: (v) {
-                final next = List<int>.from(list);
-                next[i] = v.round().clamp(0, 255);
-                onChanged(RgbwWwEntry(
-                  device: entry.device,
-                  mode: mode,
+                final next = List<int>.from(entry.composite);
+                next[i] = (v * 255).round().clamp(0, 255);
+                widget.onChanged(RgbwWwEntry(
+                  device: device,
+                  mode: entry.mode,
                   composite: next,
                   delayMs: entry.delayMs,
                 ));
               },
+              onChangeEnd: (_) {},
             ),
-            if (i < list.length - 1) const SizedBox(height: 4),
+            const SizedBox(height: 6),
           ],
+        ] else ...[
+          // Fallback: RGB232 zonder GA-detectie.
+          Center(
+            child: HsvWheelPicker(
+              hue: _hue,
+              saturation: _sat,
+              diameter: wheel,
+              onChanged: (h, s) => setState(() {
+                _hue = h;
+                _sat = s;
+              }),
+              onChangeEnd: (h, s) {
+                setState(() {
+                  _hue = h;
+                  _sat = s;
+                });
+                _emitRgb();
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+          _ValueSlider(
+            label: 'Helderheid',
+            value: _val * 100,
+            min: 0,
+            max: 100,
+            suffix: '%',
+            onChanged: (v) {
+              setState(() => _val = (v / 100).clamp(0.0, 1.0));
+              _emitRgb();
+            },
+          ),
         ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _ValueSlider(
-          label: 'R',
-          value: entry.red.toDouble(),
-          min: 0,
-          max: 255,
-          suffix: '',
-          onChanged: (v) => onChanged(RgbwWwEntry(
-                device: entry.device,
-                mode: mode,
-                red: v.round().clamp(0, 255),
-                green: entry.green,
-                blue: entry.blue,
-                delayMs: entry.delayMs)),
-        ),
-        const SizedBox(height: 4),
-        _ValueSlider(
-          label: 'G',
-          value: entry.green.toDouble(),
-          min: 0,
-          max: 255,
-          suffix: '',
-          onChanged: (v) => onChanged(RgbwWwEntry(
-                device: entry.device,
-                mode: mode,
-                red: entry.red,
-                green: v.round().clamp(0, 255),
-                blue: entry.blue,
-                delayMs: entry.delayMs)),
-        ),
-        const SizedBox(height: 4),
-        _ValueSlider(
-          label: 'B',
-          value: entry.blue.toDouble(),
-          min: 0,
-          max: 255,
-          suffix: '',
-          onChanged: (v) => onChanged(RgbwWwEntry(
-                device: entry.device,
-                mode: mode,
-                red: entry.red,
-                green: entry.green,
-                blue: v.round().clamp(0, 255),
-                delayMs: entry.delayMs)),
-        ),
       ],
+    );
+  }
+
+  Widget _modeChip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? LuxeColors.ink : LuxeColors.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? LuxeColors.ink : LuxeColors.line,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? LuxeColors.brassGlow : LuxeColors.ink,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1834,7 +2088,7 @@ class _DeviceCheckbox extends StatelessWidget {
 
   IconData get _icon => switch (device.type) {
         DeviceType.lightSwitch => Icons.lightbulb_outline,
-        DeviceType.switchActuator => Icons.power_outlined,
+        DeviceType.switchActuator => switchActuatorIconData(device),
         DeviceType.lightDimmer => Icons.lightbulb,
         DeviceType.rgbwWw => Icons.gradient,
         DeviceType.shading => Icons.blinds_outlined,

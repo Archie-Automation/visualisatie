@@ -2681,6 +2681,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'id': id,
           'name': 'Schakelaar',
           'type': 'switch_actuator',
+          'icon': kSwitchActuatorDefaultIcon,
           'ga': {'switch': '1/1/1'},
         };
       case 'light_dimmer':
@@ -8553,6 +8554,11 @@ class _DeviceForm extends StatelessWidget {
                   _ => null,
                 },
               ),
+              if (type == 'switch_actuator')
+                _SwitchActuatorIconSection(
+                  device: device,
+                  onChanged: onChanged,
+                ),
               if (shadingGa)
                 _ShadingLikeGaSection(device: device, onChanged: onChanged)
               else if (knxLight)
@@ -9565,6 +9571,112 @@ String? _gaDptHint(String role) {
     'actual_temp': 'DPT9.001',
   };
   return m[role];
+}
+
+class _SwitchActuatorIconSection extends StatelessWidget {
+  const _SwitchActuatorIconSection({
+    required this.device,
+    required this.onChanged,
+  });
+  final Map<String, dynamic> device;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = (device['icon'] as String?)?.trim() ?? '';
+    final current = kSwitchActuatorIconLabels.containsKey(raw)
+        ? raw
+        : kSwitchActuatorDefaultIcon;
+    final entries = kSwitchActuatorIconLabels.entries.toList();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LuxeInfoHeading(
+            title: 'Icoon',
+            infoTitle: 'Icoon schakelaar',
+            infoBody:
+                'Kies wat dit apparaat voorstelt (stekker, pomp, klep, …). '
+                'Geen lamp — dat hoort bij Licht.',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final e in entries)
+                _SwitchActuatorIconChip(
+                  iconKey: e.key,
+                  label: e.value,
+                  selected: e.key == current,
+                  onTap: () {
+                    device['icon'] = e.key;
+                    onChanged();
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SwitchActuatorIconChip extends StatelessWidget {
+  const _SwitchActuatorIconChip({
+    required this.iconKey,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String iconKey;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = universalIconData(iconKey);
+    final color = selected ? LuxeColors.brass : LuxeColors.ink;
+    final glyph = universalIconGlyph(iconKey, size: 18, color: color) ??
+        iconWidgetForData(data, size: 18, color: color);
+    return Material(
+      color: selected
+          ? LuxeColors.brass.withValues(alpha: 0.14)
+          : LuxeColors.surfaceDim.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? LuxeColors.brass : LuxeColors.line,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              glyph ?? Icon(data, size: 18, color: color),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: color,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _LightLikeGaSection extends StatelessWidget {

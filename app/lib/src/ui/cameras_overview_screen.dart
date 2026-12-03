@@ -164,7 +164,7 @@ class _CamerasOverviewScreenState extends ConsumerState<CamerasOverviewScreen> {
               fallbackAspect: info.aspectRatio,
               builder: (onAspect) => CameraLivePlayer(
                 info: info,
-                fit: BoxFit.contain,
+                fit: BoxFit.cover,
                 expand: true,
                 onIntrinsicAspect: onAspect,
               ),

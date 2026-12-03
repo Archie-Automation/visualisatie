@@ -68,7 +68,7 @@ class CameraScreen extends ConsumerWidget {
                       heroTag: 'cam-${info.id}',
                       builder: (onAspect) => CameraLivePlayer(
                         info: info,
-                        fit: BoxFit.contain,
+                        fit: BoxFit.cover,
                         expand: true,
                         onIntrinsicAspect: onAspect,
                       ),

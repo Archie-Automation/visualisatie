@@ -1,7 +1,7 @@
 name: archie_os
 description: Archie OS Smart Home client.
 publish_to: "none"
-version: 0.2.0+506
+version: 0.2.0+507
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -50,3 +50,4 @@ flutter:
     - assets/images/
     - assets/fonts/
     - assets/sounds/
+    - assets/demo/

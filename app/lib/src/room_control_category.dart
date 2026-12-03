@@ -222,6 +222,50 @@ const Map<String, IconData> kUniversalIconMap = {
 IconData universalIconData(String? name) =>
     kUniversalIconMap[name] ?? Icons.grid_view_rounded;
 
+/// Curated icons for `switch_actuator` (geen lamp — stekker, pomp, klep, …).
+/// Key = `device.icon` in house.json; value = Nederlandse label in de config.
+const Map<String, String> kSwitchActuatorIconLabels = {
+  'plug': 'Stekker',
+  'outlet': 'Stopcontact',
+  'power': 'Aan/uit',
+  'bolt': 'Relais / vermogen',
+  'pump': 'Pomp',
+  'valve': 'Klep',
+  'boiler': 'Boiler',
+  'hot_water': 'Warm water',
+  'water': 'Water',
+  'irrigation': 'Beregening',
+  'garden': 'Tuin',
+  'heater': 'Terrasverwarmer',
+  'terras_heater': 'Straalkachel',
+  'fireplace': 'Open haard',
+  'fan': 'Ventilator',
+  'ventilation': 'Ventilatie',
+  'pool': 'Zwembad',
+  'pool_cover': 'Zwembadafdekking',
+  'jetstream': 'Tegenstroom',
+  'ev_charger': 'Laadpaal',
+  'solar': 'Zonnepanelen',
+  'coffee': 'Koffiezetapparaat',
+  'circuit': 'Groep / bekabeling',
+  'switch_box': 'Schakelkast',
+  'tv': 'TV',
+  'speaker': 'Audio',
+  'gate': 'Hek',
+  'garage': 'Garage',
+};
+
+const String kSwitchActuatorDefaultIcon = 'plug';
+
+String switchActuatorIconKey(Device d) {
+  final raw = (d.raw['icon'] as String?)?.trim() ?? '';
+  if (raw.isNotEmpty && kUniversalIconMap.containsKey(raw)) return raw;
+  return kSwitchActuatorDefaultIcon;
+}
+
+IconData switchActuatorIconData(Device d) =>
+    universalIconData(switchActuatorIconKey(d));
+
 /// Max knoppen of schakelaars op één universele tegel.
 const kUniversalMaxButtons = 4;
 
@@ -416,7 +460,7 @@ class RoomSegment {
   factory RoomSegment.fromSwitchActuator(Device device) => RoomSegment._(
         slug: 'switch__${device.id}',
         labelUpper: device.name.toUpperCase(),
-        icon: Icons.power_outlined,
+        icon: switchActuatorIconData(device),
         devices: [device],
       );
 

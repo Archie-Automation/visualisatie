@@ -1,5 +1,4 @@
 ﻿import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -32,6 +31,7 @@ import 'device_control_panel.dart';
 import 'device_tile_shell.dart';
 import 'heater_icon.dart';
 import 'rgb_favorite_colors.dart';
+import 'rgb_pickers.dart';
 import 'tunable_white_icon.dart';
 import 'glass_card.dart';
 import 'media_tile.dart';
@@ -75,19 +75,34 @@ class _LightTileHeader extends StatelessWidget {
     required this.status,
     required this.on,
     required this.onChanged,
+    this.icon,
+    this.iconKey,
   });
 
   final String name;
   final String status;
   final bool on;
   final ValueChanged<bool> onChanged;
+  /// Vast icoon (lamp). Bij schakelaar: [iconKey] uit de config.
+  final IconData? icon;
+  final String? iconKey;
 
   @override
   Widget build(BuildContext context) {
+    final glyphSize = DeviceCardScale.glyphSize(context);
+    final color = on ? LuxeColors.brass : LuxeColors.ink;
+    final key = iconKey;
+    final data = icon ??
+        (key != null ? universalIconData(key) : Icons.lightbulb_outline);
+    final glyph = key == null
+        ? null
+        : (universalIconGlyph(key, size: glyphSize, color: color) ??
+            iconWidgetForData(data, size: glyphSize, color: color));
     return DeviceTileLayout.headerRow(
       context: context,
       leading: DeviceTileIconBadge(
-        icon: on ? Icons.lightbulb : Icons.lightbulb_outline,
+        icon: glyph == null ? data : null,
+        glyph: glyph,
         active: on,
         onTap: () => onChanged(!on),
       ),
@@ -119,6 +134,7 @@ class LightSwitchTile extends ConsumerWidget {
     final statusGA = device.ga['switch_status'] ?? device.ga['switch'];
     final v = statusGA == null ? null : bus.values[statusGA];
     final on = v == true || v == 1;
+    final isActuator = device.type == DeviceType.switchActuator;
 
     return DeviceTileShell(
       glow: on,
@@ -126,6 +142,10 @@ class LightSwitchTile extends ConsumerWidget {
         name: device.name,
         status: on ? 'Aan' : 'Uit',
         on: on,
+        icon: isActuator
+            ? null
+            : (on ? Icons.lightbulb : Icons.lightbulb_outline),
+        iconKey: isActuator ? switchActuatorIconKey(device) : null,
         onChanged: (x) {
           ref.read(busProvider.notifier).send({
             'kind': 'light.switch',
@@ -756,7 +776,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
   }
 
   Widget _whiteChannelRow(Device d, {required bool favorites}) {
-    final bar = _LuxeGradientBar(
+    final bar = LuxeGradientBar(
       value: _white / 255,
       label: 'Wit (W)',
       colors: const [Colors.black, Colors.white],
@@ -1026,7 +1046,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  _LuxeGradientBar(
+                                  LuxeGradientBar(
                                     value: _warmCool,
                                     label: 'Kleurtemperatuur (warm → koud)',
                                     colors: const [
@@ -1046,7 +1066,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
                               ),
                             )
                           : Center(
-                              child: _HsvWheelPicker(
+                              child: HsvWheelPicker(
                                 hue: _hue,
                                 saturation: _sat,
                                 diameter: wheel,
@@ -1126,7 +1146,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
             child: IgnorePointer(
               ignoring: !on,
               child: DeviceCardHero(
-                child: _HsvWheelPicker(
+                child: HsvWheelPicker(
                   hue: _hue,
                   saturation: _sat,
                   diameter: DeviceCardScale.colorWheelSize(context),
@@ -1193,7 +1213,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
           const SizedBox(height: 20),
 
           // CCT gradient strip (warm → cool)
-          _LuxeGradientBar(
+          LuxeGradientBar(
             value: _warmCool,
             label: 'Kleurtemperatuur (warm → koud)',
             colors: const [Color(0xFFFF9A3C), Color(0xFFFFEFCF), Color(0xFFCCE8FF)],
@@ -1260,7 +1280,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
                   ?.copyWith(color: LuxeColors.inkSoft)),
           const SizedBox(height: 12),
           for (int i = 0; i < n; i++)
-            _LuxeGradientBar(
+            LuxeGradientBar(
               value:  draft[i] / 255,
               label:  'B$i',
               colors: [Colors.black, LuxeColors.ink],
@@ -1314,318 +1334,7 @@ class _SequentialFade extends AnimatedWidget {
   }
 }
 
-// ── HSV Colour Wheel ──────────────────────────────────────────────────────────
 
-class _HsvWheelPicker extends StatefulWidget {
-  const _HsvWheelPicker({
-    required this.hue,
-    required this.saturation,
-    required this.onChanged,
-    required this.onChangeEnd,
-    this.diameter = 200,
-  });
-
-  final double hue;         // 0–360
-  final double saturation;  // 0–1
-  final void Function(double hue, double sat) onChanged;
-  final void Function(double hue, double sat) onChangeEnd;
-  final double diameter;
-
-  @override
-  State<_HsvWheelPicker> createState() => _HsvWheelPickerState();
-}
-
-class _HsvWheelPickerState extends State<_HsvWheelPicker> {
-  Offset? _down;
-  bool _moved = false;
-
-  void _handle(Offset local, bool isEnd) {
-    final r  = widget.diameter / 2;
-    final dx = local.dx - r;
-    final dy = local.dy - r;
-    final dist = math.sqrt(dx * dx + dy * dy);
-    final sat  = (dist / r).clamp(0.0, 1.0);
-    final angle = math.atan2(dy, dx);
-    final hue = (angle * 180 / math.pi + 360) % 360;
-    if (isEnd) {
-      widget.onChangeEnd(hue, sat);
-    } else {
-      widget.onChanged(hue, sat);
-    }
-  }
-
-  void _finish() {
-    final down = _down;
-    if (!_moved && down != null) {
-      _handle(down, true);
-    } else {
-      widget.onChangeEnd(widget.hue, widget.saturation);
-    }
-    _down = null;
-    _moved = false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RawGestureDetector(
-      behavior: HitTestBehavior.opaque,
-      gestures: <Type, GestureRecognizerFactory>{
-        _WheelPanRecognizer:
-            GestureRecognizerFactoryWithHandlers<_WheelPanRecognizer>(
-          () => _WheelPanRecognizer(),
-          (instance) {
-            instance
-              ..onDown = (d) {
-                _moved = false;
-                _down = d.localPosition;
-                _handle(d.localPosition, false);
-              }
-              ..onStart = (d) {
-                _moved = true;
-                _handle(d.localPosition, false);
-              }
-              ..onUpdate = (d) {
-                _moved = true;
-                _handle(d.localPosition, false);
-              }
-              ..onEnd = (_) => _finish();
-          },
-        ),
-      },
-      child: CustomPaint(
-        size: Size(widget.diameter, widget.diameter),
-        painter: _HsvWheelPainter(
-          hue:        widget.hue,
-          saturation: widget.saturation,
-        ),
-      ),
-    );
-  }
-}
-
-/// Wint de gesture-arena meteen, zodat een verticale sleep op de cirkel
-/// niet door de omsluitende lijst (iOS én Android) wordt opgegeten.
-class _WheelPanRecognizer extends PanGestureRecognizer {
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    super.addAllowedPointer(event);
-    resolve(GestureDisposition.accepted);
-  }
-}
-
-class _HsvWheelPainter extends CustomPainter {
-  _HsvWheelPainter({required this.hue, required this.saturation});
-  final double hue;
-  final double saturation;
-
-  // 12 hue stops + wrap-around (colours generated at compile-time)
-  static const _hueColors = [
-    Color(0xFFFF0000), // 0°   red
-    Color(0xFFFF8000), // 30°  orange
-    Color(0xFFFFFF00), // 60°  yellow
-    Color(0xFF80FF00), // 90°  chartreuse
-    Color(0xFF00FF00), // 120° green
-    Color(0xFF00FF80), // 150° spring green
-    Color(0xFF00FFFF), // 180° cyan
-    Color(0xFF0080FF), // 210° azure
-    Color(0xFF0000FF), // 240° blue
-    Color(0xFF8000FF), // 270° violet
-    Color(0xFFFF00FF), // 300° magenta
-    Color(0xFFFF0080), // 330° rose
-    Color(0xFFFF0000), // 360° red (close loop)
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r      = size.width / 2;
-    final center = Offset(r, r);
-    final rect   = Rect.fromCircle(center: center, radius: r);
-
-    // 1 — hue sweep gradient
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..shader = SweepGradient(colors: _hueColors).createShader(rect),
-    );
-
-    // 2 — white radial overlay (centre = white, edge = pure hue)
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [Colors.white, Colors.white.withValues(alpha: 0)],
-        ).createShader(rect),
-    );
-
-    // 3 — subtle outer dark ring
-    canvas.drawCircle(
-      center,
-      r - 1,
-      Paint()
-        ..color = const Color(0x30000000)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-
-    // 4 — picker indicator
-    final angle    = hue * math.pi / 180;
-    final pickerPos = center +
-        Offset(math.cos(angle) * saturation * r,
-               math.sin(angle) * saturation * r);
-    final indicatorColor =
-        HSVColor.fromAHSV(1, hue, saturation, 1).toColor();
-
-    canvas.drawCircle(pickerPos, 13, Paint()..color = Colors.white);
-    canvas.drawCircle(pickerPos, 11, Paint()..color = indicatorColor);
-    canvas.drawCircle(
-      pickerPos,
-      13,
-      Paint()
-        ..color = const Color(0x50000000)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_HsvWheelPainter old) =>
-      hue != old.hue || saturation != old.saturation;
-}
-
-// ── Luxe gradient bar (brightness / channel / CCT) ───────────────────────────
-
-class _LuxeGradientBar extends StatefulWidget {
-  const _LuxeGradientBar({
-    required this.value,
-    required this.colors,
-    required this.onChanged,
-    required this.onChangeEnd,
-    this.label,
-    this.thumbColor,
-    this.height = 22,
-  });
-
-  final double value;       // 0–1
-  final List<Color> colors; // gradient stops
-  final ValueChanged<double> onChanged;
-  final ValueChanged<double> onChangeEnd;
-  final String? label;
-  final Color?  thumbColor;
-  final double  height;
-
-  @override
-  State<_LuxeGradientBar> createState() => _LuxeGradientBarState();
-}
-
-class _LuxeGradientBarState extends State<_LuxeGradientBar> {
-  bool _dragging = false;
-
-  void _tap(double x, double w, bool end) {
-    final v = (x / w).clamp(0.0, 1.0);
-    if (end) {
-      widget.onChangeEnd(v);
-    } else {
-      widget.onChanged(v);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (widget.label != null)
-          Padding(
-            padding: EdgeInsets.only(bottom: 6),
-            child: Text(
-              widget.label!,
-              style: TextStyle(
-                color: LuxeColors.inkSoft,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ),
-        LayoutBuilder(
-          builder: (ctx, bc) {
-            final w = bc.maxWidth;
-            final h = widget.height;
-            final thumbR = h / 2 + 2;
-            final barLeft  = thumbR;
-            final barWidth = w - thumbR * 2;
-            final thumbX   = barLeft + widget.value * barWidth;
-
-            return GestureDetector(
-              onHorizontalDragStart: (_) => setState(() => _dragging = true),
-              onHorizontalDragUpdate: (e) => _tap(e.localPosition.dx - barLeft, barWidth, false),
-              onHorizontalDragEnd:   (_) {
-                setState(() => _dragging = false);
-                widget.onChangeEnd(widget.value);
-              },
-              onTapDown: (e) => _tap(e.localPosition.dx - barLeft, barWidth, true),
-              child: SizedBox(
-                width: w,
-                height: h + 8,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Track
-                    Positioned(
-                      left: barLeft,
-                      width: barWidth,
-                      child: Container(
-                        height: h,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(colors: widget.colors),
-                          borderRadius: BorderRadius.circular(h / 2),
-                          border: Border.all(
-                            color: LuxeColors.line,
-                            width: 0.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Thumb
-                    Positioned(
-                      left: thumbX - thumbR,
-                      child: AnimatedContainer(
-                        duration: _dragging
-                            ? Duration.zero
-                            : Duration(milliseconds: 80),
-                        width:  thumbR * 2,
-                        height: thumbR * 2,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: widget.thumbColor ?? Colors.white,
-                          border: Border.all(
-                            color: LuxeColors.ink.withValues(alpha: 0.18),
-                            width: 1.5,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x40000000),
-                              blurRadius: 6,
-                              offset: Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-/* --------------------------------------------------------------------- */
 /*  Lutron Homeworks → KNX (telnet monitoring + test)                    */
 /* --------------------------------------------------------------------- */
 
