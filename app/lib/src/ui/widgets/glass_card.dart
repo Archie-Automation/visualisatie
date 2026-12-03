@@ -48,19 +48,17 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = Theme.of(context).extension<LuxePalette>() ?? LuxeColors.active;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    // Light: zelfde luchtigheid als scene/systeem-chips (canvas doorschijnt).
-    final alpha = _useBackdropBlur
-        ? (isDark ? 0.88 : LuxeChipChrome.lightFill())
-        : (isDark ? 0.90 : LuxeChipChrome.lightFill());
-    final effectiveTint = tint ?? p.surface.withValues(alpha: alpha);
-    final highlight = p.glassHighlight;
+    // Zelfde vlakke tegelkleur als sticky headers / systeemchips — geen
+    // antraciet + top-gradient meer in dark mode.
+    final effectiveTint =
+        tint ?? LuxeChipChrome.tileFill(context, pressed: false);
 
-    Widget content;
-    if (context.isPhone) {
-      content = Padding(padding: padding, child: child);
-    } else {
+    Widget content = Padding(padding: padding, child: child);
+
+    // Lichte top-highlight alleen in light mode (subtiel papier-glans).
+    if (!context.isPhone && !isDark) {
+      final highlight = LuxeColors.glassHighlight;
       content = Stack(
         children: [
           Positioned(
@@ -69,7 +67,7 @@ class GlassCard extends StatelessWidget {
             right: 0,
             child: IgnorePointer(
               child: Container(
-                height: radius + (isDark ? 14 : 10),
+                height: radius + 10,
                 decoration: BoxDecoration(
                   borderRadius:
                       BorderRadius.vertical(top: Radius.circular(radius)),
@@ -85,7 +83,7 @@ class GlassCard extends StatelessWidget {
               ),
             ),
           ),
-          Padding(padding: padding, child: child),
+          content,
         ],
       );
     }
@@ -101,8 +99,8 @@ class GlassCard extends StatelessWidget {
     Widget card = border
         ? LuxeRimBox(
             radius: radius,
-            rimWidth: 1,
-            rimColor: LuxeBorders.solid(p.line),
+            rimWidth: 1.25,
+            rimColor: LuxeChipChrome.border(context, pressed: false),
             fillColor: effectiveTint,
             shadows: shadows,
             child: content,

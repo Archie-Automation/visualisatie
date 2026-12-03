@@ -131,6 +131,11 @@ class LuxeAccentIconWell extends StatelessWidget {
   }
 }
 
+/// Randdikte van status-icoon op device-tegels (dimmer licht-icoon e.d.).
+abstract final class DeviceTileIconBadgeRim {
+  static const double width = 1.5;
+}
+
 /// Responsive 56×56 status-icoon linksboven.
 ///
 /// Gouden/actieve rand via ondoorzichtige “ring” (outer fill + inner pad),
@@ -148,8 +153,6 @@ class DeviceTileIconBadge extends StatelessWidget {
   final Widget? glyph;
   final bool active;
   final VoidCallback? onTap;
-
-  static const double _rim = 1.5;
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +178,7 @@ class DeviceTileIconBadge extends StatelessWidget {
       width: size,
       height: size,
       radius: outerR,
-      rimWidth: _rim,
+      rimWidth: DeviceTileIconBadgeRim.width,
       rimColor: rimColor,
       fillColor: fillColor,
       child: Center(

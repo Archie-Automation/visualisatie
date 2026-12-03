@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../theme.dart';
 import '../responsive.dart';
-
-const _headerButtonRadius = 12.0;
+import 'device_card_scale.dart';
+import 'device_tile_shell.dart';
 
 /// Shared chrome for header icon buttons (back, refresh, …).
 ///
@@ -25,22 +25,28 @@ class HeaderIconButton extends StatelessWidget {
   /// Tikvlak groter dan het getekende vak. Het icoon en de rand blijven [size].
   final double? hitSize;
 
-  /// Matches floor-chip height (_FloorTabBar) and header glass buttons.
-  static const double size = 48;
+  /// Zelfde maat/radius/rand als het licht-icoon op een dimmertegel.
+  static double sizeOf(BuildContext context) =>
+      DeviceCardScale.iconBadgeSize(context);
+
+  /// Layout-constant (phone/tablet gelijk aan [DeviceCardScale.buttonSize]).
+  static const double size = 56;
 
   @override
   Widget build(BuildContext context) {
-    final isPhone = context.isPhone;
-    final iconSize = isPhone ? 20.0 : 22.0;
-
+    final box = sizeOf(context);
+    final iconSize = DeviceCardScale.glyphSize(context);
+    final radius = DeviceCardScale.iconRadius(context);
     final fill = LuxeChipChrome.tileFill(context, pressed: false);
+    // Zelfde dikte als DeviceTileIconBadge (dimmer licht-icoon).
+    const rimW = DeviceTileIconBadgeRim.width;
 
     final visual = LuxeRimBox(
-      width: size,
-      height: size,
-      radius: _headerButtonRadius,
-      rimWidth: 1,
-      rimColor: LuxeBorders.solid(LuxeColors.ink.withValues(alpha: 0.12)),
+      width: box,
+      height: box,
+      radius: radius,
+      rimWidth: rimW,
+      rimColor: LuxeChipChrome.border(context, pressed: false),
       fillColor: fill,
       shadows: const [
         BoxShadow(
@@ -90,8 +96,8 @@ class BackPill extends StatelessWidget {
       icon: Icons.arrow_back_ios_new,
       onTap: onTap,
       tooltip: 'Terug',
-      // Getekende knop blijft 48. Extra tikruimte zit rechts, boven en onder.
-      hitSize: 68,
+      // Getekende knop = dimmer-icoon (56). Extra tikruimte eromheen.
+      hitSize: 72,
     );
   }
 }
