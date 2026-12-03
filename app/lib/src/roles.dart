@@ -38,6 +38,7 @@ class HouseFunctionDef {
 
 const kHouseFunctionDefs = <HouseFunctionDef>[
   HouseFunctionDef('verlichting', 'Verlichting'),
+  HouseFunctionDef('schakelen', 'Schakelen'),
   HouseFunctionDef('klimaat', 'Klimaat'),
   HouseFunctionDef('zonwering', 'Zonwering'),
   HouseFunctionDef('ventilatie', 'Ventilatie'),
@@ -57,6 +58,8 @@ String functionSlugForDeviceType(String type) {
     case 'rgbw_ww':
     case 'lutron_homeworks':
       return 'verlichting';
+    case 'switch_actuator':
+      return 'schakelen';
     case 'climate':
     case 'ac':
       return 'klimaat';

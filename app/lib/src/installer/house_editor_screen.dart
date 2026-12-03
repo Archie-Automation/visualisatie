@@ -8342,6 +8342,7 @@ class _DeviceSystemTilePicker extends StatelessWidget {
             decoration: luxeFilledDecoration(
               helper:
                   'Op het startscherm onder Systemen. '
+                  'Schakelaar (geen lamp) valt standaard onder Schakelen. '
                   'Universeel en extra tegels: kies hier een tegel.',
             ),
             items: [

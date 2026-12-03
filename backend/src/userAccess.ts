@@ -3,6 +3,7 @@ import { isInstallerRole, isStaffRole, normalizeRole } from "./roles";
 
 export const HOUSE_FUNCTION_SLUGS = [
   "verlichting",
+  "schakelen",
   "klimaat",
   "zonwering",
   "ventilatie",
@@ -24,6 +25,8 @@ export function functionSlugForDeviceType(type: string): HouseFunctionSlug {
     case "rgbw_ww":
     case "lutron_homeworks":
       return "verlichting";
+    case "switch_actuator":
+      return "schakelen";
     case "climate":
     case "ac":
       return "klimaat";

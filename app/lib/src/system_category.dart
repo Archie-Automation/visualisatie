@@ -48,6 +48,12 @@ const kHouseSystems = <HouseSystem>[
     ],
   ),
   HouseSystem(
+    slug: 'schakelen',
+    name: 'Schakelen',
+    icon: Icons.power_outlined,
+    types: [DeviceType.switchActuator],
+  ),
+  HouseSystem(
     slug: 'klimaat',
     name: 'Klimaat',
     icon: Icons.thermostat_outlined,

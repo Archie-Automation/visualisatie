@@ -442,6 +442,7 @@
           "enum": [
             "light_switch",
             "light_dimmer",
+            "switch_actuator",
             "shading",
             "position_actuator",
             "climate",
@@ -1101,6 +1102,7 @@
               "enum": [
                 "light_switch",
                 "light_dimmer",
+                "switch_actuator",
                 "shading",
                 "position_actuator",
                 "climate",
