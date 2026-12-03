@@ -1758,6 +1758,7 @@ class _DeviceCheckbox extends StatelessWidget {
 
   IconData get _icon => switch (device.type) {
         DeviceType.lightSwitch => Icons.lightbulb_outline,
+        DeviceType.switchActuator => Icons.power_outlined,
         DeviceType.lightDimmer => Icons.lightbulb,
         DeviceType.rgbwWw => Icons.gradient,
         DeviceType.shading => Icons.blinds_outlined,

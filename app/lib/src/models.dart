@@ -7,6 +7,8 @@ import 'roles.dart';
 enum DeviceType {
   lightSwitch,
   lightDimmer,
+  /// KNX aan/uit zonder lamp-categorie (stekker, pomp, …).
+  switchActuator,
   rgbwWw,
   shading,
   positionActuator,
@@ -27,6 +29,7 @@ enum DeviceType {
   static DeviceType fromJson(String s) => switch (s) {
         'light_switch' => lightSwitch,
         'light_dimmer' => lightDimmer,
+        'switch_actuator' => switchActuator,
         'rgbw_ww' => rgbwWw,
         'shading' => shading,
         'position_actuator' => positionActuator,

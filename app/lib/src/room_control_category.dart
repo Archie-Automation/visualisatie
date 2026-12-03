@@ -412,6 +412,14 @@ class RoomSegment {
         devices: [device],
       );
 
+  /// Schakelaar (geen lamp): eigen kamertegel, niet onder Verlichting.
+  factory RoomSegment.fromSwitchActuator(Device device) => RoomSegment._(
+        slug: 'switch__${device.id}',
+        labelUpper: device.name.toUpperCase(),
+        icon: Icons.power_outlined,
+        devices: [device],
+      );
+
   /// Non-null for fixed categories; null for universal device segments.
   final RoomControlCategory? category;
   final String slug;
@@ -421,6 +429,8 @@ class RoomSegment {
 
   bool get isUniversal => category == null && slug.startsWith('universal');
   bool get isMelding => category == null && slug.startsWith('melding');
+  bool get isSwitchActuator =>
+      category == null && slug.startsWith('switch__');
 }
 
 /// Returns all segments for a room in display order:
@@ -435,12 +445,14 @@ List<RoomSegment> roomControlSegments(List<Device> devices) {
     if (list.isNotEmpty) out.add(RoomSegment.fromCategory(c, list));
   }
 
-  // Each universal / melding device gets its own segment.
+  // Each universal / melding / schakelaar device gets its own segment.
   for (final d in devices) {
     if (d.type == DeviceType.universal) {
       out.add(RoomSegment.fromUniversal(d));
     } else if (d.type == DeviceType.melding) {
       out.add(RoomSegment.fromMelding(d));
+    } else if (d.type == DeviceType.switchActuator) {
+      out.add(RoomSegment.fromSwitchActuator(d));
     }
   }
 

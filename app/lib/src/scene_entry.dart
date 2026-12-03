@@ -1028,6 +1028,7 @@ extension SceneEntryFactory on Device {
   SceneEntry? defaultSceneEntry() {
     switch (type) {
       case DeviceType.lightSwitch:
+      case DeviceType.switchActuator:
         return LightSwitchEntry(device: this, on: true);
       case DeviceType.lightDimmer:
         return LightDimmerEntry(device: this, on: true, percent: 60);
@@ -1120,6 +1121,7 @@ SceneEntry? tryParseEntry(Device device, List<SceneAction> actions) {
 
   switch (device.type) {
     case DeviceType.lightSwitch:
+    case DeviceType.switchActuator:
       final sw = pick(device.ga['switch_status'] ?? device.ga['switch']);
       if (sw == null) return null;
       return LightSwitchEntry(device: device, on: asBool(sw) ?? true);

@@ -40,6 +40,7 @@ import 'media_tile.dart';
 Widget deviceWidget(Device d) => DeviceCardListItem(
       child: switch (d.type) {
       DeviceType.lightSwitch => LightSwitchTile(device: d),
+      DeviceType.switchActuator => LightSwitchTile(device: d),
       DeviceType.lightDimmer => LightDimmerTile(device: d),
       DeviceType.rgbwWw => RgbwWwTile(device: d),
       DeviceType.shading => ShadingTile(device: d),

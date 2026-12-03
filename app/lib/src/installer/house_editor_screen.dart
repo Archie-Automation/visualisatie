@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,6 +87,7 @@ import 'voip_installer_section.dart';
 const _deviceTypesKnx = [
   'light_switch',
   'light_dimmer',
+  'switch_actuator',
   'rgbw_ww',
   'shading',
   'position_actuator',
@@ -127,7 +130,7 @@ const _deviceBusCategoryLabels = <DeviceBusCategory, String>{
 
 const _deviceBusCategoryHints = <DeviceBusCategory, String>{
   DeviceBusCategory.knx:
-      'Licht, zonwering, klimaat, haard, knoppaneel, ?',
+      'Licht, schakelaar, zonwering, klimaat, haard, knoppaneel',
   DeviceBusCategory.lutron:
       'Lampen, kleur/RGBW, gordijnen en keypad',
   DeviceBusCategory.audio: 'Sonos en Bluesound in een kamer',
@@ -239,6 +242,7 @@ Future<DeviceTypePick?> showPickGeneralDeviceTypeSheet(BuildContext context) {
 const _deviceTypeLabels = <String, String>{
   'light_switch': 'Licht (aan/uit)',
   'light_dimmer': 'Licht (dimmen)',
+  'switch_actuator': 'Schakelaar (geen lamp)',
   'rgbw_ww': 'RGB / W / WW (KNX)',
   'shading': 'Zonwering / gordijn',
   'position_actuator': 'Positie-aansturing (klep / raam)',
@@ -255,6 +259,11 @@ const _deviceTypeLabels = <String, String>{
   'melding': 'Meldingen / Alarmen monitor',
   'lutron_homeworks': 'Lutron Homeworks → KNX',
 };
+
+/// Vasthouden vóór slepen. Web: kort (muis); telefoon/tablet: standaard long-press.
+Duration get _deviceLongPressDragDelay => kIsWeb
+    ? const Duration(milliseconds: 120)
+    : kLongPressTimeout;
 
 class _DeviceTypePickerSheet extends StatefulWidget {
   const _DeviceTypePickerSheet({this.lockBus});
@@ -1206,8 +1215,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     if (!draggable) return button();
     return LongPressDraggable<_DeviceDrag>(
       data: drag,
+      delay: _deviceLongPressDragDelay,
       dragAnchorStrategy: pointerDragAnchorStrategy,
-      hapticFeedbackOnStart: true,
+      hapticFeedbackOnStart: !kIsWeb,
       feedback: _deviceDragFeedback(name),
       childWhenDragging: Opacity(opacity: 0.35, child: button()),
       child: button(),
@@ -1250,6 +1260,8 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _deviceCopyButton(device),
+            _roomPasteButton(fi, ri),
             _deviceMoveHandle(drag, name, compact: true, draggable: false),
             _rowTrash(
               tooltip: 'Apparaat verwijderen',
@@ -1270,8 +1282,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           hot: candidate.isNotEmpty,
           child: LongPressDraggable<_DeviceDrag>(
             data: drag,
+            delay: _deviceLongPressDragDelay,
             dragAnchorStrategy: pointerDragAnchorStrategy,
-            hapticFeedbackOnStart: true,
+            hapticFeedbackOnStart: !kIsWeb,
             feedback: _deviceDragFeedback(name),
             childWhenDragging: Opacity(opacity: 0.35, child: row()),
             child: row(),
@@ -1281,22 +1294,74 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     );
   }
 
-  Widget _roomPasteButton(int fi, int ri) {
+  Widget _deviceCopyButton(
+    Map<String, dynamic> device, {
+    bool compact = true,
+  }) {
+    return IconButton(
+      tooltip: 'Apparaat kopiëren',
+      visualDensity: compact ? VisualDensity.compact : null,
+      padding: compact ? EdgeInsets.zero : null,
+      constraints: compact
+          ? const BoxConstraints(minWidth: 36, minHeight: 36)
+          : null,
+      icon: const Icon(Icons.copy_outlined),
+      onPressed: () => _copyDevice(device),
+    );
+  }
+
+  Widget _roomPasteButton(int fi, int ri, {bool compact = true}) {
     final armed = _copiedDevice != null;
     final copiedName =
         armed ? _namedOr(_copiedDevice!, 'apparaat') : null;
     return IconButton(
       tooltip: armed
           ? 'Plak $copiedName in deze kamer'
-          : 'Plakken in deze kamer',
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          : 'Plakken in deze kamer (kopieer eerst een apparaat)',
+      visualDensity: compact ? VisualDensity.compact : null,
+      padding: compact ? EdgeInsets.zero : null,
+      constraints: compact
+          ? const BoxConstraints(minWidth: 36, minHeight: 36)
+          : null,
       icon: Icon(
         Icons.content_paste_outlined,
         color: armed ? LuxeColors.brass : null,
       ),
       onPressed: () => _pasteIntoRoom(fi, ri),
+    );
+  }
+
+  /// Lege kamer: plak + nieuw apparaat duidelijk zichtbaar.
+  Widget _emptyRoomDeviceActions(int fi, int ri, {bool rounded = false}) {
+    final armed = _copiedDevice != null;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(rounded ? 8 : 14, 4, rounded ? 8 : 14, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              armed
+                  ? 'Plak het gekopieerde apparaat, of voeg er een toe.'
+                  : 'Nog geen apparaat — kopieer ergens anders en plak hier.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          _roomPasteButton(fi, ri),
+          IconButton(
+            tooltip: 'Apparaat toevoegen',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            style: IconButton.styleFrom(
+              backgroundColor: LuxeColors.brassSoft,
+              foregroundColor: LuxeColors.brassDeep,
+              side: BorderSide(color: LuxeColors.brass.withValues(alpha: 0.85)),
+            ),
+            icon: const Icon(Icons.add_rounded),
+            onPressed: () => _addDeviceFromPicker(fi, ri),
+          ),
+        ],
+      ),
     );
   }
 
@@ -2611,6 +2676,13 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'type': 'light_switch',
           'ga': {'switch': '1/1/1'},
         };
+      case 'switch_actuator':
+        return {
+          'id': id,
+          'name': 'Schakelaar',
+          'type': 'switch_actuator',
+          'ga': {'switch': '1/1/1'},
+        };
       case 'light_dimmer':
         if (lutronLoad) {
           return _lutronLoadDevice(
@@ -3738,14 +3810,10 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       title: 'Apparaat',
       icon: Icons.tune_outlined,
       trailing: _roomPasteButton(fi, ri),
-      emptyText: devices.isEmpty ? 'Nog geen apparaat' : null,
+      emptyText: null,
       children: [
         if (devices.isEmpty)
-          _plusUnderTrash(
-            tooltip: 'Apparaat toevoegen',
-            onPressed: () => _addDeviceFromPicker(fi, ri),
-            rounded: true,
-          )
+          _emptyRoomDeviceActions(fi, ri, rounded: true)
         else
           for (var di = 0; di < devices.length; di++) ...[
             _deviceDragRow(
@@ -4571,19 +4639,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               trailing: _roomPasteButton(fi, ri),
             ),
           ),
-          if (devices.isEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-              child: Text(
-                'Nog geen apparaat',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-            _plusUnderTrash(
-              tooltip: 'Apparaat toevoegen',
-              onPressed: () => _addDeviceFromPicker(fi, ri),
-            ),
-          ],
+          if (devices.isEmpty) _emptyRoomDeviceActions(fi, ri),
           for (var di = 0; di < devices.length; di++) ...[
             if (di > 0) Divider(height: 1, color: LuxeColors.lineSoft),
             _deviceDragRow(
@@ -4651,29 +4707,22 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     final fi = _sel.fi;
     final ri = _sel.ri;
     final room = _roomList(fi)[ri];
-    final armed = _copiedDevice != null;
     return LuxeListCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const LuxeSectionTitle(
+          LuxeSectionTitle(
             icon: Icons.meeting_room_outlined,
             title: 'Kamer',
-            trailing: LuxeInfoIconButton(
-              title: 'Kamer',
-              body: 'Naam zoals in de app.',
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: armed ? LuxeColors.brass : null,
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: () => _pasteIntoRoom(fi, ri),
-              icon: const Icon(Icons.content_paste_outlined, size: 18),
-              label: const Text('Plak apparaat in deze kamer'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _roomPasteButton(fi, ri),
+                const LuxeInfoIconButton(
+                  title: 'Kamer',
+                  body: 'Naam zoals in de app.',
+                ),
+              ],
             ),
           ),
           _BoundStrField(
@@ -8357,7 +8406,9 @@ class _DeviceForm extends StatelessWidget {
         type == 'light_dimmer' ||
         type == 'rgbw_ww' ||
         type == 'shading';
-    final knxLight = (type == 'light_switch' || type == 'light_dimmer') &&
+    final knxLight = (type == 'light_switch' ||
+            type == 'light_dimmer' ||
+            type == 'switch_actuator') &&
         device['control'] != 'lutron';
     final shadingGa = type == 'position_actuator' ||
         (type == 'shading' && device['control'] != 'lutron');
@@ -8644,6 +8695,7 @@ class _DeviceForm extends StatelessWidget {
 IconData _deviceFormIcon(String type) => switch (type) {
       'light_switch' || 'light_dimmer' || 'rgbw_ww' =>
         Icons.lightbulb_outline,
+      'switch_actuator' => Icons.power_outlined,
       'shading' => Icons.blinds_outlined,
       'position_actuator' => Icons.sensor_window_outlined,
       'climate' => Icons.thermostat_outlined,
@@ -8669,7 +8721,7 @@ String _deviceConfigTitle(String type) => switch (type) {
     };
 
 String _deviceConfigSubtitle(String type) => switch (type) {
-      'light_switch' || 'light_dimmer' =>
+      'light_switch' || 'light_dimmer' || 'switch_actuator' =>
         'Zelfde velden als bij zonwering: schrijven, optioneel status, zoeken in de GA-catalogus.',
       'rgbw_ww' =>
         'Modus en groepadressen. Zoek elk adres in de geïmporteerde catalogus.',

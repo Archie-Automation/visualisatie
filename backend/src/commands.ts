@@ -338,7 +338,12 @@ export async function dispatch(
 
   switch (cmd.kind) {
     case "light.switch": {
-      if (device.type !== "light_switch" && device.type !== "light_dimmer" && device.type !== "rgbw_ww")
+      if (
+        device.type !== "light_switch" &&
+        device.type !== "light_dimmer" &&
+        device.type !== "rgbw_ww" &&
+        device.type !== "switch_actuator"
+      )
         throw new Error("device does not support switch");
       const lut = resolveLutronLoadOutput(device);
       if (lut) {
@@ -346,7 +351,7 @@ export async function dispatch(
         const percent = lutron.switchLevel(
           lut.integrationId,
           cmd.on,
-          device.type === "light_switch"
+          device.type === "light_switch" || device.type === "switch_actuator"
         );
         await lutron.setHomeworksOutputLevel(lut, percent);
         return;

@@ -3,6 +3,7 @@
 export type DeviceType =
   | "light_switch"
   | "light_dimmer"
+  | "switch_actuator"
   | "rgbw_ww"
   | "shading"
   | "position_actuator"
@@ -141,6 +142,12 @@ export interface LightSwitchDevice extends DeviceBase {
   lutronIntegrationId?: number;
   /** Legacy; gebruik `lutronIntegrationId`. */
   lutronOutput?: LutronLoadOutputBinding;
+  ga: LightSwitchGA;
+}
+
+/** KNX aan/uit zonder lamp-categorie (stekker, pomp, relais, …). */
+export interface SwitchActuatorDevice extends DeviceBase {
+  type: "switch_actuator";
   ga: LightSwitchGA;
 }
 
@@ -1383,6 +1390,7 @@ export interface LutronHomeworksDevice extends DeviceBase {
 export type Device =
   | LightSwitchDevice
   | LightDimmerDevice
+  | SwitchActuatorDevice
   | RgbwWwDevice
   | ShadingDevice
   | PositionActuatorDevice
