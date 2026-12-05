@@ -61,6 +61,7 @@ class ArmModeConfig(BaseModel):
 def _default_arm_modes() -> list["ArmModeConfig"]:
     return [
         ArmModeConfig(mode=2, name="Aanwezig", quiet_exit=True),
+        ArmModeConfig(mode=3, name="Nacht", quiet_exit=True),
         ArmModeConfig(mode=0, name="Afwezig", quiet_exit=False),
     ]
 

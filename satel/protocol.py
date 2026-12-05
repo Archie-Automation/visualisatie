@@ -28,8 +28,10 @@ Read commands (queried every poll cycle):
 Write commands:
   0x80-0x83  Arm partitions in mode 0-3   payload: usercode(8) + partitions(4)
   0x84       Disarm partitions            payload: usercode(8) + partitions(4)
+  0x85       Clear alarm                  payload: usercode(8) + partitions(4)
   0x86       Bypass zones                 payload: usercode(8) + zones(16)
   0x87       Unbypass zones               payload: usercode(8) + zones(16)
+  0xA0-0xA3  Force-arm partitions mode 0-3  (after 0xEF 0x11)
 
 Name dump (on demand, not polled):
   0xEE  Read device name   payload: type (1) + number (1)
@@ -144,7 +146,9 @@ NAME_TYPE_ZONE_WITH_PART = 5
 
 # Arm-mode write command per mode index (0-3).
 CMD_ARM_MODE = {0: 0x80, 1: 0x81, 2: 0x82, 3: 0x83}
+CMD_FORCE_ARM_MODE = {0: 0xA0, 1: 0xA1, 2: 0xA2, 3: 0xA3}
 CMD_DISARM        = 0x84
+CMD_CLEAR_ALARM   = 0x85
 CMD_ZONES_BYPASS  = 0x86
 CMD_ZONES_UNBYP   = 0x87
 
@@ -540,6 +544,16 @@ class SatelClient:
             self._apply_arm_local(partition, mode)
         return code
 
+    async def force_arm(self, pin: str, partition: int, mode: int = 0) -> int:
+        """Force-arm after panel returned 0xEF 0x11 (open zones / trouble)."""
+        mode = mode if mode in CMD_FORCE_ARM_MODE else 0
+        cmd = CMD_FORCE_ARM_MODE[mode]
+        payload = _encode_user_code(pin) + _le_bitmask([partition], 4)
+        code = await self._send_action(cmd, payload)
+        if code in (0x00, 0xFF):
+            self._apply_arm_local(partition, mode)
+        return code
+
     async def disarm(self, pin: str, partition: int) -> int:
         """Disarm a partition. Returns 0xEF result code (0x00 = ok)."""
         payload = _encode_user_code(pin) + _le_bitmask([partition], 4)
@@ -548,6 +562,15 @@ class SatelClient:
             # Don't wait for the next poll — clear exit/armed so the app
             # stops Exit_Delay beeps even if the follow-up PDU is slow.
             self._apply_disarm_local(partition)
+        return code
+
+    async def clear_alarm(self, pin: str, partition: int) -> int:
+        """Silence alarm without disarming. Returns 0xEF result code."""
+        payload = _encode_user_code(pin) + _le_bitmask([partition], 4)
+        code = await self._send_action(CMD_CLEAR_ALARM, payload)
+        if code in (0x00, 0xFF):
+            self.state.partitions_alarm.discard(partition)
+            self.state.partitions_fire.discard(partition)
         return code
 
     def _apply_arm_local(self, partition: int, mode: int) -> None:

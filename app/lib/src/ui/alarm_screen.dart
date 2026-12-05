@@ -1,8 +1,7 @@
-/// Dedicated alarm page: partition status, Arm/Disarm buttons, and a
-/// full master-list of all configured Satel zones.
+/// Dedicated alarm page: partition status, Arm/Disarm buttons, and zones.
 ///
-/// The arm/disarm PIN is stored server-side (set by the installer) and is
-/// never transmitted from the Flutter app — just press the button.
+/// User types a code on the keypad; arm/disarm/force/clear send that PIN
+/// (server-stored PIN is only a backend fallback).
 library;
 
 import 'dart:async';
@@ -349,10 +348,23 @@ class _AlarmBody extends ConsumerStatefulWidget {
   ConsumerState<_AlarmBody> createState() => _AlarmBodyState();
 }
 
+class _ForceArmOffer {
+  const _ForceArmOffer({
+    required this.partition,
+    required this.mode,
+    required this.pin,
+  });
+  final SatelPartitionInfo partition;
+  final SatelArmMode mode;
+  final String pin;
+}
+
 class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   String _pin = '';
   bool _busy = false;
   String? _feedback;
+  /// Na 0x11: één keer «Toch inschakelen» tonen (zelfde mode + code).
+  _ForceArmOffer? _forceOffer;
   /// Laatst gekozen inschakelmodus (per partitienummer).
   final Map<int, String> _lastArmModeName = {};
   late final PageController _pageCtrl;
@@ -375,12 +387,25 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
 
   void _digit(String d) {
     if (_pin.length >= _maxPinLen) return;
-    setState(() { _pin += d; _feedback = null; });
+    setState(() {
+      _pin += d;
+      _feedback = null;
+      _forceOffer = null;
+    });
   }
 
   void _backspace() {
     if (_pin.isEmpty) return;
-    setState(() => _pin = _pin.substring(0, _pin.length - 1));
+    setState(() {
+      _pin = _pin.substring(0, _pin.length - 1);
+      _forceOffer = null;
+    });
+  }
+
+  static bool _isForceArmableError(String? raw) {
+    final lower = (raw ?? '').toLowerCase();
+    // Exacte 0xEF 0x11-tekst uit satel/app.py — geen brede "storing"-match.
+    return lower.contains('open zones') || lower.contains('open zone');
   }
 
   /// Installer-config + live state; gefilterd op gebouw (actieve alarmen blijven).
@@ -476,7 +501,12 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     }
     final pin = _pin;
     final token = ref.read(authProvider).token;
-    setState(() => _lastArmModeName[partition.number] = mode.name);
+    setState(() {
+      _lastArmModeName[partition.number] = mode.name;
+      _forceOffer = null;
+      _busy = true;
+      _feedback = null;
+    });
     // Remember button quiet flag before HTTP so web/iPhone/Android mute
     // as soon as exit delay starts — no wait for armed_mode / config merge.
     ref.read(satelLastArmModeProvider.notifier).setArm(
@@ -485,16 +515,77 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           quietExit: mode.quietExit,
         );
     if (mode.quietExit) alarmDelayStop();
+    final result = await satelArm(
+      partition.number,
+      mode: mode.mode,
+      pin: pin,
+      token: token,
+    );
+    if (!mounted) return;
+    if (result.ok) {
+      setState(() {
+        _busy = false;
+        _pin = '';
+        _feedback = null;
+        _forceOffer = null;
+      });
+      HapticFeedback.lightImpact();
+      unawaited(ref.read(satelStatusProvider.notifier).refresh());
+      return;
+    }
+    ref.read(satelLastArmModeProvider.notifier).clear(partition.number);
+    if (_isForceArmableError(result.error)) {
+      // Code bewaren — gebruiker kan meteen «Toch inschakelen» kiezen.
+      setState(() {
+        _busy = false;
+        _forceOffer = _ForceArmOffer(
+          partition: partition,
+          mode: mode,
+          pin: pin,
+        );
+        _feedback =
+            'Open zones of storing. Los het op, of kies Toch inschakelen.';
+      });
+      HapticFeedback.heavyImpact();
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _pin = '';
+      _forceOffer = null;
+      _feedback = _friendlySatelError(result.error);
+    });
+    HapticFeedback.heavyImpact();
+  }
+
+  Future<void> _forceArmOffer() async {
+    final offer = _forceOffer;
+    if (offer == null || _busy) return;
+    final token = ref.read(authProvider).token;
+    setState(() {
+      _lastArmModeName[offer.partition.number] = offer.mode.name;
+      _busy = true;
+      _feedback = null;
+    });
+    ref.read(satelLastArmModeProvider.notifier).setArm(
+          offer.partition.number,
+          mode: offer.mode.mode,
+          quietExit: offer.mode.quietExit,
+        );
+    if (offer.mode.quietExit) alarmDelayStop();
     final ok = await _runAction(
-      () => satelArm(
-        partition.number,
-        mode: mode.mode,
-        pin: pin,
+      () => satelForceArm(
+        offer.partition.number,
+        mode: offer.mode.mode,
+        pin: offer.pin,
         token: token,
       ),
+      clearForceOffer: true,
     );
     if (!ok) {
-      ref.read(satelLastArmModeProvider.notifier).clear(partition.number);
+      ref
+          .read(satelLastArmModeProvider.notifier)
+          .clear(offer.partition.number);
       return;
     }
     if (mounted) {
@@ -519,6 +610,19 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       // Panel often already disarmed while HTTP was still waiting; don't keep
       // Exit_Delay audio until the next poll happens to clear state.
       alarmDelayStop();
+      unawaited(ref.read(satelStatusProvider.notifier).refresh());
+    }
+  }
+
+  Future<void> _clearAlarm(SatelPartitionInfo partition) async {
+    if (_pin.length < _minPinLen) return;
+    if (!(partition.isAlarm || partition.isFireAlarm)) return;
+    final pin = _pin;
+    final token = ref.read(authProvider).token;
+    final ok = await _runAction(
+      () => satelClearAlarm(partition.number, pin: pin, token: token),
+    );
+    if (ok && mounted) {
       unawaited(ref.read(satelStatusProvider.notifier).refresh());
     }
   }
@@ -574,8 +678,14 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
   }
 
   Future<bool> _runAction(
-      Future<({bool ok, String? error})> Function() action) async {
-    setState(() { _busy = true; _feedback = null; });
+    Future<({bool ok, String? error})> Function() action, {
+    bool clearForceOffer = true,
+  }) async {
+    setState(() {
+      _busy = true;
+      _feedback = null;
+      if (clearForceOffer) _forceOffer = null;
+    });
     final result = await action();
     if (!mounted) return false;
     setState(() {
@@ -583,6 +693,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       // Code legen (veiligheid); multi-partitie gebruikt lokale `pin` in caller.
       _pin = '';
       _feedback = result.ok ? null : _friendlySatelError(result.error);
+      if (clearForceOffer) _forceOffer = null;
     });
     if (result.ok) {
       HapticFeedback.lightImpact();
@@ -613,19 +724,40 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     return e;
   }
 
-  Future<void> _toggleBypass(SatelZone zone) =>
-      _bypassZones([zone], bypass: !zone.bypassed);
+  Future<void> _toggleBypass(
+    SatelZone zone, {
+    required bool partitionDisarmed,
+  }) {
+    if (!partitionDisarmed) {
+      setState(() => _feedback =
+          'Overbruggen/herstellen kan alleen als het alarm uit staat.');
+      return Future.value();
+    }
+    return _bypassZones(
+      [zone],
+      bypass: !zone.bypassed,
+      partitionDisarmed: partitionDisarmed,
+    );
+  }
 
   Future<void> _bypassZones(
     List<SatelZone> zones, {
     required bool bypass,
+    required bool partitionDisarmed,
   }) async {
     if (_busy || zones.isEmpty) return;
+    if (!partitionDisarmed) {
+      setState(() => _feedback = bypass
+          ? 'Overbruggen kan alleen als het alarm uit staat.'
+          : 'Herstellen kan alleen als het alarm uit staat.');
+      return;
+    }
     final pin = _pin.isNotEmpty ? _pin : null;
     final token = ref.read(authProvider).token;
     setState(() {
       _busy = true;
       _feedback = null;
+      _forceOffer = null;
     });
     final result = await satelBypass(
       zones.map((z) => z.zoneNumber).toList(),
@@ -730,6 +862,10 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                     partitions.isEmpty ? modes : _armModesFor(p.number);
                 final pageCanArm = p.isDisarmed || p.isExitDelay;
                 final pageCanDisarm = !p.isDisarmed;
+                final pageCanEditBypass = p.isDisarmed;
+                final pageCanClearAlarm = p.isAlarm || p.isFireAlarm;
+                final forceForPage = _forceOffer != null &&
+                    _forceOffer!.partition.number == p.number;
                 return SingleChildScrollView(
                   padding: EdgeInsets.symmetric(horizontal: hp),
                   child: Column(
@@ -745,7 +881,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                         pin: _pin,
                         busy: _busy,
                         feedback: _feedback,
-                        canConfirm: _pin.length >= _minPinLen,
+                        canConfirm: _pin.length >= _minPinLen || forceForPage,
                         onDigit: _digit,
                         onBackspace: _backspace,
                         actions: [
@@ -755,10 +891,22 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                                 label: m.name,
                                 onPressed: () => _armMode(m, p),
                               ),
+                          if (forceForPage)
+                            AlarmConfirmAction(
+                              label: 'Toch inschakelen',
+                              secondary: true,
+                              onPressed: _forceArmOffer,
+                            ),
                           if (pageCanDisarm)
                             AlarmConfirmAction(
                               label: 'Uitschakelen',
                               onPressed: () => _disarmPartition(p),
+                            ),
+                          if (pageCanClearAlarm)
+                            AlarmConfirmAction(
+                              label: 'Alarm wissen',
+                              secondary: true,
+                              onPressed: () => _clearAlarm(p),
                             ),
                         ],
                       ),
@@ -768,9 +916,16 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                         status: status,
                         partitionNumber: p.number,
                         busy: _busy,
-                        onToggleBypass: _toggleBypass,
-                        onBypassAll: (zones) =>
-                            _bypassZones(zones, bypass: true),
+                        canEditBypass: pageCanEditBypass,
+                        onToggleBypass: (z) => _toggleBypass(
+                          z,
+                          partitionDisarmed: pageCanEditBypass,
+                        ),
+                        onBypassAll: (zones) => _bypassZones(
+                          zones,
+                          bypass: true,
+                          partitionDisarmed: pageCanEditBypass,
+                        ),
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -1082,11 +1237,14 @@ class _ZoneDock extends StatefulWidget {
     required this.onToggleBypass,
     required this.onBypassAll,
     this.partitionNumber,
+    this.canEditBypass = true,
   });
 
   final SatelStatus status;
   final int? partitionNumber;
   final bool busy;
+  /// Satel: bypass/unbypass alleen bij uitgeschakelde partitie.
+  final bool canEditBypass;
   final void Function(SatelZone zone) onToggleBypass;
   final void Function(List<SatelZone> zones) onBypassAll;
 
@@ -1099,7 +1257,8 @@ class _ZoneDockState extends State<_ZoneDock> {
   bool _showAll = false;
 
   static const _alert = Color(0xFFD64545);
-  static const _amber = Color(0xFFB8860B);
+  /// Dark enough for light-mode cream; still readable on dark.
+  static const _amber = Color(0xFF8A6500);
 
   @override
   Widget build(BuildContext context) {
@@ -1148,12 +1307,25 @@ class _ZoneDockState extends State<_ZoneDock> {
                             '(partitie-koppeling ontbreekt)',
                       )
                     else ...[
-                      if (violated.length > 1)
+                      if (widget.canEditBypass && violated.length > 1)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: _BypassAllButton(
                             enabled: !widget.busy,
                             onTap: () => widget.onBypassAll(violated),
+                          ),
+                        ),
+                      if (!widget.canEditBypass &&
+                          (violated.isNotEmpty || bypassed.isNotEmpty))
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'Overbruggen of herstellen kan alleen als het alarm uit staat.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF8A6500),
+                            ),
                           ),
                         ),
                       if (violated.isNotEmpty) ...[
@@ -1167,6 +1339,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                           _ZoneRow(
                             zone: z,
                             busy: widget.busy,
+                            showBypassAction: widget.canEditBypass,
                             onToggleBypass: widget.onToggleBypass,
                           ),
                           const SizedBox(height: 6),
@@ -1184,6 +1357,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                           _ZoneRow(
                             zone: z,
                             busy: widget.busy,
+                            showBypassAction: widget.canEditBypass,
                             onToggleBypass: widget.onToggleBypass,
                           ),
                           const SizedBox(height: 6),
@@ -1195,6 +1369,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                           zones
                               .where((z) => !z.violated && !z.bypassed)
                               .toList(),
+                          showBypassAction: widget.canEditBypass,
                         ),
                       ],
                       if (zones.isNotEmpty) ...[
@@ -1248,6 +1423,10 @@ class _ZoneDockState extends State<_ZoneDock> {
       }
     }
     final alert = violated.isNotEmpty || needLink;
+    final bypassOnly = !alert && bypassed.isNotEmpty;
+    // Light cream canvas: low-alpha ink/amber washes disappear. Accent the
+    // chip when anything is wrong or deliberately bypassed.
+    final accent = alert ? _alert : (bypassOnly ? _amber : null);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1261,12 +1440,12 @@ class _ZoneDockState extends State<_ZoneDock> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: alert
-                ? _alert.withValues(alpha: 0.08)
+            color: accent != null
+                ? accent.withValues(alpha: 0.14)
                 : LuxeColors.ink.withValues(alpha: 0.04),
             border: Border.all(
-              color: alert
-                  ? _alert.withValues(alpha: 0.28)
+              color: accent != null
+                  ? accent.withValues(alpha: 0.45)
                   : LuxeColors.ink.withValues(alpha: 0.10),
             ),
           ),
@@ -1275,9 +1454,11 @@ class _ZoneDockState extends State<_ZoneDock> {
               Icon(
                 alert
                     ? Icons.warning_amber_rounded
-                    : Icons.sensors_outlined,
+                    : bypassOnly
+                        ? Icons.remove_circle_outline_rounded
+                        : Icons.sensors_outlined,
                 size: 18,
-                color: alert ? _alert : LuxeColors.inkSoft,
+                color: accent ?? LuxeColors.inkSoft,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1287,8 +1468,8 @@ class _ZoneDockState extends State<_ZoneDock> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: alert ? _alert : LuxeColors.inkSoft,
+                    fontWeight: FontWeight.w700,
+                    color: accent ?? LuxeColors.inkSoft,
                   ),
                 ),
               ),
@@ -1297,7 +1478,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                     ? Icons.keyboard_arrow_down_rounded
                     : Icons.keyboard_arrow_up_rounded,
                 size: 20,
-                color: LuxeColors.inkSoft,
+                color: accent ?? LuxeColors.inkSoft,
               ),
             ],
           ),
@@ -1306,7 +1487,10 @@ class _ZoneDockState extends State<_ZoneDock> {
     );
   }
 
-  List<Widget> _buildGrouped(List<SatelZone> zones) {
+  List<Widget> _buildGrouped(
+    List<SatelZone> zones, {
+    required bool showBypassAction,
+  }) {
     if (zones.isEmpty) return const [];
     final byRoom = <String, List<SatelZone>>{};
     for (final z in zones) {
@@ -1322,6 +1506,7 @@ class _ZoneDockState extends State<_ZoneDock> {
           _ZoneRow(
             zone: z,
             busy: widget.busy,
+            showBypassAction: showBypassAction,
             onToggleBypass: widget.onToggleBypass,
           ),
           const SizedBox(height: 6),
@@ -1374,7 +1559,7 @@ class _BypassAllButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const color = Color(0xFFB8860B);
+    const color = Color(0xFF8A6500);
     return SizedBox(
       width: double.infinity,
       height: 48,
@@ -1455,35 +1640,45 @@ class _ZoneRow extends StatelessWidget {
     required this.zone,
     required this.onToggleBypass,
     this.busy = false,
+    this.showBypassAction = true,
   });
   final SatelZone zone;
   final void Function(SatelZone zone) onToggleBypass;
   final bool busy;
+  final bool showBypassAction;
 
-  static const _amber = Color(0xFFB8860B);
+  /// Darker amber — readable on light cream; still fine on dark.
+  static const _amber = Color(0xFF8A6500);
 
   @override
   Widget build(BuildContext context) {
     final cfg = satelDeviceConfig(zone.deviceType, zone.violated);
+    // Herstel = bypass uitzetten → zone weer meedoen (alleen als alarm uit).
     final actionLabel = zone.bypassed ? 'Herstel' : 'Overbrug';
     final actionColor = zone.bypassed ? _amber : cfg.color;
     final room = zone.room.trim();
+    final statusColor = zone.bypassed
+        ? _amber
+        : zone.violated
+            ? cfg.color
+            : LuxeColors.inkSoft;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      padding: EdgeInsets.fromLTRB(12, 8, showBypassAction ? 8 : 12, 8),
       decoration: BoxDecoration(
         color: zone.bypassed
-            ? _amber.withValues(alpha: 0.07)
+            ? _amber.withValues(alpha: 0.16)
             : zone.violated
-                ? cfg.color.withValues(alpha: 0.07)
+                ? cfg.color.withValues(alpha: 0.10)
                 : LuxeColors.surfaceDim,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: zone.bypassed
-              ? _amber.withValues(alpha: 0.28)
+              ? _amber.withValues(alpha: 0.55)
               : zone.violated
-                  ? cfg.color.withValues(alpha: 0.28)
+                  ? cfg.color.withValues(alpha: 0.35)
                   : LuxeColors.line,
+          width: zone.bypassed ? 1.4 : 1,
         ),
       ),
       child: Row(
@@ -1492,10 +1687,18 @@ class _ZoneRow extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: cfg.color.withValues(alpha: zone.violated ? 0.15 : 0.07),
+              color: zone.bypassed
+                  ? _amber.withValues(alpha: 0.18)
+                  : cfg.color.withValues(alpha: zone.violated ? 0.15 : 0.07),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(cfg.icon, size: 18, color: cfg.color),
+            child: Icon(
+              zone.bypassed
+                  ? Icons.remove_circle_outline_rounded
+                  : cfg.icon,
+              size: 18,
+              color: zone.bypassed ? _amber : cfg.color,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1525,39 +1728,44 @@ class _ZoneRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    color: LuxeColors.inkSoft,
+                    fontWeight:
+                        zone.bypassed ? FontWeight.w700 : FontWeight.w400,
+                    color: statusColor,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Material(
-            color: actionColor.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
+          if (showBypassAction) ...[
+            const SizedBox(width: 8),
+            Material(
+              color: actionColor.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(12),
-              onTap: busy ? null : () => onToggleBypass(zone),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 96, minHeight: 40),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    child: Text(
-                      actionLabel,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: busy
-                            ? actionColor.withValues(alpha: 0.4)
-                            : actionColor,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: busy ? null : () => onToggleBypass(zone),
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minWidth: 96, minHeight: 40),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Center(
+                      child: Text(
+                        actionLabel,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: busy
+                              ? actionColor.withValues(alpha: 0.4)
+                              : actionColor,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

@@ -7,10 +7,13 @@ class AlarmConfirmAction {
   const AlarmConfirmAction({
     required this.label,
     required this.onPressed,
+    this.secondary = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
+  /// Minder nadruk — contextuele acties (force-arm, alarm wissen).
+  final bool secondary;
 }
 
 /// Codepaneel: neutrale pin-punten en knoppen (geen rood/groen tijdens intoetsen).
@@ -109,12 +112,13 @@ class _ConfirmButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = canConfirm && !busy && action.onPressed != null;
+    final secondary = action.secondary;
+    final accent = secondary ? LuxeColors.inkSoft : LuxeColors.brass;
 
     return SizedBox(
       width: double.infinity,
-      height: 54,
+      height: secondary ? 48 : 54,
       child: Material(
-        // Zelfde vulkleur altijd; alleen gouden rand als de code lang genoeg is.
         color: LuxeColors.surfaceDim,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
@@ -125,8 +129,10 @@ class _ConfirmButton extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: enabled ? LuxeColors.brass : LuxeColors.line,
-                width: enabled ? 2 : 1,
+                color: enabled
+                    ? (secondary ? LuxeColors.line : LuxeColors.brass)
+                    : LuxeColors.line,
+                width: enabled && !secondary ? 2 : 1,
               ),
             ),
             alignment: Alignment.center,
@@ -136,7 +142,7 @@ class _ConfirmButton extends StatelessWidget {
                     height: 22,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.5,
-                      color: LuxeColors.brass,
+                      color: accent,
                     ),
                   )
                 : Text(
@@ -145,9 +151,9 @@ class _ConfirmButton extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: secondary ? 14 : 15,
                       fontWeight: FontWeight.w700,
-                      color: LuxeColors.ink,
+                      color: enabled ? LuxeColors.ink : LuxeColors.inkSoft,
                     ),
                   ),
           ),

@@ -7,8 +7,11 @@ POST /satel/config       — Store a new config and hot-reload.
 POST /satel/pin          — Set or overwrite the stored arm/disarm PIN (write-only).
 GET  /satel/status       — Partition states, room sensors, zone list.
 GET  /satel/discover     — Dump partition + zone names from the panel (DLOADX).
-POST /satel/arm          — Arm one partition   (body: {partition}).
-POST /satel/disarm       — Disarm one partition (body: {partition}).
+POST /satel/arm          — Arm one partition   (body: {partition, mode, pin?}).
+POST /satel/force-arm    — Force-arm after 0x11 (body: {partition, mode, pin?}).
+POST /satel/disarm       — Disarm one partition (body: {partition, pin?}).
+POST /satel/clear-alarm  — Clear alarm, stay armed (body: {partition, pin?}).
+POST /satel/bypass       — Bypass/unbypass zones (body: {zones, bypass, pin?}).
 
 Run with:
     uvicorn satel.app:app --host 0.0.0.0 --port 8001 --reload
@@ -543,6 +546,36 @@ async def post_disarm(body: _ActionBody) -> None:
     pin = _resolve_pin(body.pin)
     try:
         code = await _client.disarm(pin, body.partition)
+    except ConnectionError:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail="Satel not connected.")
+    _raise_for_ef_result(code)
+
+
+@app.post("/satel/force-arm", status_code=status.HTTP_204_NO_CONTENT,
+          summary="Force-arm after open zones / trouble (ETHM 0xA0–0xA3).")
+async def post_force_arm(body: _ActionBody) -> None:
+    if _config is None or _client is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Satel not configured.")
+    pin = _resolve_pin(body.pin)
+    try:
+        code = await _client.force_arm(pin, body.partition, body.mode)
+    except ConnectionError:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail="Satel not connected.")
+    _raise_for_ef_result(code)
+
+
+@app.post("/satel/clear-alarm", status_code=status.HTTP_204_NO_CONTENT,
+          summary="Clear alarm siren without disarming (ETHM 0x85).")
+async def post_clear_alarm(body: _ActionBody) -> None:
+    if _config is None or _client is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Satel not configured.")
+    pin = _resolve_pin(body.pin)
+    try:
+        code = await _client.clear_alarm(pin, body.partition)
     except ConnectionError:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
                             detail="Satel not connected.")

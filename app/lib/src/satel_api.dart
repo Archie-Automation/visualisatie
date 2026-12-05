@@ -314,6 +314,7 @@ class SatelArmMode {
 /// Standaard knoppen op het bedienpaneel (per partitie).
 const kDefaultSatelArmModes = <SatelArmMode>[
   SatelArmMode(mode: 2, name: 'Aanwezig', quietExit: true),
+  SatelArmMode(mode: 3, name: 'Nacht', quietExit: true),
   SatelArmMode(mode: 0, name: 'Afwezig', quietExit: false),
 ];
 
@@ -331,8 +332,10 @@ bool satelArmModeDefaultQuietExit(int mode) => mode == 2 || mode == 3;
 
 /// Uitleg voor de installateur (DLOADX-gedrag).
 String satelArmModeDescription(int mode) => switch (mode) {
-      0 => 'Mode 0 — alles inschakelen (volledig / weg)',
-      1 => 'Mode 1 — alles in, behalve al geactiveerde zones',
+      0 => 'Mode 0 — volledig inschakelen (afwezig / weg)',
+      1 =>
+        'Mode 1 — volledig + auto-overbrug zones met '
+        'BYPASSED IF NO EXIT (DLOADX); géén “open zones overslaan”',
       2 =>
         'Mode 2 — aanwezig: interior-zones uit (DLOADX), géén bypass',
       3 =>
@@ -1165,6 +1168,25 @@ Future<({bool ok, String? error})> satelDisarm(
   return _satelAction('/satel/disarm', partition, pin: pin, token: token);
 }
 
+/// Force-arm (ETHM 0xA0–0xA3) after panel refused with open zones (0xEF 0x11).
+Future<({bool ok, String? error})> satelForceArm(
+    int partition, {int mode = 0, String? pin, String? token}) async {
+  if (isDemoToken(token)) {
+    return DemoAlarm.instance.tryArm(pin: pin);
+  }
+  return _satelAction('/satel/force-arm', partition,
+      mode: mode, pin: pin, token: token);
+}
+
+/// Clear alarm siren without disarming (ETHM 0x85).
+Future<({bool ok, String? error})> satelClearAlarm(
+    int partition, {String? pin, String? token}) async {
+  if (isDemoToken(token)) {
+    return DemoAlarm.instance.tryClearAlarm(pin: pin);
+  }
+  return _satelAction('/satel/clear-alarm', partition, pin: pin, token: token);
+}
+
 Future<({bool ok, String? error})> _satelAction(
   String path,
   int partition, {
@@ -1257,8 +1279,8 @@ final satelServiceConfigProvider =
           // Zelfde knoppen/quiet-defaults als live (Aanwezig stil, Afwezig piept).
           armModes: [
             SatelArmMode(mode: 2, name: 'Aanwezig', quietExit: true),
-            SatelArmMode(mode: 0, name: 'Afwezig', quietExit: false),
             SatelArmMode(mode: 3, name: 'Nacht', quietExit: true),
+            SatelArmMode(mode: 0, name: 'Afwezig', quietExit: false),
           ],
         ),
       ],
@@ -1614,6 +1636,17 @@ class DemoAlarm {
     return (ok: true, error: null);
   }
 
+  ({bool ok, String? error}) tryClearAlarm({String? pin, bool skipPin = false}) {
+    final error = _checkPin(pin, skip: skipPin);
+    if (error != null) return (ok: false, error: error);
+    if (_partition == SatelPartitionState.alarm ||
+        _partition == SatelPartitionState.fireAlarm) {
+      _partition = SatelPartitionState.armed;
+      _emit();
+    }
+    return (ok: true, error: null);
+  }
+
   ({bool ok, String? error}) tryBypass(
     List<int> zones, {
     required bool bypass,
@@ -1621,6 +1654,15 @@ class DemoAlarm {
   }) {
     if (pin != null && pin.isNotEmpty && pin != kDemoPin) {
       return (ok: false, error: 'Onjuiste code. Democode is $kDemoPin.');
+    }
+    // Zelfde Satel-regel: alleen bij uitgeschakelde partitie.
+    if (_partition != SatelPartitionState.disarmed) {
+      return (
+        ok: false,
+        error: bypass
+            ? 'Overbruggen kan alleen als het alarm uit staat.'
+            : 'Herstellen kan alleen als het alarm uit staat.',
+      );
     }
     for (final zone in zones) {
       if (bypass) {
