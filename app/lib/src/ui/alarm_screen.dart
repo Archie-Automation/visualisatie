@@ -728,11 +728,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     SatelZone zone, {
     required bool partitionDisarmed,
   }) {
-    if (!partitionDisarmed) {
-      setState(() => _feedback =
-          'Overbruggen/herstellen kan alleen als het alarm uit staat.');
-      return Future.value();
-    }
+    if (!partitionDisarmed) return Future.value();
     return _bypassZones(
       [zone],
       bypass: !zone.bypassed,
@@ -745,13 +741,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     required bool bypass,
     required bool partitionDisarmed,
   }) async {
-    if (_busy || zones.isEmpty) return;
-    if (!partitionDisarmed) {
-      setState(() => _feedback = bypass
-          ? 'Overbruggen kan alleen als het alarm uit staat.'
-          : 'Herstellen kan alleen als het alarm uit staat.');
-      return;
-    }
+    if (_busy || zones.isEmpty || !partitionDisarmed) return;
     final pin = _pin.isNotEmpty ? _pin : null;
     final token = ref.read(authProvider).token;
     setState(() {
@@ -1257,8 +1247,6 @@ class _ZoneDockState extends State<_ZoneDock> {
   bool _showAll = false;
 
   static const _alert = Color(0xFFD64545);
-  /// Dark enough for light-mode cream; still readable on dark.
-  static const _amber = Color(0xFF8A6500);
 
   @override
   Widget build(BuildContext context) {
@@ -1270,8 +1258,11 @@ class _ZoneDockState extends State<_ZoneDock> {
         : (needLink
             ? const <SatelZone>[]
             : satelZonesForPartition(all, widget.partitionNumber!));
-    final violated = zones.where((z) => z.violated && !z.bypassed).toList();
     final bypassed = zones.where((z) => z.bypassed).toList();
+    // Bij armed: alleen overbrugde zones ter info (geen overtreding/acties).
+    final violated = widget.canEditBypass
+        ? zones.where((z) => z.violated && !z.bypassed).toList()
+        : const <SatelZone>[];
     final hasIssue = violated.isNotEmpty || bypassed.isNotEmpty || needLink;
     final phone = context.isPhone;
     final maxH = MediaQuery.sizeOf(context).height * (phone ? 0.28 : 0.34);
@@ -1315,19 +1306,6 @@ class _ZoneDockState extends State<_ZoneDock> {
                             onTap: () => widget.onBypassAll(violated),
                           ),
                         ),
-                      if (!widget.canEditBypass &&
-                          (violated.isNotEmpty || bypassed.isNotEmpty))
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            'Overbruggen of herstellen kan alleen als het alarm uit staat.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF8A6500),
-                            ),
-                          ),
-                        ),
                       if (violated.isNotEmpty) ...[
                         _SectionLabel(
                           'In overtreding',
@@ -1346,11 +1324,10 @@ class _ZoneDockState extends State<_ZoneDock> {
                         ],
                       ],
                       if (bypassed.isNotEmpty) ...[
-                        const SizedBox(height: 8),
+                        if (violated.isNotEmpty) const SizedBox(height: 8),
                         _SectionLabel(
                           'Overbrugd',
                           count: bypassed.length,
-                          color: _amber,
                         ),
                         const SizedBox(height: 6),
                         for (final z in bypassed) ...[
@@ -1363,7 +1340,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                           const SizedBox(height: 6),
                         ],
                       ],
-                      if (_showAll) ...[
+                      if (widget.canEditBypass && _showAll) ...[
                         const SizedBox(height: 8),
                         ..._buildGrouped(
                           zones
@@ -1372,7 +1349,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                           showBypassAction: widget.canEditBypass,
                         ),
                       ],
-                      if (zones.isNotEmpty) ...[
+                      if (widget.canEditBypass && zones.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Align(
                           alignment: Alignment.centerRight,
@@ -1423,10 +1400,6 @@ class _ZoneDockState extends State<_ZoneDock> {
       }
     }
     final alert = violated.isNotEmpty || needLink;
-    final bypassOnly = !alert && bypassed.isNotEmpty;
-    // Light cream canvas: low-alpha ink/amber washes disappear. Accent the
-    // chip when anything is wrong or deliberately bypassed.
-    final accent = alert ? _alert : (bypassOnly ? _amber : null);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1440,12 +1413,12 @@ class _ZoneDockState extends State<_ZoneDock> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            color: accent != null
-                ? accent.withValues(alpha: 0.14)
+            color: alert
+                ? _alert.withValues(alpha: 0.14)
                 : LuxeColors.ink.withValues(alpha: 0.04),
             border: Border.all(
-              color: accent != null
-                  ? accent.withValues(alpha: 0.45)
+              color: alert
+                  ? _alert.withValues(alpha: 0.45)
                   : LuxeColors.ink.withValues(alpha: 0.10),
             ),
           ),
@@ -1454,11 +1427,11 @@ class _ZoneDockState extends State<_ZoneDock> {
               Icon(
                 alert
                     ? Icons.warning_amber_rounded
-                    : bypassOnly
+                    : bypassed.isNotEmpty
                         ? Icons.remove_circle_outline_rounded
                         : Icons.sensors_outlined,
                 size: 18,
-                color: accent ?? LuxeColors.inkSoft,
+                color: alert ? _alert : LuxeColors.inkSoft,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1469,7 +1442,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: accent ?? LuxeColors.inkSoft,
+                    color: alert ? _alert : LuxeColors.inkSoft,
                   ),
                 ),
               ),
@@ -1478,7 +1451,7 @@ class _ZoneDockState extends State<_ZoneDock> {
                     ? Icons.keyboard_arrow_down_rounded
                     : Icons.keyboard_arrow_up_rounded,
                 size: 20,
-                color: accent ?? LuxeColors.inkSoft,
+                color: alert ? _alert : LuxeColors.inkSoft,
               ),
             ],
           ),
@@ -1559,12 +1532,12 @@ class _BypassAllButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const color = Color(0xFF8A6500);
+    final color = LuxeColors.ink;
     return SizedBox(
       width: double.infinity,
       height: 48,
       child: Material(
-        color: color.withValues(alpha: 0.12),
+        color: LuxeColors.surfaceDim,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -1573,14 +1546,17 @@ class _BypassAllButton extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: color.withValues(alpha: 0.35)),
+              border: Border.all(
+                color: enabled ? LuxeColors.brass : LuxeColors.line,
+                width: enabled ? 2 : 1,
+              ),
             ),
             child: Text(
               'Alles overbruggen',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
-                color: enabled ? color : color.withValues(alpha: 0.4),
+                color: enabled ? color : LuxeColors.inkSoft,
               ),
             ),
           ),
@@ -1647,18 +1623,14 @@ class _ZoneRow extends StatelessWidget {
   final bool busy;
   final bool showBypassAction;
 
-  /// Darker amber — readable on light cream; still fine on dark.
-  static const _amber = Color(0xFF8A6500);
-
   @override
   Widget build(BuildContext context) {
     final cfg = satelDeviceConfig(zone.deviceType, zone.violated);
-    // Herstel = bypass uitzetten → zone weer meedoen (alleen als alarm uit).
     final actionLabel = zone.bypassed ? 'Herstel' : 'Overbrug';
-    final actionColor = zone.bypassed ? _amber : cfg.color;
+    final actionColor = zone.bypassed ? LuxeColors.ink : cfg.color;
     final room = zone.room.trim();
     final statusColor = zone.bypassed
-        ? _amber
+        ? LuxeColors.inkSoft
         : zone.violated
             ? cfg.color
             : LuxeColors.inkSoft;
@@ -1667,18 +1639,17 @@ class _ZoneRow extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(12, 8, showBypassAction ? 8 : 12, 8),
       decoration: BoxDecoration(
         color: zone.bypassed
-            ? _amber.withValues(alpha: 0.16)
+            ? LuxeColors.surfaceDim
             : zone.violated
                 ? cfg.color.withValues(alpha: 0.10)
                 : LuxeColors.surfaceDim,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: zone.bypassed
-              ? _amber.withValues(alpha: 0.55)
+              ? LuxeColors.line
               : zone.violated
                   ? cfg.color.withValues(alpha: 0.35)
                   : LuxeColors.line,
-          width: zone.bypassed ? 1.4 : 1,
         ),
       ),
       child: Row(
@@ -1688,7 +1659,7 @@ class _ZoneRow extends StatelessWidget {
             height: 36,
             decoration: BoxDecoration(
               color: zone.bypassed
-                  ? _amber.withValues(alpha: 0.18)
+                  ? LuxeColors.ink.withValues(alpha: 0.06)
                   : cfg.color.withValues(alpha: zone.violated ? 0.15 : 0.07),
               borderRadius: BorderRadius.circular(10),
             ),
@@ -1697,7 +1668,7 @@ class _ZoneRow extends StatelessWidget {
                   ? Icons.remove_circle_outline_rounded
                   : cfg.icon,
               size: 18,
-              color: zone.bypassed ? _amber : cfg.color,
+              color: zone.bypassed ? LuxeColors.inkSoft : cfg.color,
             ),
           ),
           const SizedBox(width: 10),
@@ -1729,7 +1700,7 @@ class _ZoneRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight:
-                        zone.bypassed ? FontWeight.w700 : FontWeight.w400,
+                        zone.bypassed ? FontWeight.w600 : FontWeight.w400,
                     color: statusColor,
                   ),
                 ),
@@ -1739,7 +1710,7 @@ class _ZoneRow extends StatelessWidget {
           if (showBypassAction) ...[
             const SizedBox(width: 8),
             Material(
-              color: actionColor.withValues(alpha: 0.22),
+              color: actionColor.withValues(alpha: zone.bypassed ? 0.08 : 0.22),
               borderRadius: BorderRadius.circular(12),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
