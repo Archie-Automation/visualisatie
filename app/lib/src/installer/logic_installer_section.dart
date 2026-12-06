@@ -107,6 +107,7 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
                   'source': 'any',
                   'state': 'armed',
                 },
+                'conditionsEnabled': false,
                 'conditions': <dynamic>[],
                 'steps': [
                   {
@@ -318,14 +319,19 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   }
 
   void _setLabel(String v) {
-    setState(() {
-      final t = v.trim();
-      if (t.isEmpty) {
-        _draft.remove('label');
-      } else {
-        _draft['label'] = t;
-      }
-    });
+    // Geen setState: anders verliest het tekstveld focus bij elk teken.
+    final t = v.trim();
+    if (t.isEmpty) {
+      _draft.remove('label');
+    } else {
+      _draft['label'] = t;
+    }
+  }
+
+  bool get conditionsEnabled => _draft['conditionsEnabled'] != false;
+
+  void _setConditionsEnabled(bool on) {
+    setState(() => _draft['conditionsEnabled'] = on);
   }
 
   void _save() {
@@ -419,7 +425,8 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   String _whenSummary() => _triggerKindLabel('${trigger['kind'] ?? 'alarm'}');
 
   String _conditionsSummary() {
-    if (conditions.isEmpty) return 'Geen extra voorwaarden';
+    if (!conditionsEnabled) return 'Uit — altijd uitvoeren bij trigger';
+    if (conditions.isEmpty) return 'Aan — nog geen voorwaarden';
     return '${conditions.length} voorwaarde(n)';
   }
 
@@ -581,6 +588,10 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                 title: 'Alleen als',
                 subtitle: _conditionsSummary(),
                 done: true,
+                trailing: Switch.adaptive(
+                  value: conditionsEnabled,
+                  onChanged: _setConditionsEnabled,
+                ),
                 onTap: () => _openPane(_LogicPane.conditions),
               ),
               Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
@@ -861,34 +872,54 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   }
 
   Widget _conditionsPane(ScrollController ctl) {
+    final on = conditionsEnabled;
     return ListView(
       controller: ctl,
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       children: [
-        Text(
-          'Alle voorwaarden moeten waar zijn (én).',
-          style: Theme.of(context).textTheme.bodyMedium,
+        LuxeSwitchRow(
+          title: 'Alleen als (voorwaarden)',
+          subtitle: on
+              ? 'Regel start alleen als alle voorwaarden waar zijn.'
+              : 'Uit — regel start bij elke trigger, zonder extra check.',
+          value: on,
+          onChanged: _setConditionsEnabled,
         ),
         const SizedBox(height: 12),
-        for (var i = 0; i < conditions.length; i++) ...[
-          _ConditionCard(
-            condition: conditions[i],
-            onChanged: () => setState(() {}),
-            onDelete: () => setState(() => conditions.removeAt(i)),
+        if (!on)
+          Text(
+            'Schakel aan om extra voorwaarden toe te voegen '
+            '(bijv. alarm in modus Nacht).',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: LuxeColors.inkSoft,
+                ),
           ),
-          const SizedBox(height: 10),
+        if (on) ...[
+          Text(
+            'Alle voorwaarden moeten waar zijn (én).',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < conditions.length; i++) ...[
+            _ConditionCard(
+              condition: conditions[i],
+              onChanged: () => setState(() {}),
+              onDelete: () => setState(() => conditions.removeAt(i)),
+            ),
+            const SizedBox(height: 10),
+          ],
+          OutlinedButton.icon(
+            onPressed: () => setState(() {
+              conditions.add(_defaultCondition('alarm'));
+            }),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Voorwaarde toevoegen'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(44),
+              shape: const StadiumBorder(),
+            ),
+          ),
         ],
-        OutlinedButton.icon(
-          onPressed: () => setState(() {
-            conditions.add(_defaultCondition('alarm'));
-          }),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Voorwaarde toevoegen'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(44),
-            shape: const StadiumBorder(),
-          ),
-        ),
       ],
     );
   }
@@ -1086,11 +1117,13 @@ class _SettingRow extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     this.done = false,
+    this.trailing,
   });
   final String title;
   final String subtitle;
   final VoidCallback onTap;
   final bool done;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -1115,7 +1148,8 @@ class _SettingRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (done)
+            if (trailing != null) trailing!,
+            if (done && trailing == null)
               Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: Icon(Icons.check_rounded,
@@ -1179,7 +1213,7 @@ class _ConditionCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          if (kind == 'alarm')
+          if (kind == 'alarm') ...[
             _SelectField(
               label: 'Moet zijn',
               value: '${condition['state'] ?? 'armed'}',
@@ -1190,9 +1224,93 @@ class _ConditionCard extends StatelessWidget {
               },
               onChanged: (v) {
                 condition['state'] = v;
+                if (v != 'armed') {
+                  condition.remove('armMode');
+                  condition.remove('knxMode');
+                }
                 onChanged();
               },
             ),
+            const SizedBox(height: 8),
+            _SelectField(
+              label: 'Bron',
+              value: '${condition['source'] ?? 'any'}',
+              options: const {
+                'any': 'Satel of KNX-alarm',
+                'satel': 'Satel',
+                'knxAlarm': 'KNX-alarm',
+              },
+              onChanged: (v) {
+                condition['source'] = v;
+                if (v == 'knxAlarm') condition.remove('armMode');
+                if (v == 'satel') condition.remove('knxMode');
+                onChanged();
+              },
+            ),
+            const SizedBox(height: 8),
+            _StrField(
+              label: 'Partitie (optioneel, nummer)',
+              value: condition['partition'] == null
+                  ? ''
+                  : '${condition['partition']}',
+              keyboard: TextInputType.number,
+              onChanged: (v) {
+                final n = int.tryParse(v.trim());
+                if (n == null) {
+                  condition.remove('partition');
+                } else {
+                  condition['partition'] = n;
+                }
+                onChanged();
+              },
+            ),
+            if ('${condition['state'] ?? 'armed'}' == 'armed') ...[
+              if ('${condition['source'] ?? 'any'}' != 'knxAlarm') ...[
+                const SizedBox(height: 8),
+                _SelectField(
+                  label: 'Satel-modus (optioneel)',
+                  value: condition['armMode'] == null
+                      ? ''
+                      : '${condition['armMode']}',
+                  options: const {
+                    '': 'Elke modus',
+                    '0': 'Afwezig',
+                    '1': 'Deel 1',
+                    '2': 'Aanwezig',
+                    '3': 'Nacht',
+                  },
+                  onChanged: (v) {
+                    if (v.isEmpty) {
+                      condition.remove('armMode');
+                    } else {
+                      condition['armMode'] = int.tryParse(v) ?? 0;
+                    }
+                    onChanged();
+                  },
+                ),
+              ],
+              if ('${condition['source'] ?? 'any'}' != 'satel') ...[
+                const SizedBox(height: 8),
+                _SelectField(
+                  label: 'KNX-modus (optioneel)',
+                  value: '${condition['knxMode'] ?? ''}',
+                  options: const {
+                    '': 'Elke modus',
+                    'aanwezig': 'Aanwezig',
+                    'afwezig': 'Afwezig',
+                  },
+                  onChanged: (v) {
+                    if (v.isEmpty) {
+                      condition.remove('knxMode');
+                    } else {
+                      condition['knxMode'] = v;
+                    }
+                    onChanged();
+                  },
+                ),
+              ],
+            ],
+          ],
           if (kind == 'timeWindow') ...[
             _StrField(
               label: 'Van (HH:MM)',
@@ -1456,7 +1574,7 @@ class _DaysEditor extends StatelessWidget {
   }
 }
 
-class _StrField extends StatelessWidget {
+class _StrField extends StatefulWidget {
   const _StrField({
     required this.label,
     required this.value,
@@ -1469,21 +1587,51 @@ class _StrField extends StatelessWidget {
   final TextInputType? keyboard;
 
   @override
+  State<_StrField> createState() => _StrFieldState();
+}
+
+class _StrFieldState extends State<_StrField> {
+  late final TextEditingController _ctl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctl = TextEditingController(text: widget.value);
+  }
+
+  @override
+  void didUpdateWidget(covariant _StrField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Alleen syncen als de parent de waarde extern wijzigt (niet tijdens typen).
+    if (widget.value != oldWidget.value && widget.value != _ctl.text) {
+      _ctl.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: TextFormField(
-        key: ValueKey('$label-$value'),
-        initialValue: value,
-        keyboardType: keyboard,
-        inputFormatters: keyboard == TextInputType.number
+        controller: _ctl,
+        keyboardType: widget.keyboard,
+        inputFormatters: widget.keyboard == TextInputType.number
             ? [FilteringTextInputFormatter.digitsOnly]
             : null,
         decoration: InputDecoration(
-          labelText: label,
+          labelText: widget.label,
           border: const OutlineInputBorder(),
         ),
-        onChanged: onChanged,
+        onChanged: widget.onChanged,
       ),
     );
   }
@@ -1748,12 +1896,14 @@ String describeHouseLogic(
       ? _describeTrigger(Map<String, dynamic>.from(trigger), house)
       : 'Als iets gebeurt';
   final conds = <String>[];
-  final rawConds = rule['conditions'];
-  if (rawConds is List) {
-    for (final c in rawConds) {
-      if (c is Map) {
-        final s = _describeCondition(Map<String, dynamic>.from(c));
-        if (s.isNotEmpty) conds.add(s);
+  if (rule['conditionsEnabled'] != false) {
+    final rawConds = rule['conditions'];
+    if (rawConds is List) {
+      for (final c in rawConds) {
+        if (c is Map) {
+          final s = _describeCondition(Map<String, dynamic>.from(c));
+          if (s.isNotEmpty) conds.add(s);
+        }
       }
     }
   }
@@ -1822,9 +1972,17 @@ String _describeCondition(Map<String, dynamic> c) {
   switch ('${c['kind']}') {
     case 'alarm':
       final st = '${c['state'] ?? 'armed'}';
-      if (st == 'armed') return 'het alarm aan staat';
       if (st == 'disarmed') return 'het alarm uit staat';
-      return 'het alarm in alarm staat';
+      if (st == 'alarm') return 'het alarm in alarm staat';
+      final bits = <String>[];
+      final arm = c['armMode'];
+      if (arm is int || (arm is num)) {
+        bits.add(_satelArmModeNl((arm as num).toInt()));
+      }
+      final knx = '${c['knxMode'] ?? ''}'.trim();
+      if (knx.isNotEmpty) bits.add('KNX $knx');
+      if (bits.isEmpty) return 'het alarm aan staat';
+      return 'het alarm aan staat (${bits.join(', ')})';
     case 'timeWindow':
       return 'het tussen ${c['from'] ?? '?'} en ${c['to'] ?? '?'} is';
     case 'knxStatus':
@@ -1833,6 +1991,14 @@ String _describeCondition(Map<String, dynamic> c) {
       return '';
   }
 }
+
+String _satelArmModeNl(int mode) => switch (mode) {
+      0 => 'Afwezig',
+      1 => 'Deel 1',
+      2 => 'Aanwezig',
+      3 => 'Nacht',
+      _ => 'modus $mode',
+    };
 
 String _describeSteps(
   List<Map<String, dynamic>> steps,

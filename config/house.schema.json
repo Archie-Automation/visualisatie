@@ -2086,7 +2086,18 @@
             "kind": { "const": "alarm" },
             "source": { "type": "string", "enum": ["satel", "knxAlarm", "any"] },
             "partition": { "type": "integer", "minimum": 1, "maximum": 32 },
-            "state": { "$ref": "#/definitions/logicAlarmState" }
+            "state": { "$ref": "#/definitions/logicAlarmState" },
+            "armMode": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3,
+              "description": "Satel arm mode 0–3 while armed."
+            },
+            "knxMode": {
+              "type": "string",
+              "enum": ["aanwezig", "afwezig"],
+              "description": "KNX-alarm mode while armed."
+            }
           }
         },
         {
@@ -2194,6 +2205,10 @@
         "label": { "type": "string" },
         "description": { "type": "string" },
         "trigger": { "$ref": "#/definitions/logicTrigger" },
+        "conditionsEnabled": {
+          "type": "boolean",
+          "description": "false = negeer conditions; trigger alleen."
+        },
         "conditions": {
           "type": "array",
           "items": { "$ref": "#/definitions/logicCondition" },

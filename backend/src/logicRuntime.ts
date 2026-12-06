@@ -152,7 +152,9 @@ export function startLogicRuntime(
     const cool = (live.cooldownSec ?? DEFAULT_COOLDOWN_SEC) * 1000;
     const last = lastFire.get(live.id) ?? 0;
     if (Date.now() - last < cool) return;
-    if (!conditionsMet(live.conditions ?? [], bus, getConfig())) return;
+    if (live.conditionsEnabled !== false) {
+      if (!conditionsMet(live.conditions ?? [], bus, getConfig())) return;
+    }
 
     running.add(live.id);
     lastFire.set(live.id, Date.now());
@@ -273,7 +275,9 @@ function conditionsMet(
         !alarmConditionMet({
           source: c.source,
           partition: c.partition,
-          state: c.state
+          state: c.state,
+          armMode: c.armMode,
+          knxMode: c.knxMode
         })
       ) {
         return false;

@@ -9,9 +9,12 @@ import type {
 /** Dutch auto-summary for installer list cards and persistence. */
 export function describeLogic(rule: LogicRule, cfg: HouseConfig): string {
   const when = describeTrigger(rule.trigger, cfg);
-  const onlyIf = (rule.conditions ?? [])
-    .map((c) => describeCondition(c, cfg))
-    .filter(Boolean);
+  const onlyIf =
+    rule.conditionsEnabled === false
+      ? []
+      : (rule.conditions ?? [])
+          .map((c) => describeCondition(c, cfg))
+          .filter(Boolean);
   const then = describeSteps(rule.steps, cfg);
   if (onlyIf.length) {
     return `${when}, alleen als ${onlyIf.join(" en ")}, ${then}`;
@@ -91,13 +94,14 @@ function describeCondition(c: LogicCondition, cfg: HouseConfig): string {
         c.partition != null
           ? ` partitie ${partitionName(cfg, c.partition)}`
           : "";
-      const st =
-        c.state === "armed"
-          ? "aan staat"
-          : c.state === "disarmed"
-            ? "uit staat"
-            : "in alarm staat";
-      return `${src}${part} ${st}`;
+      if (c.state === "disarmed") return `${src}${part} uit staat`;
+      if (c.state === "alarm") return `${src}${part} in alarm staat`;
+      const modeBits: string[] = [];
+      if (c.armMode != null) modeBits.push(satelArmModeNl(c.armMode));
+      if (c.knxMode != null) modeBits.push(`KNX ${c.knxMode}`);
+      const mode =
+        modeBits.length > 0 ? ` (${modeBits.join(", ")})` : "";
+      return `${src}${part} aan staat${mode}`;
     }
     case "timeWindow":
       return `het tussen ${c.from} en ${c.to} is`;
@@ -234,4 +238,19 @@ function intercomName(cfg: HouseConfig, id: string | undefined): string {
 function partitionName(cfg: HouseConfig, n: number): string {
   const p = (cfg.satel?.partitions ?? []).find((x) => x.number === n);
   return p?.name ? `${p.name} (${n})` : String(n);
+}
+
+function satelArmModeNl(mode: number): string {
+  switch (mode) {
+    case 0:
+      return "Afwezig";
+    case 1:
+      return "Deel 1";
+    case 2:
+      return "Aanwezig";
+    case 3:
+      return "Nacht";
+    default:
+      return `modus ${mode}`;
+  }
 }

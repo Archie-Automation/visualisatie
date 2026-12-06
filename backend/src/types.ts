@@ -1971,6 +1971,13 @@ export type LogicCondition =
       source?: "satel" | "knxAlarm" | "any";
       partition?: number;
       state: LogicAlarmState;
+      /**
+       * Satel arm mode 0–3 while armed (Aanwezig/Nacht/Afwezig, …).
+       * Ignored when state is not `armed`.
+       */
+      armMode?: number;
+      /** KNX-alarm mode while armed. */
+      knxMode?: "aanwezig" | "afwezig";
     }
   | {
       kind: "timeWindow";
@@ -2009,6 +2016,11 @@ export interface LogicRule {
   /** Auto-generated Dutch summary; rebuilt in the installer editor. */
   description: string;
   trigger: LogicTrigger;
+  /**
+   * When false, `conditions` are ignored (rule fires on trigger alone).
+   * Omit/true = evaluate conditions (empty list = always ok).
+   */
+  conditionsEnabled?: boolean;
   conditions?: LogicCondition[];
   steps: LogicStep[];
   /** Skip re-fire within this window (default 2). */

@@ -3,7 +3,7 @@
  * Conditions fail closed when status is unknown.
  */
 import { getConfig } from "./config";
-import { knxAlarmStatus, onKnxAlarm } from "./knxAlarm";
+import { knxAlarmStatus, onKnxAlarm, type KnxAlarmMode } from "./knxAlarm";
 import { logger } from "./logger";
 import type { LogicAlarmState } from "./types";
 
@@ -20,7 +20,10 @@ export type AlarmSnapshot = {
   state: LogicAlarmState | "unknown";
   /** Satel partition number → state. */
   satelPartitions: Map<number, LogicAlarmState>;
+  /** Satel partition number → armed_mode (0–3) while armed/exit. */
+  satelArmModes: Map<number, number>;
   knxAlarm: LogicAlarmState | "unknown";
+  knxMode: KnxAlarmMode | null;
 };
 
 type Listener = (prev: AlarmSnapshot, next: AlarmSnapshot) => void;
@@ -33,7 +36,9 @@ const listeners = new Set<Listener>();
 let current: AlarmSnapshot = {
   state: "unknown",
   satelPartitions: new Map(),
-  knxAlarm: "unknown"
+  satelArmModes: new Map(),
+  knxAlarm: "unknown",
+  knxMode: null
 };
 
 export function getAlarmSnapshot(): AlarmSnapshot {
@@ -73,27 +78,54 @@ export function alarmConditionMet(opts: {
   source?: AlarmSource;
   partition?: number;
   state: LogicAlarmState;
+  armMode?: number;
+  knxMode?: "aanwezig" | "afwezig";
 }): boolean {
   const source = opts.source ?? "any";
   const snap = current;
 
   if (source === "knxAlarm" || (source === "any" && !satelEnabled())) {
-    return snap.knxAlarm === opts.state;
+    if (snap.knxAlarm !== opts.state) return false;
+    if (
+      opts.state === "armed" &&
+      opts.knxMode != null &&
+      snap.knxMode !== opts.knxMode
+    ) {
+      return false;
+    }
+    return true;
   }
 
   if (source === "satel" || source === "any") {
     if (opts.partition != null) {
       const st = snap.satelPartitions.get(opts.partition);
-      if (st == null) return false;
-      return st === opts.state;
+      if (st == null || st !== opts.state) return false;
+      if (opts.state === "armed" && opts.armMode != null) {
+        return snap.satelArmModes.get(opts.partition) === opts.armMode;
+      }
+      return true;
     }
     if (snap.satelPartitions.size === 0) {
-      if (source === "any") return snap.knxAlarm === opts.state;
+      if (source === "any") {
+        if (snap.knxAlarm !== opts.state) return false;
+        if (
+          opts.state === "armed" &&
+          opts.knxMode != null &&
+          snap.knxMode !== opts.knxMode
+        ) {
+          return false;
+        }
+        return true;
+      }
       return false;
     }
-    // Any partition matches.
-    for (const st of snap.satelPartitions.values()) {
-      if (st === opts.state) return true;
+    for (const [num, st] of snap.satelPartitions) {
+      if (st !== opts.state) continue;
+      if (opts.state === "armed" && opts.armMode != null) {
+        if (snap.satelArmModes.get(num) === opts.armMode) return true;
+        continue;
+      }
+      return true;
     }
     return false;
   }
@@ -111,6 +143,7 @@ function refreshKnx(): void {
       current = {
         ...current,
         knxAlarm: "unknown",
+        knxMode: null,
         state: mergeOverall(current.satelPartitions, "unknown")
       };
       return;
@@ -124,12 +157,14 @@ function refreshKnx(): void {
     current = {
       ...current,
       knxAlarm: knx,
+      knxMode: knx === "armed" || knx === "alarm" ? s.mode : null,
       state: mergeOverall(current.satelPartitions, knx)
     };
   } catch {
     current = {
       ...current,
       knxAlarm: "unknown",
+      knxMode: null,
       state: mergeOverall(current.satelPartitions, "unknown")
     };
   }
@@ -138,10 +173,11 @@ function refreshKnx(): void {
 async function pollSatel(): Promise<void> {
   if (!satelEnabled()) {
     const prev = cloneSnap(current);
-    if (current.satelPartitions.size > 0) {
+    if (current.satelPartitions.size > 0 || current.satelArmModes.size > 0) {
       current = {
         ...current,
         satelPartitions: new Map(),
+        satelArmModes: new Map(),
         state: mergeOverall(new Map(), current.knxAlarm)
       };
       emitIfChanged(prev, current);
@@ -161,15 +197,26 @@ async function pollSatel(): Promise<void> {
       }>;
     };
     const map = new Map<number, LogicAlarmState>();
+    const modes = new Map<number, number>();
     for (const p of body.partitions ?? []) {
       const n = p.number;
       if (n == null) continue;
-      map.set(n, mapSatelState(p.state));
+      const st = mapSatelState(p.state);
+      map.set(n, st);
+      if (
+        (st === "armed" || st === "alarm") &&
+        typeof p.armed_mode === "number" &&
+        Number.isFinite(p.armed_mode)
+      ) {
+        modes.set(n, Math.trunc(p.armed_mode));
+      }
     }
     const prev = cloneSnap(current);
     current = {
       satelPartitions: map,
+      satelArmModes: modes,
       knxAlarm: current.knxAlarm,
+      knxMode: current.knxMode,
       state: mergeOverall(map, current.knxAlarm)
     };
     emitIfChanged(prev, current);
@@ -181,7 +228,12 @@ async function pollSatel(): Promise<void> {
 function mapSatelState(raw: string | undefined): LogicAlarmState {
   const s = (raw ?? "").toLowerCase();
   if (s.includes("alarm")) return "alarm";
-  if (s === "armed" || s.includes("armed") || s === "exit_delay" || s === "entry_delay") {
+  if (
+    s === "armed" ||
+    s.includes("armed") ||
+    s === "exit_delay" ||
+    s === "entry_delay"
+  ) {
     return "armed";
   }
   return "disarmed";
@@ -206,7 +258,9 @@ function cloneSnap(s: AlarmSnapshot): AlarmSnapshot {
   return {
     state: s.state,
     knxAlarm: s.knxAlarm,
-    satelPartitions: new Map(s.satelPartitions)
+    knxMode: s.knxMode,
+    satelPartitions: new Map(s.satelPartitions),
+    satelArmModes: new Map(s.satelArmModes)
   };
 }
 
@@ -222,10 +276,20 @@ function emitIfChanged(prev: AlarmSnapshot, next: AlarmSnapshot): void {
 }
 
 function alarmSnapChanged(a: AlarmSnapshot, b: AlarmSnapshot): boolean {
-  if (a.state !== b.state || a.knxAlarm !== b.knxAlarm) return true;
+  if (
+    a.state !== b.state ||
+    a.knxAlarm !== b.knxAlarm ||
+    a.knxMode !== b.knxMode
+  ) {
+    return true;
+  }
   if (a.satelPartitions.size !== b.satelPartitions.size) return true;
+  if (a.satelArmModes.size !== b.satelArmModes.size) return true;
   for (const [k, v] of a.satelPartitions) {
     if (b.satelPartitions.get(k) !== v) return true;
+  }
+  for (const [k, v] of a.satelArmModes) {
+    if (b.satelArmModes.get(k) !== v) return true;
   }
   return false;
 }

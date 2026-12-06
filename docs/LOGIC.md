@@ -19,7 +19,10 @@ kritieke bediening te vervangen.
 Elke regel heeft:
 
 - `trigger` — knx | alarm | intercom | media | time | astro
-- `conditions` — optioneel, allemaal **én** (alarm / tijdvenster / KNX-status)
+- `conditionsEnabled` — `false` = negeer voorwaarden (alleen trigger)
+- `conditions` — optioneel, allemaal **én** (alarm+modus / tijdvenster /
+  KNX-status). Alarmvoorwaarden kunnen Satel-`armMode` (0–3) en/of
+  KNX-`knxMode` (`aanwezig`/`afwezig`) eisen terwijl het alarm aan staat.
 - `steps` — geordende acties (scène, KNX-schrijf, media, wachten) met
   `delayMs`
 - `description` — automatisch gegenereerd in de installer
