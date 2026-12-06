@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import '../ui/widgets/back_pill.dart';
+import '../ui/widgets/confirm_dialog.dart';
+import '../ui/widgets/glass_card.dart';
 import '../ui/widgets/luxe_form.dart';
 
 /// Installer: huisbrede soft-logica (NUC). Mutates [house]['logics'] in place.
@@ -47,29 +50,26 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
     setState(() {});
   }
 
-  Future<void> _edit(Map<String, dynamic> rule, {required bool isNew}) async {
-    final draft = Map<String, dynamic>.from(
-      rule.map((k, v) => MapEntry(k, _cloneJson(v))),
-    );
-    final ok = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => _LogicEditorPage(
-          house: widget.house,
-          logic: draft,
-          isNew: isNew,
-        ),
+  Future<void> _openSheet(Map<String, dynamic> logic, {required bool isNew}) async {
+    final draft = _deepCopyMap(logic);
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _HouseLogicEditorSheet(
+        house: widget.house,
+        logic: draft,
+        isNew: isNew,
       ),
     );
-    if (ok != true) return;
+    if (saved != true) return;
     draft['description'] = describeHouseLogic(draft, widget.house);
     if (isNew) {
       _logics.add(draft);
     } else {
       final i = _logics.indexWhere((e) => e['id'] == draft['id']);
-      if (i >= 0) {
-        _logics[i] = draft;
-      }
+      if (i >= 0) _logics[i] = draft;
     }
     _touch();
   }
@@ -103,25 +103,22 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
                 'label': '',
                 'description': '',
                 'trigger': {
-                  'kind': 'knx',
-                  'ga': '',
-                  'value': true,
-                  'edge': 'to',
+                  'kind': 'alarm',
+                  'source': 'any',
+                  'state': 'armed',
                 },
                 'conditions': <dynamic>[],
                 'steps': [
                   {
-                    'kind': 'knx',
-                    'ga': '',
-                    'role': 'switch',
-                    'value': true,
+                    'kind': 'scene',
+                    'sceneId': '',
                     'delayMs': 0,
                   },
                 ],
                 'cooldownSec': 2,
               };
               rule['description'] = describeHouseLogic(rule, widget.house);
-              _edit(rule, isNew: true);
+              _openSheet(rule, isNew: true);
             },
             icon: const Icon(Icons.add),
             label: const Text('Logica toevoegen'),
@@ -135,9 +132,9 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         for (var i = 0; i < logics.length; i++)
-          _LogicCard(
+          _LogicSummaryCard(
             logic: logics[i],
-            onTap: () => _edit(logics[i], isNew: false),
+            onTap: () => _openSheet(logics[i], isNew: false),
             onToggle: (v) {
               logics[i]['enabled'] = v;
               _touch();
@@ -152,8 +149,8 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
   }
 }
 
-class _LogicCard extends StatelessWidget {
-  const _LogicCard({
+class _LogicSummaryCard extends StatelessWidget {
+  const _LogicSummaryCard({
     required this.logic,
     required this.onTap,
     required this.onToggle,
@@ -227,12 +224,12 @@ class _LogicCard extends StatelessWidget {
   }
 }
 
-/* ---------------------------- editor page ---------------------------- */
+/* ============================ editor sheet ============================ */
 
-enum _LogicPane { overview, when, conditions, steps }
+enum _LogicPane { overview, name, when, conditions, steps }
 
-class _LogicEditorPage extends StatefulWidget {
-  const _LogicEditorPage({
+class _HouseLogicEditorSheet extends StatefulWidget {
+  const _HouseLogicEditorSheet({
     required this.house,
     required this.logic,
     required this.isNew,
@@ -243,50 +240,45 @@ class _LogicEditorPage extends StatefulWidget {
   final bool isNew;
 
   @override
-  State<_LogicEditorPage> createState() => _LogicEditorPageState();
+  State<_HouseLogicEditorSheet> createState() => _HouseLogicEditorSheetState();
 }
 
-class _LogicEditorPageState extends State<_LogicEditorPage> {
+class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
+  late Map<String, dynamic> _draft;
   _LogicPane _pane = _LogicPane.overview;
-  late final TextEditingController _labelCtrl;
+
+  static const _createSteps = [
+    _LogicPane.name,
+    _LogicPane.when,
+    _LogicPane.conditions,
+    _LogicPane.steps,
+  ];
 
   @override
   void initState() {
     super.initState();
-    _labelCtrl = TextEditingController(text: '${widget.logic['label'] ?? ''}');
+    _draft = _deepCopyMap(widget.logic);
+    if (widget.isNew) _pane = _LogicPane.name;
   }
-
-  @override
-  void dispose() {
-    _labelCtrl.dispose();
-    super.dispose();
-  }
-
-  Map<String, dynamic> get logic => widget.logic;
 
   Map<String, dynamic> get trigger {
-    final t = logic['trigger'];
+    final t = _draft['trigger'];
     if (t is Map<String, dynamic>) return t;
     if (t is Map) {
       final m = Map<String, dynamic>.from(t);
-      logic['trigger'] = m;
+      _draft['trigger'] = m;
       return m;
     }
-    final m = <String, dynamic>{
-      'kind': 'knx',
-      'ga': '',
-      'value': true,
-      'edge': 'to',
-    };
-    logic['trigger'] = m;
+    final m = _defaultTrigger('alarm');
+    _draft['trigger'] = m;
     return m;
   }
 
   List<Map<String, dynamic>> get conditions {
-    final raw = logic['conditions'];
+    final raw = _draft['conditions'];
     if (raw is! List) {
       final list = <Map<String, dynamic>>[];
-      logic['conditions'] = list;
+      _draft['conditions'] = list;
       return list;
     }
     final out = <Map<String, dynamic>>[];
@@ -297,17 +289,17 @@ class _LogicEditorPageState extends State<_LogicEditorPage> {
         out.add(Map<String, dynamic>.from(e));
       }
     }
-    logic['conditions'] = out;
+    _draft['conditions'] = out;
     return out;
   }
 
   List<Map<String, dynamic>> get steps {
-    final raw = logic['steps'];
+    final raw = _draft['steps'];
     if (raw is! List) {
       final list = <Map<String, dynamic>>[
-        {'kind': 'wait', 'delayMs': 0},
+        {'kind': 'scene', 'sceneId': '', 'delayMs': 0},
       ];
-      logic['steps'] = list;
+      _draft['steps'] = list;
       return list;
     }
     final out = <Map<String, dynamic>>[];
@@ -319,400 +311,827 @@ class _LogicEditorPageState extends State<_LogicEditorPage> {
       }
     }
     if (out.isEmpty) {
-      out.add({'kind': 'wait', 'delayMs': 0});
+      out.add({'kind': 'scene', 'sceneId': '', 'delayMs': 0});
     }
-    logic['steps'] = out;
+    _draft['steps'] = out;
     return out;
   }
 
-  void _bump() {
-    logic['description'] = describeHouseLogic(logic, widget.house);
-    setState(() {});
+  void _setLabel(String v) {
+    setState(() {
+      final t = v.trim();
+      if (t.isEmpty) {
+        _draft.remove('label');
+      } else {
+        _draft['label'] = t;
+      }
+    });
   }
+
+  void _save() {
+    _draft['description'] = describeHouseLogic(_draft, widget.house);
+    widget.logic
+      ..clear()
+      ..addAll(_draft);
+    Navigator.of(context).pop(true);
+  }
+
+  bool get _isCreate => widget.isNew;
+  bool get _atRoot =>
+      (!_isCreate && _pane == _LogicPane.overview) ||
+      (_isCreate && _pane == _LogicPane.name);
+
+  String? _paneError(_LogicPane pane) {
+    switch (pane) {
+      case _LogicPane.overview:
+        return null;
+      case _LogicPane.name:
+        final n = ('${_draft['label'] ?? ''}').trim();
+        return n.isEmpty ? 'Vul een naam in.' : null;
+      case _LogicPane.when:
+        final t = trigger;
+        switch ('${t['kind']}') {
+          case 'knx':
+            if (('${t['ga'] ?? ''}').trim().isEmpty) {
+              return 'Vul een groepsadres in.';
+            }
+          case 'time':
+            if (!RegExp(r'^\d{2}:\d{2}$').hasMatch('${t['time'] ?? ''}')) {
+              return 'Vul een geldige tijd in (HH:MM).';
+            }
+          default:
+            break;
+        }
+        return null;
+      case _LogicPane.conditions:
+        return null;
+      case _LogicPane.steps:
+        if (steps.isEmpty) return 'Voeg minstens één stap toe.';
+        return null;
+    }
+  }
+
+  void _openPane(_LogicPane pane) => setState(() => _pane = pane);
+
+  void _back() {
+    if (_isCreate) {
+      final i = _createSteps.indexOf(_pane);
+      if (i <= 0) {
+        Navigator.of(context).pop(false);
+        return;
+      }
+      setState(() => _pane = _createSteps[i - 1]);
+      return;
+    }
+    setState(() => _pane = _LogicPane.overview);
+  }
+
+  void _next() {
+    final err = _paneError(_pane);
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: LuxeColors.danger,
+          behavior: SnackBarBehavior.floating,
+          shape: const StadiumBorder(),
+          content: Text(err),
+        ),
+      );
+      return;
+    }
+    if (_isCreate) {
+      final i = _createSteps.indexOf(_pane);
+      if (i >= _createSteps.length - 1) {
+        _save();
+        return;
+      }
+      setState(() => _pane = _createSteps[i + 1]);
+      return;
+    }
+    setState(() => _pane = _LogicPane.overview);
+  }
+
+  String _nameSummary() {
+    final n = ('${_draft['label'] ?? ''}').trim();
+    return n.isEmpty ? 'Geen naam' : n;
+  }
+
+  String _whenSummary() => _triggerKindLabel('${trigger['kind'] ?? 'alarm'}');
+
+  String _conditionsSummary() {
+    if (conditions.isEmpty) return 'Geen extra voorwaarden';
+    return '${conditions.length} voorwaarde(n)';
+  }
+
+  String _stepsSummary() => '${steps.length} stap(pen)';
 
   @override
   Widget build(BuildContext context) {
-    final desc = describeHouseLogic(logic, widget.house);
-    return Scaffold(
-      backgroundColor: LuxeColors.cream,
-      appBar: AppBar(
-        title: Text(widget.isNew ? 'Nieuwe logica' : 'Logica bewerken'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              logic['description'] = desc;
-              Navigator.pop(context, true);
-            },
-            child: const Text('Klaar'),
+    return DraggableScrollableSheet(
+      initialChildSize: 0.92,
+      minChildSize: 0.55,
+      maxChildSize: 0.98,
+      builder: (context, scrollCtl) {
+        return Container(
+          decoration: BoxDecoration(
+            color: LuxeColors.cream,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
-        children: [
-          TextField(
-            decoration: const InputDecoration(
-              labelText: 'Naam (optioneel)',
-              border: OutlineInputBorder(),
-            ),
-            controller: _labelCtrl,
-            onChanged: (v) {
-              logic['label'] = v;
-              _bump();
-            },
+          child: Column(
+            children: [
+              _buildHeader(context),
+              Expanded(child: _buildBody(scrollCtl)),
+              _buildFooter(),
+            ],
           ),
-          const SizedBox(height: 12),
-          LuxeListCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Omschrijving', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 6),
-                Text(desc, style: Theme.of(context).textTheme.bodyMedium),
-                const SizedBox(height: 8),
-                Text(
-                  'Automatisch gegenereerd. Werkt alleen met online server.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: LuxeColors.inkSoft,
-                      ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _NavTile(
-            title: 'Wanneer',
-            subtitle: _triggerSummary(trigger, widget.house),
-            onTap: () => setState(() => _pane = _LogicPane.when),
-          ),
-          _NavTile(
-            title: 'Alleen als',
-            subtitle: conditions.isEmpty
-                ? 'Geen extra voorwaarden'
-                : '${conditions.length} voorwaarde(n)',
-            onTap: () => setState(() => _pane = _LogicPane.conditions),
-          ),
-          _NavTile(
-            title: 'Dan (stappen)',
-            subtitle: '${steps.length} stap(pen)',
-            onTap: () => setState(() => _pane = _LogicPane.steps),
-          ),
-          const SizedBox(height: 8),
-          if (_pane == _LogicPane.when) _WhenEditor(trigger: trigger, onChanged: _bump),
-          if (_pane == _LogicPane.conditions)
-            _ConditionsEditor(
-              conditions: conditions,
-              onChanged: _bump,
-            ),
-          if (_pane == _LogicPane.steps)
-            _StepsEditor(
-              house: widget.house,
-              steps: steps,
-              onChanged: _bump,
-            ),
-        ],
-      ),
+        );
+      },
     );
   }
-}
 
-class _NavTile extends StatelessWidget {
-  const _NavTile({
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildHeader(BuildContext context) {
+    final name = ('${_draft['label'] ?? ''}').trim();
+    final (title, infoTitle, infoBody) = switch (_pane) {
+      _LogicPane.overview => (
+          name.isEmpty ? 'Logica' : name,
+          'Logica',
+          'Naam, wanneer, voorwaarden en stappen.\n'
+              'Werkt alleen terwijl de server online is.',
+        ),
+      _LogicPane.name => (
+          'Naam',
+          'Naam',
+          'Hoe deze logica in de lijst heet.',
+        ),
+      _LogicPane.when => (
+          'Wanneer',
+          'Wanneer',
+          'Kies welk systeem de regel start: alarm, intercom, media, '
+              'klok, zon of een KNX-groepsadres.',
+        ),
+      _LogicPane.conditions => (
+          'Alleen als',
+          'Alleen als',
+          'Extra voorwaarden die allemaal waar moeten zijn (én). '
+              'Leeg = altijd uitvoeren bij de trigger.',
+        ),
+      _LogicPane.steps => (
+          'Dan',
+          'Dan',
+          'Acties op volgorde: scène, KNX, media of wachten. '
+              'Per stap kun je een vertraging zetten.',
+        ),
+    };
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: LuxeListCard(
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(title),
-          subtitle: Text(subtitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+      child: SizedBox(
+        height: HeaderIconButton.size,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HeaderIconButton.size + 8,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: LuxeColors.ink,
+                        height: 1.25,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  LuxeInfoIconButton(title: infoTitle, body: infoBody),
+                ],
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: BackPill(
+                onTap: () {
+                  if (_atRoot) {
+                    Navigator.of(context).pop(false);
+                    return;
+                  }
+                  _back();
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
-}
 
-class _WhenEditor extends StatelessWidget {
-  const _WhenEditor({required this.trigger, required this.onChanged});
-  final Map<String, dynamic> trigger;
-  final VoidCallback onChanged;
+  Widget _buildBody(ScrollController scrollCtl) {
+    return switch (_pane) {
+      _LogicPane.overview => _overviewPane(scrollCtl),
+      _LogicPane.name => _namePane(scrollCtl),
+      _LogicPane.when => _whenPane(scrollCtl),
+      _LogicPane.conditions => _conditionsPane(scrollCtl),
+      _LogicPane.steps => _stepsPane(scrollCtl),
+    };
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final kind = '${trigger['kind'] ?? 'knx'}';
-    return LuxeListCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Trigger', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
-            value: kind,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-            items: const [
-              DropdownMenuItem(value: 'knx', child: Text('KNX-groepsadres')),
-              DropdownMenuItem(value: 'alarm', child: Text('Alarmstatus')),
-              DropdownMenuItem(value: 'intercom', child: Text('Intercom-oproep')),
-              DropdownMenuItem(value: 'media', child: Text('Media-commando')),
-              DropdownMenuItem(value: 'time', child: Text('Kloktijd')),
-              DropdownMenuItem(value: 'astro', child: Text('Zon (astro)')),
-            ],
-            onChanged: (v) {
-              if (v == null) return;
-              trigger
-                ..clear()
-                ..addAll(_defaultTrigger(v));
-              onChanged();
-            },
+  Widget _overviewPane(ScrollController ctl) {
+    final desc = describeHouseLogic(_draft, widget.house);
+    return ListView(
+      controller: ctl,
+      padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+      children: [
+        GlassCard(
+          radius: 16,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Text(
+            desc,
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
-          const SizedBox(height: 12),
-          if (kind == 'knx') ...[
-            _StrField(
-              label: 'Groepsadres',
-              value: '${trigger['ga'] ?? ''}',
-              onChanged: (v) {
-                trigger['ga'] = v;
-                onChanged();
-              },
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Alleen bij “aan” (1)'),
-              value: trigger['value'] == true ||
-                  trigger['value'] == 1 ||
-                  trigger['value'] == '1',
-              onChanged: (v) {
-                trigger['value'] = v;
-                trigger['edge'] = 'to';
-                onChanged();
-              },
-            ),
-          ],
-          if (kind == 'alarm') ...[
-            DropdownButtonFormField<String>(
-              value: '${trigger['state'] ?? 'armed'}',
-              decoration: const InputDecoration(
-                labelText: 'Status',
-                border: OutlineInputBorder(),
+        ),
+        const SizedBox(height: 12),
+        GlassCard(
+          radius: 16,
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              _SettingRow(
+                title: 'Naam',
+                subtitle: _nameSummary(),
+                done: _paneError(_LogicPane.name) == null,
+                onTap: () => _openPane(_LogicPane.name),
               ),
-              items: const [
-                DropdownMenuItem(value: 'armed', child: Text('Ingeschakeld')),
-                DropdownMenuItem(value: 'disarmed', child: Text('Uitgeschakeld')),
-                DropdownMenuItem(value: 'alarm', child: Text('Alarm')),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                trigger['state'] = v;
-                onChanged();
-              },
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              value: '${trigger['source'] ?? 'any'}',
-              decoration: const InputDecoration(
-                labelText: 'Bron',
-                border: OutlineInputBorder(),
+              Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
+              _SettingRow(
+                title: 'Wanneer',
+                subtitle: _whenSummary(),
+                done: _paneError(_LogicPane.when) == null,
+                onTap: () => _openPane(_LogicPane.when),
               ),
-              items: const [
-                DropdownMenuItem(value: 'any', child: Text('Satel of KNX-alarm')),
-                DropdownMenuItem(value: 'satel', child: Text('Satel')),
-                DropdownMenuItem(value: 'knxAlarm', child: Text('KNX-alarm')),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                trigger['source'] = v;
-                onChanged();
-              },
+              Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
+              _SettingRow(
+                title: 'Alleen als',
+                subtitle: _conditionsSummary(),
+                done: true,
+                onTap: () => _openPane(_LogicPane.conditions),
+              ),
+              Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
+              _SettingRow(
+                title: 'Dan',
+                subtitle: _stepsSummary(),
+                done: _paneError(_LogicPane.steps) == null,
+                onTap: () => _openPane(_LogicPane.steps),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Werkt alleen terwijl de server online is.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: LuxeColors.inkSoft,
+              ),
+        ),
+      ],
+    );
+  }
+
+  Widget _namePane(ScrollController ctl) {
+    return ListView(
+      controller: ctl,
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      children: [
+        _StrField(
+          label: 'Naam',
+          value: '${_draft['label'] ?? ''}',
+          onChanged: _setLabel,
+        ),
+      ],
+    );
+  }
+
+  Widget _whenPane(ScrollController ctl) {
+    final kind = '${trigger['kind'] ?? 'alarm'}';
+    final media = _mediaChoices(widget.house);
+    final intercoms = _intercomChoices(widget.house);
+    return ListView(
+      controller: ctl,
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      children: [
+        Text(
+          'Welk systeem start deze logica?',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        ..._triggerKinds.map((opt) {
+          final selected = kind == opt.id;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: selected
+                  ? LuxeColors.brassSoft.withValues(alpha: 0.45)
+                  : LuxeColors.surface.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  setState(() {
+                    trigger
+                      ..clear()
+                      ..addAll(_defaultTrigger(opt.id));
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: selected ? LuxeColors.brass : LuxeColors.lineSoft,
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        opt.icon,
+                        size: 22,
+                        color: selected ? LuxeColors.brassDeep : LuxeColors.ink,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              opt.title,
+                              style: Theme.of(context).textTheme.bodyLarge,
+                            ),
+                            Text(
+                              opt.subtitle,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (selected)
+                        Icon(Icons.check_rounded,
+                            color: LuxeColors.brassDeep, size: 20),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
-            _StrField(
-              label: 'Partitie (optioneel, nummer)',
-              value: trigger['partition'] == null ? '' : '${trigger['partition']}',
-              keyboard: TextInputType.number,
-              onChanged: (v) {
+          );
+        }),
+        const SizedBox(height: 16),
+        Text('Details', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        if (kind == 'alarm') ...[
+          _SelectField(
+            label: 'Status',
+            value: '${trigger['state'] ?? 'armed'}',
+            options: const {
+              'armed': 'Ingeschakeld',
+              'disarmed': 'Uitgeschakeld',
+              'alarm': 'Inbraakalarm',
+            },
+            onChanged: (v) => setState(() => trigger['state'] = v),
+          ),
+          const SizedBox(height: 8),
+          _SelectField(
+            label: 'Bron',
+            value: '${trigger['source'] ?? 'any'}',
+            options: const {
+              'any': 'Satel of KNX-alarm',
+              'satel': 'Satel',
+              'knxAlarm': 'KNX-alarm',
+            },
+            onChanged: (v) => setState(() => trigger['source'] = v),
+          ),
+          const SizedBox(height: 8),
+          _StrField(
+            label: 'Partitie (optioneel, nummer)',
+            value:
+                trigger['partition'] == null ? '' : '${trigger['partition']}',
+            keyboard: TextInputType.number,
+            onChanged: (v) {
+              setState(() {
                 final n = int.tryParse(v.trim());
                 if (n == null) {
                   trigger.remove('partition');
                 } else {
                   trigger['partition'] = n;
                 }
-                onChanged();
-              },
+              });
+            },
+          ),
+        ],
+        if (kind == 'intercom') ...[
+          if (intercoms.isEmpty)
+            Text(
+              'Geen intercoms in de configuratie. Vul optioneel een id in.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-          ],
-          if (kind == 'intercom')
-            _StrField(
-              label: 'Intercom-id (leeg = alle)',
-              value: '${trigger['intercomId'] ?? ''}',
-              onChanged: (v) {
-                final t = v.trim();
-                if (t.isEmpty) {
+          if (intercoms.isNotEmpty)
+            _SelectField(
+              label: 'Intercom',
+              value: intercoms.any((e) => e.id == trigger['intercomId'])
+                  ? '${trigger['intercomId']}'
+                  : '',
+              options: {
+                '': 'Alle intercoms',
+                for (final i in intercoms) i.id: i.name,
+              },
+              onChanged: (v) => setState(() {
+                if (v.isEmpty) {
                   trigger.remove('intercomId');
                 } else {
-                  trigger['intercomId'] = t;
+                  trigger['intercomId'] = v;
                 }
                 trigger['event'] = 'ring';
-                onChanged();
-              },
+              }),
             ),
-          if (kind == 'media') ...[
-            _StrField(
-              label: 'Device-id (leeg = alle media)',
-              value: '${trigger['deviceId'] ?? ''}',
-              onChanged: (v) {
-                final t = v.trim();
-                if (t.isEmpty) {
+        ],
+        if (kind == 'media') ...[
+          if (media.isEmpty)
+            Text(
+              'Geen mediaspelers gevonden. Vul optioneel een device-id in.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (media.isNotEmpty)
+            _SelectField(
+              label: 'Speler',
+              value: media.any((e) => e.id == trigger['deviceId'])
+                  ? '${trigger['deviceId']}'
+                  : '',
+              options: {
+                '': 'Alle mediaspelers',
+                for (final m in media) m.id: m.name,
+              },
+              onChanged: (v) => setState(() {
+                if (v.isEmpty) {
                   trigger.remove('deviceId');
                 } else {
-                  trigger['deviceId'] = t;
+                  trigger['deviceId'] = v;
                 }
-                onChanged();
+              }),
+            ),
+          const SizedBox(height: 8),
+          _SelectField(
+            label: 'Commando',
+            value: '${trigger['action'] ?? 'play'}',
+            options: const {
+              'play': 'Play',
+              'pause': 'Pauze',
+              'stop': 'Stop',
+              'next': 'Volgende',
+              'previous': 'Vorige',
+              'mute': 'Mute',
+              'volume': 'Volume',
+              'preset': 'Preset',
+            },
+            onChanged: (v) => setState(() => trigger['action'] = v),
+          ),
+        ],
+        if (kind == 'time') ...[
+          _StrField(
+            label: 'Tijd (HH:MM)',
+            value: '${trigger['time'] ?? '18:00'}',
+            onChanged: (v) => setState(() => trigger['time'] = v.trim()),
+          ),
+          const SizedBox(height: 8),
+          Text('Dagen', style: Theme.of(context).textTheme.bodySmall),
+          _DaysEditor(
+            days: _asDays(trigger['days']),
+            onChanged: (d) => setState(() => trigger['days'] = d),
+          ),
+        ],
+        if (kind == 'astro') ...[
+          _SelectField(
+            label: 'Gebeurtenis',
+            value: '${trigger['event'] ?? 'sunset'}',
+            options: const {
+              'sunrise': 'Zonsopgang',
+              'sunset': 'Zonsondergang',
+            },
+            onChanged: (v) => setState(() => trigger['event'] = v),
+          ),
+          const SizedBox(height: 8),
+          _StrField(
+            label: 'Offset (minuten, negatief = eerder)',
+            value: '${trigger['offsetMin'] ?? 0}',
+            keyboard: TextInputType.number,
+            onChanged: (v) => setState(
+              () => trigger['offsetMin'] = int.tryParse(v.trim()) ?? 0,
+            ),
+          ),
+          _DaysEditor(
+            days: _asDays(trigger['days']),
+            onChanged: (d) => setState(() => trigger['days'] = d),
+          ),
+        ],
+        if (kind == 'knx') ...[
+          _StrField(
+            label: 'Groepsadres',
+            value: '${trigger['ga'] ?? ''}',
+            onChanged: (v) => setState(() => trigger['ga'] = v),
+          ),
+          LuxeSwitchRow(
+            title: 'Alleen bij “aan” (1)',
+            subtitle: 'Uit = elke wijziging op dit adres.',
+            value: trigger['value'] == true ||
+                trigger['value'] == 1 ||
+                trigger['value'] == '1',
+            onChanged: (v) => setState(() {
+              trigger['value'] = v;
+              trigger['edge'] = 'to';
+            }),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _conditionsPane(ScrollController ctl) {
+    return ListView(
+      controller: ctl,
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      children: [
+        Text(
+          'Alle voorwaarden moeten waar zijn (én).',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        for (var i = 0; i < conditions.length; i++) ...[
+          _ConditionCard(
+            condition: conditions[i],
+            onChanged: () => setState(() {}),
+            onDelete: () => setState(() => conditions.removeAt(i)),
+          ),
+          const SizedBox(height: 10),
+        ],
+        OutlinedButton.icon(
+          onPressed: () => setState(() {
+            conditions.add(_defaultCondition('alarm'));
+          }),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Voorwaarde toevoegen'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(44),
+            shape: const StadiumBorder(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _stepsPane(ScrollController ctl) {
+    final scenes = _sceneChoices(widget.house);
+    final media = _mediaChoices(widget.house);
+    return ListView(
+      controller: ctl,
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      children: [
+        Text(
+          'Acties achter elkaar. Vertraging = wachten vóór die stap.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 12),
+        for (var i = 0; i < steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _StepCard(
+              index: i,
+              step: steps[i],
+              scenes: scenes,
+              media: media,
+              canUp: i > 0,
+              canDown: i < steps.length - 1,
+              onChanged: () => setState(() {}),
+              onMove: (delta) {
+                final j = i + delta;
+                if (j < 0 || j >= steps.length) return;
+                setState(() {
+                  final tmp = steps[i];
+                  steps[i] = steps[j];
+                  steps[j] = tmp;
+                });
+              },
+              onDelete: () {
+                if (steps.length <= 1) return;
+                setState(() => steps.removeAt(i));
               },
             ),
-            DropdownButtonFormField<String>(
-              value: '${trigger['action'] ?? 'play'}',
-              decoration: const InputDecoration(
-                labelText: 'Commando',
-                border: OutlineInputBorder(),
+          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton(
+              onPressed: () => setState(() {
+                steps.add({
+                  'kind': 'scene',
+                  'sceneId': scenes.isNotEmpty ? scenes.first.id : '',
+                  'delayMs': 0,
+                });
+              }),
+              child: const Text('+ Scène'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                steps.add({
+                  'kind': 'knx',
+                  'ga': '',
+                  'role': 'switch',
+                  'value': true,
+                  'delayMs': 0,
+                });
+              }),
+              child: const Text('+ KNX'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                steps.add({
+                  'kind': 'media',
+                  'deviceId': media.isNotEmpty ? media.first.id : '',
+                  'mediaKind': 'transport',
+                  'action': 'pause',
+                  'delayMs': 0,
+                });
+              }),
+              child: const Text('+ Media'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                steps.add({'kind': 'wait', 'delayMs': 2000});
+              }),
+              child: const Text('+ Wachten'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFooter() {
+    if (_isCreate) {
+      final last = _pane == _createSteps.last;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _back,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text('Terug'),
               ),
-              items: const [
-                DropdownMenuItem(value: 'play', child: Text('Play')),
-                DropdownMenuItem(value: 'pause', child: Text('Pauze')),
-                DropdownMenuItem(value: 'stop', child: Text('Stop')),
-                DropdownMenuItem(value: 'next', child: Text('Volgende')),
-                DropdownMenuItem(value: 'previous', child: Text('Vorige')),
-                DropdownMenuItem(value: 'mute', child: Text('Mute')),
-                DropdownMenuItem(value: 'volume', child: Text('Volume')),
-                DropdownMenuItem(value: 'preset', child: Text('Preset')),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                trigger['action'] = v;
-                onChanged();
-              },
             ),
-          ],
-          if (kind == 'time') ...[
-            _StrField(
-              label: 'Tijd (HH:MM)',
-              value: '${trigger['time'] ?? '18:00'}',
-              onChanged: (v) {
-                trigger['time'] = v.trim();
-                onChanged();
-              },
-            ),
-            const SizedBox(height: 8),
-            Text('Dagen (ma–zo)', style: Theme.of(context).textTheme.bodySmall),
-            _DaysEditor(
-              days: _asDays(trigger['days']),
-              onChanged: (d) {
-                trigger['days'] = d;
-                onChanged();
-              },
-            ),
-          ],
-          if (kind == 'astro') ...[
-            DropdownButtonFormField<String>(
-              value: '${trigger['event'] ?? 'sunset'}',
-              decoration: const InputDecoration(
-                labelText: 'Gebeurtenis',
-                border: OutlineInputBorder(),
+            const SizedBox(width: 14),
+            Expanded(
+              child: FilledButton(
+                onPressed: _next,
+                style: FilledButton.styleFrom(
+                  backgroundColor: LuxeColors.ink,
+                  foregroundColor: LuxeColors.onInk,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(last ? 'Opslaan' : 'Volgende'),
               ),
-              items: const [
-                DropdownMenuItem(value: 'sunrise', child: Text('Zonsopgang')),
-                DropdownMenuItem(value: 'sunset', child: Text('Zonsondergang')),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                trigger['event'] = v;
-                onChanged();
-              },
-            ),
-            const SizedBox(height: 8),
-            _StrField(
-              label: 'Offset (minuten, negatief = eerder)',
-              value: '${trigger['offsetMin'] ?? 0}',
-              keyboard: TextInputType.number,
-              onChanged: (v) {
-                trigger['offsetMin'] = int.tryParse(v.trim()) ?? 0;
-                onChanged();
-              },
-            ),
-            _DaysEditor(
-              days: _asDays(trigger['days']),
-              onChanged: (d) {
-                trigger['days'] = d;
-                onChanged();
-              },
             ),
           ],
+        ),
+      );
+    }
+    if (_pane != _LogicPane.overview) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _back,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text('Terug'),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: FilledButton(
+                onPressed: _next,
+                style: FilledButton.styleFrom(
+                  backgroundColor: LuxeColors.ink,
+                  foregroundColor: LuxeColors.onInk,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text('OK'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                shape: const StadiumBorder(),
+              ),
+              child: const Text('Annuleren'),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: FilledButton(
+              onPressed: _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: LuxeColors.ink,
+                foregroundColor: LuxeColors.onInk,
+                minimumSize: const Size.fromHeight(52),
+                shape: const StadiumBorder(),
+              ),
+              child: const Text('Opslaan'),
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _ConditionsEditor extends StatelessWidget {
-  const _ConditionsEditor({
-    required this.conditions,
-    required this.onChanged,
+class _SettingRow extends StatelessWidget {
+  const _SettingRow({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.done = false,
   });
-  final List<Map<String, dynamic>> conditions;
-  final VoidCallback onChanged;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool done;
 
   @override
   Widget build(BuildContext context) {
-    return LuxeListCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Voorwaarden (allemaal én)',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < conditions.length; i++) ...[
-            _ConditionRow(
-              condition: conditions[i],
-              onChanged: onChanged,
-              onDelete: () {
-                conditions.removeAt(i);
-                onChanged();
-              },
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.bodyLarge),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
             ),
-            const Divider(height: 24),
+            if (done)
+              Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: Icon(Icons.check_rounded,
+                    size: 18, color: LuxeColors.brassDeep),
+              ),
+            Icon(Icons.chevron_right_rounded,
+                size: 20, color: LuxeColors.inkSoft),
           ],
-          OutlinedButton.icon(
-            onPressed: () {
-              conditions.add({
-                'kind': 'alarm',
-                'source': 'any',
-                'state': 'armed',
-              });
-              onChanged();
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('Voorwaarde'),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _ConditionRow extends StatelessWidget {
-  const _ConditionRow({
+class _ConditionCard extends StatelessWidget {
+  const _ConditionCard({
     required this.condition,
     required this.onChanged,
     required this.onDelete,
@@ -724,204 +1143,102 @@ class _ConditionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kind = '${condition['kind'] ?? 'alarm'}';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                value: kind,
-                decoration: const InputDecoration(
-                  labelText: 'Type',
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'alarm', child: Text('Alarmstatus')),
-                  DropdownMenuItem(value: 'timeWindow', child: Text('Tijdvenster')),
-                  DropdownMenuItem(value: 'knxStatus', child: Text('KNX-status')),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  condition
-                    ..clear()
-                    ..addAll(_defaultCondition(v));
-                  onChanged();
-                },
-              ),
-            ),
-            IconButton(
-              onPressed: onDelete,
-              icon: const Icon(Icons.delete_outline),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (kind == 'alarm') ...[
-          DropdownButtonFormField<String>(
-            value: '${condition['state'] ?? 'armed'}',
-            decoration: const InputDecoration(
-              labelText: 'Moet zijn',
-              border: OutlineInputBorder(),
-            ),
-            items: const [
-              DropdownMenuItem(value: 'armed', child: Text('Ingeschakeld')),
-              DropdownMenuItem(value: 'disarmed', child: Text('Uitgeschakeld')),
-              DropdownMenuItem(value: 'alarm', child: Text('In alarm')),
-            ],
-            onChanged: (v) {
-              if (v == null) return;
-              condition['state'] = v;
-              onChanged();
-            },
-          ),
-        ],
-        if (kind == 'timeWindow') ...[
-          _StrField(
-            label: 'Van (HH:MM)',
-            value: '${condition['from'] ?? '18:00'}',
-            onChanged: (v) {
-              condition['from'] = v.trim();
-              onChanged();
-            },
-          ),
-          _StrField(
-            label: 'Tot (HH:MM)',
-            value: '${condition['to'] ?? '06:00'}',
-            onChanged: (v) {
-              condition['to'] = v.trim();
-              onChanged();
-            },
-          ),
-        ],
-        if (kind == 'knxStatus') ...[
-          _StrField(
-            label: 'Groepsadres',
-            value: '${condition['ga'] ?? ''}',
-            onChanged: (v) {
-              condition['ga'] = v.trim();
-              onChanged();
-            },
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Moet “aan” zijn'),
-            value: condition['equals'] == true ||
-                condition['equals'] == 1 ||
-                condition['equals'] == '1',
-            onChanged: (v) {
-              condition['equals'] = v;
-              onChanged();
-            },
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _StepsEditor extends StatelessWidget {
-  const _StepsEditor({
-    required this.house,
-    required this.steps,
-    required this.onChanged,
-  });
-  final Map<String, dynamic> house;
-  final List<Map<String, dynamic>> steps;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final scenes = _sceneChoices(house);
-    final media = _mediaChoices(house);
-    return LuxeListCard(
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: LuxeColors.lineSoft),
+        color: LuxeColors.surface.withValues(alpha: 0.85),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Stappen (op volgorde)', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          for (var i = 0; i < steps.length; i++)
-            _StepRow(
-              index: i,
-              step: steps[i],
-              scenes: scenes,
-              media: media,
-              canUp: i > 0,
-              canDown: i < steps.length - 1,
-              onChanged: onChanged,
-              onMove: (delta) {
-                final j = i + delta;
-                if (j < 0 || j >= steps.length) return;
-                final tmp = steps[i];
-                steps[i] = steps[j];
-                steps[j] = tmp;
-                onChanged();
-              },
-              onDelete: () {
-                if (steps.length <= 1) return;
-                steps.removeAt(i);
-                onChanged();
-              },
-            ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: [
-              OutlinedButton(
-                onPressed: () {
-                  steps.add({
-                    'kind': 'scene',
-                    'sceneId': scenes.isNotEmpty ? scenes.first.id : '',
-                    'delayMs': 0,
-                  });
-                  onChanged();
-                },
-                child: const Text('+ Scène'),
+              Expanded(
+                child: _SelectField(
+                  label: 'Type',
+                  value: kind,
+                  options: const {
+                    'alarm': 'Alarmstatus',
+                    'timeWindow': 'Tijdvenster',
+                    'knxStatus': 'KNX-status',
+                  },
+                  onChanged: (v) {
+                    condition
+                      ..clear()
+                      ..addAll(_defaultCondition(v));
+                    onChanged();
+                  },
+                ),
               ),
-              OutlinedButton(
-                onPressed: () {
-                  steps.add({
-                    'kind': 'knx',
-                    'ga': '',
-                    'role': 'switch',
-                    'value': true,
-                    'delayMs': 0,
-                  });
-                  onChanged();
-                },
-                child: const Text('+ KNX'),
-              ),
-              OutlinedButton(
-                onPressed: () {
-                  steps.add({
-                    'kind': 'media',
-                    'deviceId': media.isNotEmpty ? media.first.id : '',
-                    'mediaKind': 'transport',
-                    'action': 'pause',
-                    'delayMs': 0,
-                  });
-                  onChanged();
-                },
-                child: const Text('+ Media'),
-              ),
-              OutlinedButton(
-                onPressed: () {
-                  steps.add({'kind': 'wait', 'delayMs': 2000});
-                  onChanged();
-                },
-                child: const Text('+ Wachten'),
+              IconButton(
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline),
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          if (kind == 'alarm')
+            _SelectField(
+              label: 'Moet zijn',
+              value: '${condition['state'] ?? 'armed'}',
+              options: const {
+                'armed': 'Ingeschakeld',
+                'disarmed': 'Uitgeschakeld',
+                'alarm': 'In alarm',
+              },
+              onChanged: (v) {
+                condition['state'] = v;
+                onChanged();
+              },
+            ),
+          if (kind == 'timeWindow') ...[
+            _StrField(
+              label: 'Van (HH:MM)',
+              value: '${condition['from'] ?? '18:00'}',
+              onChanged: (v) {
+                condition['from'] = v.trim();
+                onChanged();
+              },
+            ),
+            _StrField(
+              label: 'Tot (HH:MM)',
+              value: '${condition['to'] ?? '06:00'}',
+              onChanged: (v) {
+                condition['to'] = v.trim();
+                onChanged();
+              },
+            ),
+          ],
+          if (kind == 'knxStatus') ...[
+            _StrField(
+              label: 'Groepsadres',
+              value: '${condition['ga'] ?? ''}',
+              onChanged: (v) {
+                condition['ga'] = v.trim();
+                onChanged();
+              },
+            ),
+            LuxeSwitchRow(
+              title: 'Moet “aan” zijn',
+              value: condition['equals'] == true ||
+                  condition['equals'] == 1 ||
+                  condition['equals'] == '1',
+              onChanged: (v) {
+                condition['equals'] = v;
+                onChanged();
+              },
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _StepRow extends StatelessWidget {
-  const _StepRow({
+class _StepCard extends StatelessWidget {
+  const _StepCard({
     required this.index,
     required this.step,
     required this.scenes,
@@ -946,157 +1263,166 @@ class _StepRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kind = '${step['kind'] ?? 'wait'}';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: LuxeColors.lineSoft),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text('Stap ${index + 1}', style: Theme.of(context).textTheme.titleSmall),
-                const Spacer(),
-                IconButton(
-                  onPressed: canUp ? () => onMove(-1) : null,
-                  icon: const Icon(Icons.arrow_upward, size: 18),
-                ),
-                IconButton(
-                  onPressed: canDown ? () => onMove(1) : null,
-                  icon: const Icon(Icons.arrow_downward, size: 18),
-                ),
-                IconButton(
-                  onPressed: onDelete,
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                ),
-              ],
-            ),
-            DropdownButtonFormField<String>(
-              value: kind,
-              decoration: const InputDecoration(
-                labelText: 'Type',
-                border: OutlineInputBorder(),
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: LuxeColors.lineSoft),
+        color: LuxeColors.surface.withValues(alpha: 0.85),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('Stap ${index + 1}',
+                  style: Theme.of(context).textTheme.titleSmall),
+              const Spacer(),
+              IconButton(
+                onPressed: canUp ? () => onMove(-1) : null,
+                icon: const Icon(Icons.arrow_upward, size: 18),
               ),
-              items: const [
-                DropdownMenuItem(value: 'scene', child: Text('Scène')),
-                DropdownMenuItem(value: 'knx', child: Text('KNX-schrijfactie')),
-                DropdownMenuItem(value: 'media', child: Text('Media')),
-                DropdownMenuItem(value: 'wait', child: Text('Wachten')),
-              ],
+              IconButton(
+                onPressed: canDown ? () => onMove(1) : null,
+                icon: const Icon(Icons.arrow_downward, size: 18),
+              ),
+              IconButton(
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline, size: 18),
+              ),
+            ],
+          ),
+          _SelectField(
+            label: 'Type',
+            value: kind,
+            options: const {
+              'scene': 'Scène',
+              'knx': 'KNX-schrijfactie',
+              'media': 'Media',
+              'wait': 'Wachten',
+            },
+            onChanged: (v) {
+              step
+                ..clear()
+                ..addAll(_defaultStep(v, scenes, media));
+              onChanged();
+            },
+          ),
+          const SizedBox(height: 8),
+          _StrField(
+            label: kind == 'wait'
+                ? 'Wacht (seconden)'
+                : 'Wacht vóór deze actie (seconden)',
+            value: _msToSecField(step['delayMs']),
+            keyboard: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (v) {
+              step['delayMs'] = _secToMs(v);
+              onChanged();
+            },
+          ),
+          if (kind == 'scene')
+            _SelectField(
+              label: 'Scène',
+              value: scenes.any((s) => s.id == step['sceneId'])
+                  ? '${step['sceneId']}'
+                  : (scenes.isNotEmpty ? scenes.first.id : ''),
+              options: {
+                for (final s in scenes) s.id: s.name,
+              },
               onChanged: (v) {
-                if (v == null) return;
-                step
-                  ..clear()
-                  ..addAll(_defaultStep(v, scenes, media));
+                step['sceneId'] = v;
+                onChanged();
+              },
+            ),
+          if (kind == 'knx') ...[
+            _StrField(
+              label: 'Groepsadres',
+              value: '${step['ga'] ?? ''}',
+              onChanged: (v) {
+                step['ga'] = v.trim();
+                onChanged();
+              },
+            ),
+            LuxeSwitchRow(
+              title: 'Aan (anders uit)',
+              value: step['value'] == true ||
+                  step['value'] == 1 ||
+                  step['value'] == '1',
+              onChanged: (v) {
+                step['role'] = 'switch';
+                step['value'] = v;
+                onChanged();
+              },
+            ),
+          ],
+          if (kind == 'media') ...[
+            _SelectField(
+              label: 'Speler',
+              value: media.any((m) => m.id == step['deviceId'])
+                  ? '${step['deviceId']}'
+                  : (media.isNotEmpty ? media.first.id : ''),
+              options: {
+                for (final m in media) m.id: m.name,
+              },
+              onChanged: (v) {
+                step['deviceId'] = v;
                 onChanged();
               },
             ),
             const SizedBox(height: 8),
-            if (kind != 'wait')
-              _StrField(
-                label: 'Wacht vóór deze actie (seconden)',
-                value: _msToSecField(step['delayMs']),
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
-                onChanged: (v) {
-                  step['delayMs'] = _secToMs(v);
-                  onChanged();
-                },
-              ),
-            if (kind == 'wait')
-              _StrField(
-                label: 'Wacht (seconden)',
-                value: _msToSecField(step['delayMs']),
-                keyboard: const TextInputType.numberWithOptions(decimal: true),
-                onChanged: (v) {
-                  step['delayMs'] = _secToMs(v);
-                  onChanged();
-                },
-              ),
-            if (kind == 'scene')
-              DropdownButtonFormField<String>(
-                value: scenes.any((s) => s.id == step['sceneId'])
-                    ? '${step['sceneId']}'
-                    : (scenes.isNotEmpty ? scenes.first.id : null),
-                decoration: const InputDecoration(
-                  labelText: 'Scène',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final s in scenes)
-                    DropdownMenuItem(value: s.id, child: Text(s.name)),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  step['sceneId'] = v;
-                  onChanged();
-                },
-              ),
-            if (kind == 'knx') ...[
-              _StrField(
-                label: 'Groepsadres',
-                value: '${step['ga'] ?? ''}',
-                onChanged: (v) {
-                  step['ga'] = v.trim();
-                  onChanged();
-                },
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Aan (anders uit)'),
-                value: step['value'] == true ||
-                    step['value'] == 1 ||
-                    step['value'] == '1',
-                onChanged: (v) {
-                  step['role'] = 'switch';
-                  step['value'] = v;
-                  onChanged();
-                },
-              ),
-            ],
-            if (kind == 'media') ...[
-              DropdownButtonFormField<String>(
-                value: media.any((m) => m.id == step['deviceId'])
-                    ? '${step['deviceId']}'
-                    : (media.isNotEmpty ? media.first.id : null),
-                decoration: const InputDecoration(
-                  labelText: 'Speler',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
-                  for (final m in media)
-                    DropdownMenuItem(value: m.id, child: Text(m.name)),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  step['deviceId'] = v;
-                  onChanged();
-                },
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                value: '${step['action'] ?? 'pause'}',
-                decoration: const InputDecoration(
-                  labelText: 'Actie',
-                  border: OutlineInputBorder(),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'play', child: Text('Play')),
-                  DropdownMenuItem(value: 'pause', child: Text('Pauze')),
-                  DropdownMenuItem(value: 'stop', child: Text('Stop')),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  step['mediaKind'] = 'transport';
-                  step['action'] = v;
-                  onChanged();
-                },
-              ),
-            ],
+            _SelectField(
+              label: 'Actie',
+              value: '${step['action'] ?? 'pause'}',
+              options: const {
+                'play': 'Play',
+                'pause': 'Pauze',
+                'stop': 'Stop',
+              },
+              onChanged: (v) {
+                step['mediaKind'] = 'transport';
+                step['action'] = v;
+                onChanged();
+              },
+            ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SelectField extends StatelessWidget {
+  const _SelectField({
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+  final String label;
+  final String value;
+  final Map<String, String> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = options.keys.toList();
+    final current = keys.contains(value) ? value : (keys.isNotEmpty ? keys.first : '');
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isExpanded: true,
+          value: current.isEmpty ? null : current,
+          items: [
+            for (final e in options.entries)
+              DropdownMenuItem(value: e.key, child: Text(e.value)),
+          ],
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
         ),
       ),
     );
@@ -1163,7 +1489,76 @@ class _StrField extends StatelessWidget {
   }
 }
 
+/* ------------------------------ trigger kinds ------------------------------ */
+
+class _TriggerKindOpt {
+  const _TriggerKindOpt({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+  });
+  final String id;
+  final String title;
+  final String subtitle;
+  final IconData icon;
+}
+
+const _triggerKinds = [
+  _TriggerKindOpt(
+    id: 'alarm',
+    title: 'Alarmstatus',
+    subtitle: 'Satel of KNX-alarm schakelt of gaat in alarm',
+    icon: Icons.security_outlined,
+  ),
+  _TriggerKindOpt(
+    id: 'intercom',
+    title: 'Intercom',
+    subtitle: 'Deurbel / oproep start',
+    icon: Icons.doorbell_outlined,
+  ),
+  _TriggerKindOpt(
+    id: 'media',
+    title: 'Media',
+    subtitle: 'Play, pauze, stop, … op een speler',
+    icon: Icons.speaker_outlined,
+  ),
+  _TriggerKindOpt(
+    id: 'time',
+    title: 'Kloktijd',
+    subtitle: 'Elke dag of op gekozen weekdagen',
+    icon: Icons.schedule_outlined,
+  ),
+  _TriggerKindOpt(
+    id: 'astro',
+    title: 'Zon',
+    subtitle: 'Zonsopgang of zonsondergang',
+    icon: Icons.wb_twilight_outlined,
+  ),
+  _TriggerKindOpt(
+    id: 'knx',
+    title: 'KNX-groepsadres',
+    subtitle: 'Telegram op een groepsadres',
+    icon: Icons.hub_outlined,
+  ),
+];
+
+String _triggerKindLabel(String kind) {
+  for (final o in _triggerKinds) {
+    if (o.id == kind) return o.title;
+  }
+  return kind;
+}
+
 /* ------------------------------ helpers ------------------------------ */
+
+Map<String, dynamic> _deepCopyMap(Map<String, dynamic> src) {
+  final out = <String, dynamic>{};
+  for (final e in src.entries) {
+    out[e.key] = _cloneJson(e.value);
+  }
+  return out;
+}
 
 Object? _cloneJson(Object? v) {
   if (v is Map) {
@@ -1248,9 +1643,7 @@ Map<String, dynamic> _defaultStep(
 
 List<bool> _asDays(Object? raw) {
   if (raw is List && raw.length >= 7) {
-    return [
-      for (var i = 0; i < 7; i++) raw[i] == true,
-    ];
+    return [for (var i = 0; i < 7; i++) raw[i] == true];
   }
   return [true, true, true, true, true, true, true];
 }
@@ -1331,16 +1724,18 @@ List<({String id, String name})> _mediaChoices(Map<String, dynamic> house) {
   return out;
 }
 
-String _triggerSummary(Map<String, dynamic> t, Map<String, dynamic> house) {
-  return describeHouseLogic({
-    'trigger': t,
-    'conditions': const [],
-    'steps': [
-      {'kind': 'wait', 'delayMs': 0},
-    ],
-  }, house)
-      .split(',')
-      .first;
+List<({String id, String name})> _intercomChoices(Map<String, dynamic> house) {
+  final out = <({String id, String name})>[];
+  final raw = house['intercoms'];
+  if (raw is! List) return out;
+  for (final e in raw) {
+    if (e is! Map) continue;
+    final id = '${e['id'] ?? ''}'.trim();
+    final name = '${e['name'] ?? id}'.trim();
+    if (id.isEmpty) continue;
+    out.add((id: id, name: name.isEmpty ? id : name));
+  }
+  return out;
 }
 
 /// Mirrors backend `describeLogic` for live installer text.
@@ -1395,9 +1790,24 @@ String _describeTrigger(Map<String, dynamic> t, Map<String, dynamic> house) {
               : 'in alarm gaat';
       return 'Als het alarm $verb';
     case 'intercom':
-      return 'Als deurbel overgaat';
+      final id = '${t['intercomId'] ?? ''}'.trim();
+      if (id.isEmpty) return 'Als deurbel overgaat';
+      final name = _intercomChoices(house)
+          .where((e) => e.id == id)
+          .map((e) => e.name)
+          .cast<String?>()
+          .firstWhere((_) => true, orElse: () => id);
+      return 'Als deurbel $name overgaat';
     case 'media':
-      return 'Als een mediaspeler een ${t['action'] ?? 'play'}-commando krijgt';
+      final id = '${t['deviceId'] ?? ''}'.trim();
+      final act = '${t['action'] ?? 'play'}';
+      if (id.isEmpty) return 'Als een mediaspeler een $act-commando krijgt';
+      final name = _mediaChoices(house)
+          .where((e) => e.id == id)
+          .map((e) => e.name)
+          .cast<String?>()
+          .firstWhere((_) => true, orElse: () => id);
+      return 'Als $name een $act-commando krijgt';
     case 'time':
       return 'Elke dag om ${t['time'] ?? '??:??'}';
     case 'astro':
