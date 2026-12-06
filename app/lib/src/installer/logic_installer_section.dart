@@ -1736,15 +1736,38 @@ class _StepCard extends StatelessWidget {
                   );
                 },
               ),
-              LuxeSwitchRow(
-                title: step['enabled'] == true ? 'Aanzetten' : 'Uitzetten',
-                subtitle:
-                    'Bij aanzetten met “inhalen”: actie nu als in venster.',
-                value: step['enabled'] == true,
-                onChanged: (v) {
-                  step['enabled'] = v;
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: LuxeFieldLabel('Bij deze trigger'),
+              ),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment<bool>(
+                    value: true,
+                    label: Text('Aanzetten'),
+                  ),
+                  ButtonSegment<bool>(
+                    value: false,
+                    label: Text('Uitzetten'),
+                  ),
+                ],
+                selected: {step['enabled'] == true},
+                onSelectionChanged: (s) {
+                  step['enabled'] = s.first;
                   onChanged();
                 },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                step['enabled'] == true
+                    ? 'Zet het schema aan. Met “inhalen” in het schema '
+                        'draait de actie meteen als je in het venster zit.\n'
+                        'Apart nodig: regel “alarm uit → uitzetten”.'
+                    : 'Zet het schema uit (stopt verdere fires). '
+                        'Gebruik trigger “Wordt uitgeschakeld”.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: LuxeColors.inkSoft,
+                    ),
               ),
             ],
           ],

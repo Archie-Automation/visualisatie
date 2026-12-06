@@ -447,6 +447,9 @@ export async function runLogicSteps(
           found = true;
           prevEnabled = s.enabled === true;
           s.enabled = enabled;
+          // Bij uitzetten: lastRun wissen zodat een later aanzetten weer
+          // mag inhalen in hetzelfde avondvenster.
+          if (!enabled) delete s.lastRun;
         });
         if (!found) {
           logger.warn({ scheduleId }, "logic: schedule missing");
@@ -455,7 +458,9 @@ export async function runLogicSteps(
             { scheduleId, enabled, prevEnabled },
             "logic: schedule enabled flag set"
           );
-          scheduleReschedule();
+          scheduleReschedule(
+            enabled ? { forceCatchUpIds: [scheduleId] } : undefined
+          );
           configChangedNotify?.(getConfigVersion());
         }
       }

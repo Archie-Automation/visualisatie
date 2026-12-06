@@ -23,9 +23,17 @@ import type {
   HouseConfig
 } from "./types";
 
+export type RescheduleOpts = {
+  /**
+   * Always attempt catch-up for these ids when they are enabled after this
+   * pass (logic aanzetten), zelfs als wasEnabled al true leek.
+   */
+  forceCatchUpIds?: string[];
+};
+
 export interface SchedulerHandle {
   /** Rebuild the timer table from the current config. Call after writes. */
-  reschedule(): void;
+  reschedule(opts?: RescheduleOpts): void;
   /** Run a single schedule right now, ignoring its trigger. */
   runNow(id: string): Promise<void>;
   stop(): void;
@@ -34,8 +42,8 @@ export interface SchedulerHandle {
 let activeScheduler: SchedulerHandle | null = null;
 
 /** Called from logic steps after flipping `schedule.enabled`. */
-export function scheduleReschedule(): void {
-  activeScheduler?.reschedule();
+export function scheduleReschedule(opts?: RescheduleOpts): void {
+  activeScheduler?.reschedule(opts);
 }
 
 export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandle {
@@ -88,22 +96,38 @@ export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandl
   }
 
   async function maybeCatchUp(s: Schedule): Promise<void> {
-    if (!s.catchUpOnEnable || !s.activeUntil) return;
+    if (!s.catchUpOnEnable || !s.activeUntil) {
+      logger.info(
+        {
+          id: s.id,
+          catchUpOnEnable: !!s.catchUpOnEnable,
+          hasActiveUntil: !!s.activeUntil
+        },
+        "schedule catch-up skipped: not configured"
+      );
+      return;
+    }
     const cfg = getConfig();
     const now = new Date();
     const win = activeWindowAround(s, cfg, now);
-    if (!win) return;
-    if (now < win.start || now >= win.end) return;
-    if (s.lastRun) {
-      const last = Date.parse(s.lastRun);
-      if (Number.isFinite(last) && last >= win.start.getTime()) {
-        logger.info(
-          { id: s.id },
-          "schedule catch-up skipped: already ran this window"
-        );
-        return;
-      }
+    if (!win) {
+      logger.info({ id: s.id }, "schedule catch-up skipped: no window");
+      return;
     }
+    if (now < win.start || now >= win.end) {
+      logger.info(
+        {
+          id: s.id,
+          now: now.toISOString(),
+          start: win.start.toISOString(),
+          end: win.end.toISOString()
+        },
+        "schedule catch-up skipped: outside window"
+      );
+      return;
+    }
+    // Geen lastRun-blokkade: opnieuw aanzetten (alarm uit→aan) mag inhalen,
+    // ook als het schema eerder deze avond al gedraaid heeft.
     if (!scheduleConditionsMet(s, bus, cfg)) {
       logger.info(
         { id: s.id, name: s.name },
@@ -119,14 +143,16 @@ export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandl
     markRan(s.id);
   }
 
-  function rescheduleAll() {
+  function rescheduleAll(opts?: RescheduleOpts) {
     clearTimers();
     const cfg = getConfig();
+    const force = new Set(opts?.forceCatchUpIds ?? []);
     const catchUps: Schedule[] = [];
     for (const s of cfg.schedules ?? []) {
       const prev = wasEnabled.get(s.id);
-      wasEnabled.set(s.id, s.enabled === true);
-      if (s.enabled && prev === false) catchUps.push(s);
+      const on = s.enabled === true;
+      wasEnabled.set(s.id, on);
+      if (on && (prev === false || force.has(s.id))) catchUps.push(s);
       scheduleOne(s);
     }
     for (const s of catchUps) {
@@ -139,7 +165,7 @@ export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandl
   rescheduleAll();
 
   const handle: SchedulerHandle = {
-    reschedule: rescheduleAll,
+    reschedule: (opts) => rescheduleAll(opts),
     async runNow(id) {
       const s = getScheduleById(id);
       if (!s) throw new Error("unknown schedule");
