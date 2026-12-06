@@ -239,6 +239,42 @@ function sunEvent(
   return out;
 }
 
+/**
+ * True between (sunset + offset) and (next sunrise + offset).
+ * Fail-closed when project.location is missing or sun times unknown.
+ */
+export function isAstroDark(
+  cfg: HouseConfig,
+  at: Date = new Date(),
+  offsetMin = 0
+): boolean {
+  const loc = cfg.project.location;
+  if (!loc) return false;
+  const tz = cfg.project.timezone ?? "Europe/Amsterdam";
+  const day0 = startOfLocalDay(at, tz);
+  const dayPrev = addDays(day0, -1);
+  const dayNext = addDays(day0, 1);
+  const offMs = offsetMin * 60_000;
+
+  const sunsetToday = sunEvent(day0, "sunset", loc);
+  const sunriseToday = sunEvent(day0, "sunrise", loc);
+  const sunsetPrev = sunEvent(dayPrev, "sunset", loc);
+  const sunriseNext = sunEvent(dayNext, "sunrise", loc);
+  if (!sunsetToday || !sunriseToday || !sunsetPrev || !sunriseNext) return false;
+
+  const darkStartToday = new Date(sunsetToday.getTime() + offMs);
+  const lightStartToday = new Date(sunriseToday.getTime() + offMs);
+  const darkStartPrev = new Date(sunsetPrev.getTime() + offMs);
+  const lightStartNext = new Date(sunriseNext.getTime() + offMs);
+
+  // After today's sunset → dark until tomorrow's sunrise.
+  if (at >= darkStartToday) return at < lightStartNext;
+  // Before today's sunrise → still dark from yesterday's sunset.
+  if (at < lightStartToday) return at >= darkStartPrev;
+  // Daytime.
+  return false;
+}
+
 /* ------------------------- time zone plumbing ------------------------- */
 // We deliberately avoid adding Luxon/date-fns-tz — for the couple of
 // operations we need, `Intl.DateTimeFormat` is precise enough and keeps

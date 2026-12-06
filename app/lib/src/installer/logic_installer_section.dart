@@ -247,6 +247,7 @@ class _HouseLogicEditorSheet extends StatefulWidget {
 class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   late Map<String, dynamic> _draft;
   _LogicPane _pane = _LogicPane.overview;
+  int _triggerEditIndex = 0;
 
   static const _createSteps = [
     _LogicPane.name,
@@ -259,20 +260,51 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   void initState() {
     super.initState();
     _draft = _deepCopyMap(widget.logic);
+    _normalizeTriggers();
     if (widget.isNew) _pane = _LogicPane.name;
   }
 
-  Map<String, dynamic> get trigger {
-    final t = _draft['trigger'];
-    if (t is Map<String, dynamic>) return t;
-    if (t is Map) {
-      final m = Map<String, dynamic>.from(t);
-      _draft['trigger'] = m;
-      return m;
+  void _normalizeTriggers() {
+    final list = <Map<String, dynamic>>[];
+    final raw = _draft['triggers'];
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is Map<String, dynamic>) {
+          list.add(e);
+        } else if (e is Map) {
+          list.add(Map<String, dynamic>.from(e));
+        }
+      }
     }
-    final m = _defaultTrigger('alarm');
-    _draft['trigger'] = m;
-    return m;
+    if (list.isEmpty) {
+      final t = _draft['trigger'];
+      if (t is Map<String, dynamic>) {
+        list.add(t);
+      } else if (t is Map) {
+        list.add(Map<String, dynamic>.from(t));
+      } else {
+        list.add(_defaultTrigger('alarm'));
+      }
+    }
+    _draft['triggers'] = list;
+    _draft['trigger'] = list.first;
+    if (_triggerEditIndex >= list.length) _triggerEditIndex = 0;
+  }
+
+  List<Map<String, dynamic>> get triggers {
+    _normalizeTriggers();
+    return (_draft['triggers'] as List).cast<Map<String, dynamic>>();
+  }
+
+  Map<String, dynamic> get trigger {
+    final list = triggers;
+    final i = _triggerEditIndex.clamp(0, list.length - 1);
+    return list[i];
+  }
+
+  void _syncPrimaryTrigger() {
+    final list = triggers;
+    if (list.isNotEmpty) _draft['trigger'] = list.first;
   }
 
   List<Map<String, dynamic>> get conditions {
@@ -335,6 +367,8 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   }
 
   void _save() {
+    _normalizeTriggers();
+    _syncPrimaryTrigger();
     _draft['description'] = describeHouseLogic(_draft, widget.house);
     widget.logic
       ..clear()
@@ -355,18 +389,20 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
         final n = ('${_draft['label'] ?? ''}').trim();
         return n.isEmpty ? 'Vul een naam in.' : null;
       case _LogicPane.when:
-        final t = trigger;
-        switch ('${t['kind']}') {
-          case 'knx':
-            if (('${t['ga'] ?? ''}').trim().isEmpty) {
-              return 'Vul een groepsadres in.';
-            }
-          case 'time':
-            if (!RegExp(r'^\d{2}:\d{2}$').hasMatch('${t['time'] ?? ''}')) {
-              return 'Vul een geldige tijd in (HH:MM).';
-            }
-          default:
-            break;
+        if (triggers.isEmpty) return 'Voeg minstens één start toe.';
+        for (final t in triggers) {
+          switch ('${t['kind']}') {
+            case 'knx':
+              if (('${t['ga'] ?? ''}').trim().isEmpty) {
+                return 'Vul een groepsadres in.';
+              }
+            case 'time':
+              if (!RegExp(r'^\d{2}:\d{2}$').hasMatch('${t['time'] ?? ''}')) {
+                return 'Vul een geldige tijd in (HH:MM).';
+              }
+            default:
+              break;
+          }
         }
         return null;
       case _LogicPane.conditions:
@@ -422,7 +458,13 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
     return n.isEmpty ? 'Geen naam' : n;
   }
 
-  String _whenSummary() => _triggerKindLabel('${trigger['kind'] ?? 'alarm'}');
+  String _whenSummary() {
+    final list = triggers;
+    if (list.length <= 1) {
+      return _triggerKindLabel('${list.first['kind'] ?? 'alarm'}');
+    }
+    return '${list.length} starts (óf)';
+  }
 
   String _conditionsSummary() {
     if (!conditionsEnabled) return 'Uit — altijd uitvoeren bij trigger';
@@ -630,7 +672,9 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   }
 
   Widget _whenPane(ScrollController ctl) {
-    final kind = '${trigger['kind'] ?? 'alarm'}';
+    final list = triggers;
+    final edit = _triggerEditIndex.clamp(0, list.length - 1);
+    final kind = '${list[edit]['kind'] ?? 'alarm'}';
     final media = _mediaChoices(widget.house);
     final intercoms = _intercomChoices(widget.house);
     return ListView(
@@ -638,10 +682,73 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       children: [
         Text(
-          'Welk systeem start deze logica?',
+          'Eén of meer starts (óf). Bijv. zonsondergang of alarm '
+          'inschakelen — voorwaarden bepalen of het echt mag.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 12),
+        for (var i = 0; i < list.length; i++) ...[
+          Material(
+            color: i == edit
+                ? LuxeColors.brassSoft.withValues(alpha: 0.45)
+                : LuxeColors.surface.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => setState(() => _triggerEditIndex = i),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        i == 0
+                            ? _triggerKindLabel('${list[i]['kind'] ?? ''}')
+                            : 'óf ${_triggerKindLabel('${list[i]['kind'] ?? ''}')}',
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                    ),
+                    if (list.length > 1)
+                      IconButton(
+                        tooltip: 'Start verwijderen',
+                        onPressed: () => setState(() {
+                          list.removeAt(i);
+                          _draft['triggers'] = list;
+                          if (_triggerEditIndex >= list.length) {
+                            _triggerEditIndex = list.length - 1;
+                          }
+                          _syncPrimaryTrigger();
+                        }),
+                        icon: const Icon(Icons.delete_outline, size: 20),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (list.length < 8)
+          OutlinedButton.icon(
+            onPressed: () => setState(() {
+              list.add(_defaultTrigger('alarm'));
+              _draft['triggers'] = list;
+              _triggerEditIndex = list.length - 1;
+              _syncPrimaryTrigger();
+            }),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Of ook starten bij…'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(44),
+              shape: const StadiumBorder(),
+            ),
+          ),
+        const SizedBox(height: 16),
+        Text(
+          'Type voor deze start',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 8),
         ..._triggerKinds.map((opt) {
           final selected = kind == opt.id;
           return Padding(
@@ -655,9 +762,11 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                 borderRadius: BorderRadius.circular(16),
                 onTap: () {
                   setState(() {
-                    trigger
+                    final t = list[edit];
+                    t
                       ..clear()
                       ..addAll(_defaultTrigger(opt.id));
+                    _syncPrimaryTrigger();
                   });
                 },
                 child: Container(
@@ -840,6 +949,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
             label: 'Offset (minuten, negatief = eerder)',
             value: '${trigger['offsetMin'] ?? 0}',
             keyboard: TextInputType.number,
+            signedNumber: true,
             onChanged: (v) => setState(
               () => trigger['offsetMin'] = int.tryParse(v.trim()) ?? 0,
             ),
@@ -889,7 +999,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
         if (!on)
           Text(
             'Schakel aan om extra voorwaarden toe te voegen '
-            '(bijv. alarm in modus Nacht).',
+            '(bijv. alarm aan én het is donker).',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: LuxeColors.inkSoft,
                 ),
@@ -1195,6 +1305,7 @@ class _ConditionCard extends StatelessWidget {
                   value: kind,
                   options: const {
                     'alarm': 'Alarmstatus',
+                    'astro': 'Donker / licht (zon)',
                     'timeWindow': 'Tijdvenster',
                     'knxStatus': 'KNX-status',
                   },
@@ -1310,6 +1421,30 @@ class _ConditionCard extends StatelessWidget {
                 ),
               ],
             ],
+          ],
+          if (kind == 'astro') ...[
+            _SelectField(
+              label: 'Moet zijn',
+              value: '${condition['phase'] ?? 'dark'}',
+              options: const {
+                'dark': 'Donker (na zonsondergang)',
+                'light': 'Licht (na zonsopgang)',
+              },
+              onChanged: (v) {
+                condition['phase'] = v;
+                onChanged();
+              },
+            ),
+            _StrField(
+              label: 'Offset (minuten, negatief = eerder)',
+              value: '${condition['offsetMin'] ?? 0}',
+              keyboard: TextInputType.number,
+              signedNumber: true,
+              onChanged: (v) {
+                condition['offsetMin'] = int.tryParse(v.trim()) ?? 0;
+                onChanged();
+              },
+            ),
           ],
           if (kind == 'timeWindow') ...[
             _StrField(
@@ -1524,24 +1659,31 @@ class _SelectField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final keys = options.keys.toList();
-    final current = keys.contains(value) ? value : (keys.isNotEmpty ? keys.first : '');
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: current.isEmpty ? null : current,
-          items: [
-            for (final e in options.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
-        ),
+    final current =
+        keys.contains(value) ? value : (keys.isNotEmpty ? keys.first : '');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LuxeFieldLabel(label),
+          InputDecorator(
+            decoration: luxeFilledDecoration(),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: current.isEmpty ? null : current,
+                items: [
+                  for (final e in options.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) {
+                  if (v != null) onChanged(v);
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1580,11 +1722,14 @@ class _StrField extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.keyboard,
+    this.signedNumber = false,
   });
   final String label;
   final String value;
   final ValueChanged<String> onChanged;
   final TextInputType? keyboard;
+  /// Allow leading minus when [keyboard] is number (offsets).
+  final bool signedNumber;
 
   @override
   State<_StrField> createState() => _StrFieldState();
@@ -1621,17 +1766,26 @@ class _StrFieldState extends State<_StrField> {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: TextFormField(
-        controller: _ctl,
-        keyboardType: widget.keyboard,
-        inputFormatters: widget.keyboard == TextInputType.number
-            ? [FilteringTextInputFormatter.digitsOnly]
-            : null,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          border: const OutlineInputBorder(),
-        ),
-        onChanged: widget.onChanged,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LuxeFieldLabel(widget.label),
+          TextFormField(
+            controller: _ctl,
+            keyboardType: widget.keyboard,
+            inputFormatters: widget.keyboard == TextInputType.number
+                ? [
+                    FilteringTextInputFormatter.allow(
+                      widget.signedNumber
+                          ? RegExp(r'^-?\d*')
+                          : RegExp(r'^\d*'),
+                    ),
+                  ]
+                : null,
+            decoration: luxeFilledDecoration(),
+            onChanged: widget.onChanged,
+          ),
+        ],
       ),
     );
   }
@@ -1749,6 +1903,8 @@ Map<String, dynamic> _defaultCondition(String kind) {
       return {'kind': 'timeWindow', 'from': '18:00', 'to': '06:00'};
     case 'knxStatus':
       return {'kind': 'knxStatus', 'ga': '', 'equals': true};
+    case 'astro':
+      return {'kind': 'astro', 'phase': 'dark', 'offsetMin': 0};
     case 'alarm':
     default:
       return {'kind': 'alarm', 'source': 'any', 'state': 'armed'};
@@ -1891,10 +2047,22 @@ String describeHouseLogic(
   Map<String, dynamic> rule,
   Map<String, dynamic> house,
 ) {
-  final trigger = rule['trigger'];
-  final when = trigger is Map
-      ? _describeTrigger(Map<String, dynamic>.from(trigger), house)
-      : 'Als iets gebeurt';
+  final starts = <Map<String, dynamic>>[];
+  final rawTriggers = rule['triggers'];
+  if (rawTriggers is List) {
+    for (final t in rawTriggers) {
+      if (t is Map) starts.add(Map<String, dynamic>.from(t));
+    }
+  }
+  if (starts.isEmpty) {
+    final trigger = rule['trigger'];
+    if (trigger is Map) starts.add(Map<String, dynamic>.from(trigger));
+  }
+  final when = starts.isEmpty
+      ? 'Als iets gebeurt'
+      : starts.length == 1
+          ? _describeTrigger(starts.first, house)
+          : starts.map((t) => _describeTrigger(t, house)).join(', of ');
   final conds = <String>[];
   if (rule['conditionsEnabled'] != false) {
     final rawConds = rule['conditions'];
@@ -1983,6 +2151,17 @@ String _describeCondition(Map<String, dynamic> c) {
       if (knx.isNotEmpty) bits.add('KNX $knx');
       if (bits.isEmpty) return 'het alarm aan staat';
       return 'het alarm aan staat (${bits.join(', ')})';
+    case 'astro':
+      final off = c['offsetMin'];
+      final o = off is num ? off.toInt() : 0;
+      final offTxt = o == 0
+          ? ''
+          : o > 0
+              ? ' ($o min later)'
+              : ' (${o.abs()} min eerder)';
+      return c['phase'] == 'light'
+          ? 'het licht is$offTxt'
+          : 'het donker is$offTxt';
     case 'timeWindow':
       return 'het tussen ${c['from'] ?? '?'} en ${c['to'] ?? '?'} is';
     case 'knxStatus':

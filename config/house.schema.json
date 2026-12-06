@@ -2119,6 +2119,21 @@
             "ga": { "$ref": "#/definitions/gaPattern" },
             "equals": { "type": ["boolean", "number", "string"] }
           }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "phase"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "astro" },
+            "phase": { "type": "string", "enum": ["dark", "light"] },
+            "offsetMin": {
+              "type": "integer",
+              "minimum": -720,
+              "maximum": 720,
+              "description": "Offset on sunset/sunrise boundary (minutes)."
+            }
+          }
         }
       ]
     },
@@ -2205,6 +2220,13 @@
         "label": { "type": "string" },
         "description": { "type": "string" },
         "trigger": { "$ref": "#/definitions/logicTrigger" },
+        "triggers": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/logicTrigger" },
+          "minItems": 1,
+          "maxItems": 8,
+          "description": "OR-starts; runtime uses these when set, else trigger."
+        },
         "conditionsEnabled": {
           "type": "boolean",
           "description": "false = negeer conditions; trigger alleen."

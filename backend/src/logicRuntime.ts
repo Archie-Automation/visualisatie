@@ -5,13 +5,12 @@
 import { findScene, getConfig, getConfigVersion } from "./config";
 import {
   alarmConditionMet,
-  getAlarmSnapshot,
   onAlarmLogicChange,
   startAlarmLogicStatus,
   type AlarmSnapshot
 } from "./alarmLogicStatus";
 import { logger } from "./logger";
-import { nextFireTime } from "./scheduler";
+import { isAstroDark, nextFireTime } from "./scheduler";
 import { runScene } from "./scenes";
 import type { KnxBus } from "./knxBus";
 import type { MediaManager } from "./media/manager";
@@ -58,6 +57,12 @@ export type LogicRuntimeHandle = {
 
 const DEFAULT_COOLDOWN_SEC = 2;
 
+/** Prefer `triggers` (OR); fall back to legacy single `trigger`. */
+export function ruleTriggers(rule: LogicRule): LogicTrigger[] {
+  if (rule.triggers && rule.triggers.length > 0) return rule.triggers;
+  return [rule.trigger];
+}
+
 export function startLogicRuntime(
   bus: KnxBus,
   media: MediaManager
@@ -66,6 +71,7 @@ export function startLogicRuntime(
 
   const lastFire = new Map<string, number>();
   const running = new Set<string>();
+  /** Timer key = `${ruleId}#${triggerIndex}` for time/astro arms. */
   const timers = new Map<string, NodeJS.Timeout>();
   let stopped = false;
   let seenVersion = getConfigVersion();
@@ -73,10 +79,13 @@ export function startLogicRuntime(
   const onBus = (state: { ga: string; value: unknown }) => {
     tryRefresh();
     for (const rule of enabledRules()) {
-      if (rule.trigger.kind !== "knx") continue;
-      if (rule.trigger.ga !== state.ga) continue;
-      if (!knxTriggerMatches(rule.trigger, state.value)) continue;
-      void tryFire(rule, "knx");
+      for (const tr of ruleTriggers(rule)) {
+        if (tr.kind !== "knx") continue;
+        if (tr.ga !== state.ga) continue;
+        if (!knxTriggerMatches(tr, state.value)) continue;
+        void tryFire(rule, "knx");
+        break;
+      }
     }
   };
   bus.on("stateChanged", onBus);
@@ -84,9 +93,12 @@ export function startLogicRuntime(
   const unsubAlarm = onAlarmLogicChange((prev, next) => {
     tryRefresh();
     for (const rule of enabledRules()) {
-      if (rule.trigger.kind !== "alarm") continue;
-      if (!alarmEdge(rule.trigger, prev, next)) continue;
-      void tryFire(rule, "alarm");
+      for (const tr of ruleTriggers(rule)) {
+        if (tr.kind !== "alarm") continue;
+        if (!alarmEdge(tr, prev, next)) continue;
+        void tryFire(rule, "alarm");
+        break;
+      }
     }
   });
 
@@ -107,40 +119,40 @@ export function startLogicRuntime(
     if (stopped) return;
     const cfg = getConfig();
     for (const rule of enabledRules()) {
-      const tr = rule.trigger;
-      if (tr.kind !== "time" && tr.kind !== "astro") continue;
-      const scheduleTrigger = toScheduleTrigger(tr);
-      const next = nextFireTime(scheduleTrigger, cfg, new Date());
-      if (!next) continue;
-      const delayMs = next.getTime() - Date.now();
-      if (delayMs <= 0) continue;
-      const handle = setTimeout(() => {
-        timers.delete(rule.id);
-        void tryFire(rule, "time").finally(() => {
-          if (!stopped) armOneTime(rule);
-        });
-      }, delayMs);
-      timers.set(rule.id, handle);
+      const list = ruleTriggers(rule);
+      for (let i = 0; i < list.length; i++) {
+        const tr = list[i]!;
+        if (tr.kind !== "time" && tr.kind !== "astro") continue;
+        armOneSlot(rule, i, tr, cfg);
+      }
     }
   }
 
-  function armOneTime(rule: LogicRule): void {
-    if (stopped) return;
-    const live = enabledRules().find((r) => r.id === rule.id);
-    if (!live) return;
-    const tr = live.trigger;
-    if (tr.kind !== "time" && tr.kind !== "astro") return;
-    const next = nextFireTime(toScheduleTrigger(tr), getConfig(), new Date());
+  function armOneSlot(
+    rule: LogicRule,
+    index: number,
+    tr: Extract<LogicTrigger, { kind: "time" | "astro" }>,
+    cfg: HouseConfig
+  ): void {
+    const key = `${rule.id}#${index}`;
+    const next = nextFireTime(toScheduleTrigger(tr), cfg, new Date());
     if (!next) return;
     const delayMs = next.getTime() - Date.now();
     if (delayMs <= 0) return;
     const handle = setTimeout(() => {
-      timers.delete(live.id);
-      void tryFire(live, "time").finally(() => {
-        if (!stopped) armOneTime(live);
+      timers.delete(key);
+      void tryFire(rule, "time").finally(() => {
+        if (stopped) return;
+        const live = enabledRules().find((r) => r.id === rule.id);
+        if (!live) return;
+        const liveTr = ruleTriggers(live)[index];
+        if (!liveTr || (liveTr.kind !== "time" && liveTr.kind !== "astro")) {
+          return;
+        }
+        armOneSlot(live, index, liveTr, getConfig());
       });
     }, delayMs);
-    timers.set(live.id, handle);
+    timers.set(key, handle);
   }
 
   async function tryFire(rule: LogicRule, reason: string): Promise<void> {
@@ -181,26 +193,25 @@ export function startLogicRuntime(
     onIntercomRing(intercomId: string) {
       tryRefresh();
       for (const rule of enabledRules()) {
-        if (rule.trigger.kind !== "intercom") continue;
-        if (rule.trigger.event !== "ring") continue;
-        if (
-          rule.trigger.intercomId &&
-          rule.trigger.intercomId !== intercomId
-        ) {
-          continue;
+        for (const tr of ruleTriggers(rule)) {
+          if (tr.kind !== "intercom") continue;
+          if (tr.event !== "ring") continue;
+          if (tr.intercomId && tr.intercomId !== intercomId) continue;
+          void tryFire(rule, "intercom");
+          break;
         }
-        void tryFire(rule, "intercom");
       }
     },
     onMediaCommand(deviceId, action) {
       tryRefresh();
       for (const rule of enabledRules()) {
-        if (rule.trigger.kind !== "media") continue;
-        if (rule.trigger.action !== action) continue;
-        if (rule.trigger.deviceId && rule.trigger.deviceId !== deviceId) {
-          continue;
+        for (const tr of ruleTriggers(rule)) {
+          if (tr.kind !== "media") continue;
+          if (tr.action !== action) continue;
+          if (tr.deviceId && tr.deviceId !== deviceId) continue;
+          void tryFire(rule, "media");
+          break;
         }
-        void tryFire(rule, "media");
       }
     },
     stop() {
@@ -293,6 +304,11 @@ function conditionsMet(
     if (c.kind === "knxStatus") {
       const st = bus.getState(c.ga);
       if (!st || !valuesEqual(st.value, c.equals)) return false;
+      continue;
+    }
+    if (c.kind === "astro") {
+      const dark = isAstroDark(cfg, new Date(), c.offsetMin ?? 0);
+      if (c.phase === "dark" ? !dark : dark) return false;
     }
   }
   return true;

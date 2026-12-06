@@ -1990,6 +1990,16 @@ export type LogicCondition =
       kind: "knxStatus";
       ga: GA;
       equals: boolean | number | string;
+    }
+  | {
+      /**
+       * Solar day/night. `dark` = after sunset (+offset) until sunrise (+offset).
+       * Requires `project.location`. Fail-closed without it.
+       */
+      kind: "astro";
+      phase: "dark" | "light";
+      /** Minutes added to sunset/sunrise boundary (neg = earlier). */
+      offsetMin?: number;
     };
 
 export type LogicMediaStep = {
@@ -2015,7 +2025,16 @@ export interface LogicRule {
   label?: string;
   /** Auto-generated Dutch summary; rebuilt in the installer editor. */
   description: string;
+  /**
+   * Primary / legacy single trigger. Runtime also honors `triggers` (OR).
+   * Installer keeps this equal to `triggers[0]` when `triggers` is set.
+   */
   trigger: LogicTrigger;
+  /**
+   * Optional OR-list of start events. Any matching trigger may fire the rule
+   * (still subject to conditions + cooldown). When omitted, only `trigger`.
+   */
+  triggers?: LogicTrigger[];
   /**
    * When false, `conditions` are ignored (rule fires on trigger alone).
    * Omit/true = evaluate conditions (empty list = always ok).

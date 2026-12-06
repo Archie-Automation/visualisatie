@@ -8,7 +8,14 @@ import type {
 
 /** Dutch auto-summary for installer list cards and persistence. */
 export function describeLogic(rule: LogicRule, cfg: HouseConfig): string {
-  const when = describeTrigger(rule.trigger, cfg);
+  const starts =
+    rule.triggers && rule.triggers.length > 0
+      ? rule.triggers
+      : [rule.trigger];
+  const when =
+    starts.length === 1
+      ? describeTrigger(starts[0]!, cfg)
+      : starts.map((t) => describeTrigger(t, cfg)).join(", of ");
   const onlyIf =
     rule.conditionsEnabled === false
       ? []
@@ -107,6 +114,18 @@ function describeCondition(c: LogicCondition, cfg: HouseConfig): string {
       return `het tussen ${c.from} en ${c.to} is`;
     case "knxStatus":
       return `GA ${c.ga} gelijk is aan ${c.equals}`;
+    case "astro": {
+      const off = c.offsetMin ?? 0;
+      const offTxt =
+        off === 0
+          ? ""
+          : off > 0
+            ? ` (${off} min later)`
+            : ` (${Math.abs(off)} min eerder)`;
+      return c.phase === "dark"
+        ? `het donker is${offTxt}`
+        : `het licht is${offTxt}`;
+    }
   }
 }
 
