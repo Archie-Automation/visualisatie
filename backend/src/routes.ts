@@ -1626,6 +1626,7 @@ export function buildRouter(
     syncGo2rtcProcessAfterConfigWritten(writeGo2rtcConfig(getConfig()));
     void syncVoipFromConfig(getConfig());
     scheduler.reschedule();
+    logicReschedule();
     logSampler.refresh();
     media.rebuild(getConfig());
     lutron.rebuild(getConfig());

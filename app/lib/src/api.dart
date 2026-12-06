@@ -23,6 +23,7 @@ import 'wtw_logic.dart';
 import 'knx_alarm.dart';
 import 'models.dart';
 import 'roles.dart';
+import 'schedule_api.dart' show schedulesProvider;
 
 export 'device_label.dart' show deviceLabel;
 
@@ -1174,6 +1175,7 @@ class BusController extends Notifier<BusState> {
                   );
             case 'config_changed':
               ref.invalidate(configProvider);
+              ref.invalidate(schedulesProvider);
             case 'scene.heard':
               final p = msg['payload'] as Map<String, dynamic>;
               ref.read(knxSceneHeardProvider.notifier).setHeard(KnxSceneHeard(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +24,7 @@ Future<void> saveAutomationAdvancedPref(bool value) async {
 }
 
 /// Installer-only: edit `house.logics` from Instellingen → Automatisering.
+/// Wijzigingen worden meteen opgeslagen (anders lijkt automatisering “dood”).
 class SettingsAutomationLogicPanel extends ConsumerStatefulWidget {
   const SettingsAutomationLogicPanel({super.key});
 
@@ -36,7 +39,7 @@ class _SettingsAutomationLogicPanelState
   String? _error;
   bool _loading = true;
   bool _saving = false;
-  bool _dirty = false;
+  int _saveGen = 0;
 
   @override
   void initState() {
@@ -58,7 +61,6 @@ class _SettingsAutomationLogicPanelState
       if (!mounted) return;
       setState(() {
         _house = house;
-        _dirty = false;
         _loading = false;
       });
     } catch (e) {
@@ -70,9 +72,10 @@ class _SettingsAutomationLogicPanelState
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _persistLogics({bool quiet = false}) async {
     final house = _house;
     if (house == null || _saving) return;
+    final gen = ++_saveGen;
     setState(() => _saving = true);
     try {
       final token = ref.read(authProvider).token;
@@ -81,24 +84,26 @@ class _SettingsAutomationLogicPanelState
       }
       // Refetch so we don't overwrite unrelated house edits from another tab.
       final fresh = await fetchInstallerHouse(token);
+      if (!mounted || gen != _saveGen) return;
       fresh['logics'] = house['logics'];
       await putInstallerHouse(token, fresh);
-      if (!mounted) return;
+      if (!mounted || gen != _saveGen) return;
       setState(() {
         _house = fresh;
-        _dirty = false;
         _saving = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: LuxeColors.ink,
-          shape: const StadiumBorder(),
-          content: const Text('Logica opgeslagen'),
-        ),
-      );
+      if (!quiet && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: LuxeColors.ink,
+            shape: const StadiumBorder(),
+            content: const Text('Logica opgeslagen'),
+          ),
+        );
+      }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _saveGen) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -156,18 +161,21 @@ class _SettingsAutomationLogicPanelState
         LogicInstallerSection(
           house: house,
           embedded: true,
-          onChanged: () => setState(() => _dirty = true),
+          onChanged: () {
+            setState(() {});
+            unawaited(_persistLogics());
+          },
         ),
-        if (_dirty) ...[
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Opslaan…' : 'Logica opslaan'),
+        if (_saving)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Opslaan…',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: LuxeColors.inkSoft,
+                  ),
             ),
           ),
-        ],
       ],
     );
   }

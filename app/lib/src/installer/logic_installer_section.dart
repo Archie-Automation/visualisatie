@@ -387,11 +387,28 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   void _save() {
     _normalizeTriggers();
     _syncPrimaryTrigger();
+    _normalizeScheduleSteps();
     _draft['description'] = describeHouseLogic(_draft, widget.house);
     widget.logic
       ..clear()
       ..addAll(_draft);
     Navigator.of(context).pop(true);
+  }
+
+  void _normalizeScheduleSteps() {
+    final choices = _scheduleChoices(widget.house);
+    for (final step in steps) {
+      if ('${step['kind']}' != 'schedule') continue;
+      final id = '${step['scheduleId'] ?? ''}'.trim();
+      if (choices.isEmpty) {
+        step['scheduleId'] = '';
+      } else if (!choices.any((s) => s.id == id)) {
+        step['scheduleId'] = choices.first.id;
+      } else {
+        step['scheduleId'] = id;
+      }
+      step['enabled'] = step['enabled'] == true;
+    }
   }
 
   bool get _isCreate => widget.isNew;
@@ -427,6 +444,16 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
         return null;
       case _LogicPane.steps:
         if (steps.isEmpty) return 'Voeg minstens één stap toe.';
+        final scheduleIds = {
+          for (final s in _scheduleChoices(widget.house)) s.id,
+        };
+        for (final step in steps) {
+          if ('${step['kind']}' != 'schedule') continue;
+          final id = '${step['scheduleId'] ?? ''}'.trim();
+          if (id.isEmpty || !scheduleIds.contains(id)) {
+            return 'Kies een tijdschema bij elke “tijdschema aan/uit”-stap.';
+          }
+        }
         return null;
     }
   }
@@ -1673,31 +1700,44 @@ class _StepCard extends StatelessWidget {
                 'Geen tijdschema\'s. Maak er eerst een in Instellingen → Automatisering.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-            if (schedules.isNotEmpty)
-              _SelectField(
-                label: 'Tijdschema',
-                value: schedules.any((s) => s.id == step['scheduleId'])
-                    ? '${step['scheduleId']}'
-                    : schedules.first.id,
-                options: {
-                  for (final s in schedules) s.id: s.name,
+            if (schedules.isNotEmpty) ...[
+              Builder(
+                builder: (context) {
+                  final raw = '${step['scheduleId'] ?? ''}'.trim();
+                  final id = schedules.any((s) => s.id == raw)
+                      ? raw
+                      : schedules.first.id;
+                  if (step['scheduleId'] != id) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (step['scheduleId'] == id) return;
+                      step['scheduleId'] = id;
+                      onChanged();
+                    });
+                  }
+                  return _SelectField(
+                    label: 'Tijdschema',
+                    value: id,
+                    options: {
+                      for (final s in schedules) s.id: s.name,
+                    },
+                    onChanged: (v) {
+                      step['scheduleId'] = v;
+                      onChanged();
+                    },
+                  );
                 },
+              ),
+              LuxeSwitchRow(
+                title: step['enabled'] == true ? 'Aanzetten' : 'Uitzetten',
+                subtitle:
+                    'Bij aanzetten met “inhalen”: actie nu als in venster.',
+                value: step['enabled'] == true,
                 onChanged: (v) {
-                  step['scheduleId'] = v;
+                  step['enabled'] = v;
                   onChanged();
                 },
               ),
-            LuxeSwitchRow(
-              title: step['enabled'] == false
-                  ? 'Uitzetten'
-                  : 'Aanzetten',
-              subtitle: 'Bij aanzetten met “inhalen”: actie nu als in venster.',
-              value: step['enabled'] != false,
-              onChanged: (v) {
-                step['enabled'] = v;
-                onChanged();
-              },
-            ),
+            ],
           ],
         ],
       ),

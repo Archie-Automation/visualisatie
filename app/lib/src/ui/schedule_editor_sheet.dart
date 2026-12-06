@@ -77,11 +77,11 @@ class _Draft {
   List<_SceneStep> sceneSteps;
   List<SceneEntry> entries;
 
-  // Conditions (optional) — device status and/or logic bits, all must match.
+  // Conditions (optional) — device status, all must match.
+  // Huisbrede soft-logica hoort in Automatisering → Geavanceerd, niet hier.
   List<SceneEntry> conditionEntries;
-  List<_LogicCond> logicConds;
 
-  /// Einde actief venster + catch-up bij aanzetten via logica.
+  /// Einde actief venster + catch-up bij aanzetten via huisbrede logica.
   ScheduleGuard? activeUntil;
   bool catchUpOnEnable;
 
@@ -97,7 +97,6 @@ class _Draft {
     required this.sceneSteps,
     required this.entries,
     required this.conditionEntries,
-    required this.logicConds,
     this.catchUpOnEnable = false,
   });
 
@@ -113,7 +112,6 @@ class _Draft {
         sceneSteps: [for (final s in sceneSteps) s.copy()],
         entries: [...entries],
         conditionEntries: [...conditionEntries],
-        logicConds: [for (final c in logicConds) c.copy()],
         catchUpOnEnable: catchUpOnEnable,
       )
         ..notBefore = notBefore
@@ -132,7 +130,6 @@ class _Draft {
         sceneSteps: [],
         entries: [],
         conditionEntries: [],
-        logicConds: [],
         catchUpOnEnable: false,
       );
 
@@ -173,17 +170,9 @@ class _Draft {
     }
     final condEntries = <SceneAction>[];
     for (final c in s.conditions) {
+      // Oude logic-voorwaarden (universele knop) negeren — dat is huisbrede logica.
       if (c is ScheduleDeviceCondition) {
         condEntries.addAll(c.actions);
-      } else if (c is ScheduleLogicCondition) {
-        final d = cfg.deviceById(c.deviceId);
-        final label = _logicButtonLabel(d, c.buttonId);
-        draft.logicConds.add(_LogicCond(
-          deviceId: c.deviceId,
-          buttonId: c.buttonId,
-          label: label,
-          equals: c.equals,
-        ));
       }
     }
     if (condEntries.isNotEmpty) {
@@ -235,12 +224,6 @@ class _Draft {
             deviceId: e.device.id,
             actions: e.withDelayMs(0).toActions(),
           ),
-      for (final c in logicConds)
-        ScheduleLogicCondition(
-          deviceId: c.deviceId,
-          buttonId: c.buttonId,
-          equals: c.equals,
-        ),
     ];
     return Schedule(
       id: id,
@@ -276,38 +259,6 @@ class _Draft {
 enum _TriggerKind { time, astro }
 enum _ActionKind { scene, devices }
 enum _EditPane { overview, name, when, condition, action }
-
-class _LogicCond {
-  String deviceId;
-  String buttonId;
-  String label;
-  bool equals;
-  _LogicCond({
-    required this.deviceId,
-    required this.buttonId,
-    required this.label,
-    required this.equals,
-  });
-  _LogicCond copy() => _LogicCond(
-        deviceId: deviceId,
-        buttonId: buttonId,
-        label: label,
-        equals: equals,
-      );
-}
-
-String _logicButtonLabel(Device? d, String buttonId) {
-  if (d == null) return 'Logica';
-  final cfg = d.raw['universal'] as Map?;
-  final buttons = cfg?['buttons'] as List? ?? const [];
-  for (final b in buttons) {
-    if (b is Map && b['id'] == buttonId) {
-      final name = (b['label'] as String?)?.trim();
-      if (name != null && name.isNotEmpty) return '${d.name} · $name';
-    }
-  }
-  return d.name;
-}
 
 class _ScheduleEditorSheetState
     extends ConsumerState<ScheduleEditorSheet> {
@@ -659,9 +610,10 @@ class _ScheduleEditorSheetState
       _EditPane.condition => (
           'Voorwaarde',
           'Voorwaarde',
-          'Optioneel. Het schema vuurt alleen als élke voorwaarde op dat moment klopt.\n\n'
-              'Apparaat: huidige stand (aan/uit, stand, …).\n'
-              'Logica: status van een logisch bit of universele knop.',
+          'Optioneel. Alleen apparaatstatus (aan/uit, stand, …). '
+              'Leeg = altijd uitvoeren.\n\n'
+              'Als-dit-dan-dat (alarm, schema aan/uit, …) hoort bij '
+              'Automatisering → Geavanceerd.',
         ),
       _EditPane.action => (
           'Actie',
@@ -940,35 +892,15 @@ class _ScheduleEditorSheetState
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       children: [
         Text(
-          'Alleen uitvoeren als deze status klopt. Leeg = altijd.',
+          'Alleen uitvoeren als deze apparaatstand klopt. Leeg = altijd.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 14),
-        _SubBlock(
-          title: 'APPARATEN',
-          infoTitle: 'Apparaat',
-          infoBody:
-              'Kies een apparaat en zet de stand die op het vuurtijdstip '
-              'waar moet zijn, bijvoorbeeld lamp aan.',
-          child: _DevicesActionEditor(
-            draft: d,
-            config: widget.config,
-            onTouch: () => setState(() {}),
-            conditionMode: true,
-          ),
-        ),
-        const SizedBox(height: 18),
-        _SubBlock(
-          title: 'LOGICA',
-          infoTitle: 'Logica',
-          infoBody:
-              'Status van een logische bit (universele knop). '
-              'Bijvoorbeeld: alleen als ‘thuis’ aan is.',
-          child: _LogicConditionEditor(
-            draft: d,
-            config: widget.config,
-            onTouch: () => setState(() {}),
-          ),
+        _DevicesActionEditor(
+          draft: d,
+          config: widget.config,
+          onTouch: () => setState(() {}),
+          conditionMode: true,
         ),
       ],
     );
@@ -1037,7 +969,7 @@ class _ScheduleEditorSheetState
   }
 
   String _conditionSummary(_Draft d) {
-    final n = d.conditionEntries.length + d.logicConds.length;
+    final n = d.conditionEntries.length;
     if (n == 0) return 'Geen (altijd)';
     if (n == 1) return '1 voorwaarde';
     return '$n voorwaarden';
@@ -2353,269 +2285,6 @@ class _DevicesActionEditorState
       ],
     );
   }
-}
-
-class _LogicConditionEditor extends StatelessWidget {
-  const _LogicConditionEditor({
-    required this.draft,
-    required this.config,
-    required this.onTouch,
-  });
-  final _Draft draft;
-  final HouseConfig config;
-  final VoidCallback onTouch;
-
-  Future<void> _pick(BuildContext context) async {
-    final taken = {
-      for (final c in draft.logicConds) '${c.deviceId}/${c.buttonId}',
-    };
-    final picked = await _pickLogicButtons(
-      context,
-      config: config,
-      exclude: taken,
-    );
-    if (picked == null || picked.isEmpty) return;
-    draft.logicConds.addAll(picked);
-    onTouch();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = draft.logicConds;
-    if (items.isEmpty) {
-      return Container(
-        margin: const EdgeInsets.only(top: 4),
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-        decoration: BoxDecoration(
-          color: LuxeColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: LuxeColors.lineSoft),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Geen logica', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              'Koppel de status van een logische bit of universele knop.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: () => _pick(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Logica kiezen'),
-              style: FilledButton.styleFrom(
-                backgroundColor: LuxeColors.ink,
-                foregroundColor: LuxeColors.onInk,
-                shape: const StadiumBorder(),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return Column(
-      children: [
-        for (int i = 0; i < items.length; i++)
-          Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-            decoration: BoxDecoration(
-              color: LuxeColors.surface.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: LuxeColors.lineSoft),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    items[i].label,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Aan')),
-                    ButtonSegment(value: false, label: Text('Uit')),
-                  ],
-                  selected: {items[i].equals},
-                  onSelectionChanged: (s) {
-                    items[i].equals = s.first;
-                    onTouch();
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  onPressed: () {
-                    items.removeAt(i);
-                    onTouch();
-                  },
-                ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: () => _pick(context),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Logica toevoegen'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(44),
-            shape: const StadiumBorder(),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LogicPick {
-  const _LogicPick({
-    required this.deviceId,
-    required this.buttonId,
-    required this.label,
-  });
-  final String deviceId;
-  final String buttonId;
-  final String label;
-}
-
-Future<List<_LogicCond>?> _pickLogicButtons(
-  BuildContext context, {
-  required HouseConfig config,
-  required Set<String> exclude,
-}) async {
-  final rows = <_LogicPick>[];
-  for (final d in config.allDevices) {
-    if (d.type != DeviceType.universal) continue;
-    final cfg = d.raw['universal'] as Map?;
-    final buttons = cfg?['buttons'] as List? ?? const [];
-    for (final b in buttons) {
-      if (b is! Map) continue;
-      final id = b['id'] as String? ?? '';
-      if (id.isEmpty) continue;
-      if (exclude.contains('${d.id}/$id')) continue;
-      final name = (b['label'] as String?)?.trim();
-      rows.add(_LogicPick(
-        deviceId: d.id,
-        buttonId: id,
-        label: name == null || name.isEmpty ? d.name : '${d.name} · $name',
-      ));
-    }
-  }
-  if (rows.isEmpty) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: LuxeColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: const StadiumBorder(),
-          content: const Text('Geen logica geconfigureerd.'),
-        ),
-      );
-    }
-    return const [];
-  }
-  final selected = <String>{};
-  return showModalBottomSheet<List<_LogicCond>>(
-    context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (ctx, setSt) {
-          return DraggableScrollableSheet(
-            initialChildSize: 0.7,
-            minChildSize: 0.4,
-            maxChildSize: 0.95,
-            expand: false,
-            builder: (ctx, scroll) => Container(
-              decoration: BoxDecoration(
-                color: LuxeColors.cream,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(28)),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 5,
-                    margin: const EdgeInsets.only(top: 10, bottom: 6),
-                    decoration: BoxDecoration(
-                      color: LuxeColors.inkFaint.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 6, 24, 10),
-                    child: Text(
-                      'Kies logica',
-                      style: Theme.of(ctx).textTheme.displayMedium,
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView.builder(
-                      controller: scroll,
-                      itemCount: rows.length,
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      itemBuilder: (ctx, i) {
-                        final row = rows[i];
-                        final key = '${row.deviceId}/${row.buttonId}';
-                        final on = selected.contains(key);
-                        return CheckboxListTile(
-                          value: on,
-                          title: Text(row.label),
-                          onChanged: (v) => setSt(() {
-                            if (v == true) {
-                              selected.add(key);
-                            } else {
-                              selected.remove(key);
-                            }
-                          }),
-                        );
-                      },
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                    child: FilledButton(
-                      onPressed: selected.isEmpty
-                          ? null
-                          : () {
-                              Navigator.of(ctx).pop([
-                                for (final row in rows)
-                                  if (selected.contains(
-                                      '${row.deviceId}/${row.buttonId}'))
-                                    _LogicCond(
-                                      deviceId: row.deviceId,
-                                      buttonId: row.buttonId,
-                                      label: row.label,
-                                      equals: true,
-                                    ),
-                              ]);
-                            },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: LuxeColors.ink,
-                        foregroundColor: LuxeColors.onInk,
-                        minimumSize: const Size.fromHeight(48),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Text(selected.isEmpty
-                          ? 'Kies logica'
-                          : '${selected.length} toevoegen'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    },
-  );
 }
 
 class _DeviceEntryTile extends StatelessWidget {

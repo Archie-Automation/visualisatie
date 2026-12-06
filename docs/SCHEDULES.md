@@ -96,6 +96,12 @@ Twee vormen:
    }
    ```
 
+## Voorwaarden
+
+Optioneel: alleen **apparaatstatus** op het vuurtijdstip. Universele-
+knop / “logica”-bits horen niet meer in tijdschema’s — gebruik daarvoor
+huisbrede logica (Automatisering → Geavanceerd).
+
 ## Actief venster + inhalen bij aanzetten
 
 Voor programma’s die je via **Logica** aan/uit zet (bijv. alleen als

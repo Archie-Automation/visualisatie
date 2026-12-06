@@ -31,6 +31,14 @@ import type {
 } from "./types";
 
 let active: LogicRuntimeHandle | null = null;
+/** Optional: push config_changed after logic mutates schedules (UI refresh). */
+let configChangedNotify: ((version: number) => void) | null = null;
+
+export function setLogicConfigChangedNotify(
+  fn: ((version: number) => void) | null
+): void {
+  configChangedNotify = fn;
+}
 
 export function logicNotifyIntercomRing(intercomId: string): void {
   active?.onIntercomRing(intercomId);
@@ -100,6 +108,16 @@ export function startLogicRuntime(
       for (const tr of ruleTriggers(rule)) {
         if (tr.kind !== "alarm") continue;
         if (!alarmEdge(tr, prev, next)) continue;
+        logger.info(
+          {
+            id: rule.id,
+            state: tr.state,
+            source: tr.source ?? "any",
+            knx: { from: prev.knxAlarm, to: next.knxAlarm },
+            satelSize: next.satelPartitions.size
+          },
+          "logic alarm edge"
+        );
         void tryFire(rule, "alarm");
         break;
       }
@@ -413,22 +431,26 @@ export async function runLogicSteps(
         continue;
       }
       if (step.kind === "schedule") {
+        const scheduleId = String(step.scheduleId ?? "").trim();
+        const enabled = step.enabled === true;
         let found = false;
+        let prevEnabled: boolean | undefined;
         updateConfig((draft) => {
-          const s = (draft.schedules ?? []).find(
-            (x) => x.id === step.scheduleId
-          );
+          const s = (draft.schedules ?? []).find((x) => x.id === scheduleId);
           if (!s) return;
           found = true;
-          s.enabled = step.enabled;
+          prevEnabled = s.enabled === true;
+          s.enabled = enabled;
         });
         if (!found) {
-          logger.warn(
-            { scheduleId: step.scheduleId },
-            "logic: schedule missing"
-          );
+          logger.warn({ scheduleId }, "logic: schedule missing");
         } else {
+          logger.info(
+            { scheduleId, enabled, prevEnabled },
+            "logic: schedule enabled flag set"
+          );
           scheduleReschedule();
+          configChangedNotify?.(getConfigVersion());
         }
       }
     } catch (err) {
