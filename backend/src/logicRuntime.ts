@@ -287,10 +287,16 @@ function alarmEdge(
     return p !== tr.state && n === tr.state;
   }
   // Any partition newly entered target state.
+  let satelHit = false;
   for (const [num, st] of next.satelPartitions) {
     if (st !== tr.state) continue;
-    if (prev.satelPartitions.get(num) !== tr.state) return true;
+    if (prev.satelPartitions.get(num) !== tr.state) {
+      satelHit = true;
+      break;
+    }
   }
+  if (satelHit) return true;
+  // source === "satel" already decided; "any" may still match KNX-alarm.
   if (source === "any") {
     return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
   }

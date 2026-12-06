@@ -100,7 +100,10 @@ export function alarmConditionMet(opts: {
     if (opts.partition != null) {
       const st = snap.satelPartitions.get(opts.partition);
       if (st == null || st !== opts.state) return false;
-      if (opts.state === "armed" && opts.armMode != null) {
+      if (
+        (opts.state === "armed" || opts.state === "exit") &&
+        opts.armMode != null
+      ) {
         return snap.satelArmModes.get(opts.partition) === opts.armMode;
       }
       return true;
@@ -121,7 +124,10 @@ export function alarmConditionMet(opts: {
     }
     for (const [num, st] of snap.satelPartitions) {
       if (st !== opts.state) continue;
-      if (opts.state === "armed" && opts.armMode != null) {
+      if (
+        (opts.state === "armed" || opts.state === "exit") &&
+        opts.armMode != null
+      ) {
         if (snap.satelArmModes.get(num) === opts.armMode) return true;
         continue;
       }
@@ -151,13 +157,18 @@ function refreshKnx(): void {
     const knx: LogicAlarmState =
       s.phase === "alarm"
         ? "alarm"
-        : s.phase === "armed" || s.phase === "exit" || s.phase === "entry"
-          ? "armed"
-          : "disarmed";
+        : s.phase === "exit"
+          ? "exit"
+          : s.phase === "entry"
+            ? "entry"
+            : s.phase === "armed"
+              ? "armed"
+              : "disarmed";
     current = {
       ...current,
       knxAlarm: knx,
-      knxMode: knx === "armed" || knx === "alarm" ? s.mode : null,
+      knxMode:
+        knx === "armed" || knx === "alarm" || knx === "exit" ? s.mode : null,
       state: mergeOverall(current.satelPartitions, knx)
     };
   } catch {
@@ -204,7 +215,7 @@ async function pollSatel(): Promise<void> {
       const st = mapSatelState(p.state);
       map.set(n, st);
       if (
-        (st === "armed" || st === "alarm") &&
+        (st === "armed" || st === "alarm" || st === "exit") &&
         typeof p.armed_mode === "number" &&
         Number.isFinite(p.armed_mode)
       ) {
@@ -226,16 +237,16 @@ async function pollSatel(): Promise<void> {
 }
 
 function mapSatelState(raw: string | undefined): LogicAlarmState {
-  const s = (raw ?? "").toLowerCase();
-  if (s.includes("alarm")) return "alarm";
-  if (
-    s === "armed" ||
-    s.includes("armed") ||
-    s === "exit_delay" ||
-    s === "entry_delay"
-  ) {
-    return "armed";
+  const s = (raw ?? "").toLowerCase().replace(/-/g, "_");
+  if (s.includes("fire") && s.includes("alarm")) return "alarm";
+  if (s === "alarm" || (s.includes("alarm") && !s.includes("delay"))) {
+    return "alarm";
   }
+  if (s === "exit_delay" || s === "exit" || s.includes("exit")) return "exit";
+  if (s === "entry_delay" || s === "entry" || s.includes("entry")) {
+    return "entry";
+  }
+  if (s === "armed" || s.includes("armed")) return "armed";
   return "disarmed";
 }
 
@@ -247,9 +258,22 @@ function mergeOverall(
     if (st === "alarm") return "alarm";
   }
   for (const st of satel.values()) {
+    if (st === "entry") return "entry";
+  }
+  for (const st of satel.values()) {
+    if (st === "exit") return "exit";
+  }
+  for (const st of satel.values()) {
     if (st === "armed") return "armed";
   }
-  if (knx === "alarm" || knx === "armed") return knx;
+  if (
+    knx === "alarm" ||
+    knx === "entry" ||
+    knx === "exit" ||
+    knx === "armed"
+  ) {
+    return knx;
+  }
   if (satel.size > 0) return "disarmed";
   return knx;
 }

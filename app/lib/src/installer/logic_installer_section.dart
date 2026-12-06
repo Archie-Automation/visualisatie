@@ -864,9 +864,11 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
             label: 'Status',
             value: '${trigger['state'] ?? 'armed'}',
             options: const {
-              'armed': 'Ingeschakeld',
-              'disarmed': 'Uitgeschakeld',
-              'alarm': 'Inbraakalarm',
+              'armed': 'Wordt ingeschakeld (ingesloten)',
+              'exit': 'Uitloop start',
+              'entry': 'Inloop start',
+              'disarmed': 'Wordt uitgeschakeld',
+              'alarm': 'Inbraakalarm start',
             },
             onChanged: (v) => setState(() => trigger['state'] = v),
           ),
@@ -1382,14 +1384,19 @@ class _ConditionCard extends StatelessWidget {
               label: 'Moet zijn',
               value: '${condition['state'] ?? 'armed'}',
               options: const {
-                'armed': 'Ingeschakeld',
-                'disarmed': 'Uitgeschakeld',
-                'alarm': 'In alarm',
+                'armed': 'Is ingeschakeld (ingesloten)',
+                'exit': 'Is in uitloop',
+                'entry': 'Is in inloop',
+                'disarmed': 'Is uitgeschakeld',
+                'alarm': 'Is in alarm',
               },
               onChanged: (v) {
                 condition['state'] = v;
-                if (v != 'armed') {
+                if (v != 'armed' && v != 'exit') {
                   condition.remove('armMode');
+                  condition.remove('knxMode');
+                }
+                if (v == 'exit') {
                   condition.remove('knxMode');
                 }
                 onChanged();
@@ -1428,7 +1435,8 @@ class _ConditionCard extends StatelessWidget {
                 onChanged();
               },
             ),
-            if ('${condition['state'] ?? 'armed'}' == 'armed') ...[
+            if ('${condition['state'] ?? 'armed'}' == 'armed' ||
+                '${condition['state']}' == 'exit') ...[
               if ('${condition['source'] ?? 'any'}' != 'knxAlarm') ...[
                 const SizedBox(height: 8),
                 _SelectField(
@@ -1453,7 +1461,8 @@ class _ConditionCard extends StatelessWidget {
                   },
                 ),
               ],
-              if ('${condition['source'] ?? 'any'}' != 'satel') ...[
+              if ('${condition['state'] ?? 'armed'}' == 'armed' &&
+                  '${condition['source'] ?? 'any'}' != 'satel') ...[
                 const SizedBox(height: 8),
                 _SelectField(
                   label: 'KNX-modus (optioneel)',
@@ -2224,11 +2233,13 @@ String _describeTrigger(Map<String, dynamic> t, Map<String, dynamic> house) {
       return 'Als groepsadres $ga verandert';
     case 'alarm':
       final st = '${t['state'] ?? 'armed'}';
-      final verb = st == 'armed'
-          ? 'inschakelt'
-          : st == 'disarmed'
-              ? 'uitschakelt'
-              : 'in alarm gaat';
+      final verb = switch (st) {
+        'disarmed' => 'uitschakelt',
+        'alarm' => 'in alarm gaat',
+        'exit' => 'in uitlooptijd gaat',
+        'entry' => 'in inlooptijd gaat',
+        _ => 'inschakelt (ingesloten)',
+      };
       return 'Als het alarm $verb';
     case 'intercom':
       final id = '${t['intercomId'] ?? ''}'.trim();
@@ -2265,6 +2276,8 @@ String _describeCondition(Map<String, dynamic> c) {
       final st = '${c['state'] ?? 'armed'}';
       if (st == 'disarmed') return 'het alarm uit staat';
       if (st == 'alarm') return 'het alarm in alarm staat';
+      if (st == 'exit') return 'het alarm in uitlooptijd is';
+      if (st == 'entry') return 'het alarm in inlooptijd is';
       final bits = <String>[];
       final arm = c['armMode'];
       if (arm is int || (arm is num)) {
@@ -2272,8 +2285,8 @@ String _describeCondition(Map<String, dynamic> c) {
       }
       final knx = '${c['knxMode'] ?? ''}'.trim();
       if (knx.isNotEmpty) bits.add('KNX $knx');
-      if (bits.isEmpty) return 'het alarm aan staat';
-      return 'het alarm aan staat (${bits.join(', ')})';
+      if (bits.isEmpty) return 'het alarm aan (ingesloten) staat';
+      return 'het alarm aan (ingesloten) staat (${bits.join(', ')})';
     case 'astro':
       final off = c['offsetMin'];
       final o = off is num ? off.toInt() : 0;

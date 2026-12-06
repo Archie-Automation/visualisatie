@@ -1935,7 +1935,15 @@ export interface Schedule {
 /*  House logics (soft IFTTT — NUC only)                                 */
 /* --------------------------------------------------------------------- */
 
-export type LogicAlarmState = "armed" | "disarmed" | "alarm";
+/** Satel/KNX alarm phase for logic triggers & conditions. */
+export type LogicAlarmState =
+  | "armed"
+  | "disarmed"
+  | "alarm"
+  /** Uitlooptijd na inschakelen. */
+  | "exit"
+  /** Inlooptijd na openen (entry delay). */
+  | "entry";
 
 export type LogicTrigger =
   | {

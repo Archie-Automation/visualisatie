@@ -39,6 +39,7 @@ class _SettingsAutomationLogicPanelState
   String? _error;
   bool _loading = true;
   bool _saving = false;
+  bool _pendingSave = false;
   int _saveGen = 0;
 
   @override
@@ -72,9 +73,17 @@ class _SettingsAutomationLogicPanelState
     }
   }
 
+  void _schedulePersist() {
+    unawaited(_persistLogics());
+  }
+
   Future<void> _persistLogics({bool quiet = false}) async {
     final house = _house;
-    if (house == null || _saving) return;
+    if (house == null) return;
+    if (_saving) {
+      _pendingSave = true;
+      return;
+    }
     final gen = ++_saveGen;
     setState(() => _saving = true);
     try {
@@ -82,17 +91,23 @@ class _SettingsAutomationLogicPanelState
       if (token == null || token.isEmpty) {
         throw StateError('Niet ingelogd');
       }
-      // Refetch so we don't overwrite unrelated house edits from another tab.
+      // Snapshot logics before await — later edits go to _house and pending save.
+      final logicsSnapshot = house['logics'];
       final fresh = await fetchInstallerHouse(token);
       if (!mounted || gen != _saveGen) return;
-      fresh['logics'] = house['logics'];
+      fresh['logics'] = logicsSnapshot;
       await putInstallerHouse(token, fresh);
       if (!mounted || gen != _saveGen) return;
-      setState(() {
-        _house = fresh;
-        _saving = false;
-      });
-      if (!quiet && mounted) {
+      // Keep in-memory logics if user edited during save; else take server copy.
+      if (!_pendingSave) {
+        setState(() {
+          _house = fresh;
+          _saving = false;
+        });
+      } else {
+        setState(() => _saving = false);
+      }
+      if (!quiet && mounted && !_pendingSave) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
@@ -113,6 +128,11 @@ class _SettingsAutomationLogicPanelState
           content: Text('Opslaan mislukt: $e'),
         ),
       );
+    } finally {
+      if (_pendingSave && mounted) {
+        _pendingSave = false;
+        unawaited(_persistLogics(quiet: true));
+      }
     }
   }
 
@@ -163,7 +183,7 @@ class _SettingsAutomationLogicPanelState
           embedded: true,
           onChanged: () {
             setState(() {});
-            unawaited(_persistLogics());
+            _schedulePersist();
           },
         ),
         if (_saving)

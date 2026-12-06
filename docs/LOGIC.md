@@ -28,7 +28,8 @@ Elke regel heeft:
   media | time | astro). Runtime gebruikt `triggers` als die gezet is.
 - `conditionsEnabled` — `false` = negeer voorwaarden (alleen trigger)
 - `conditions` — optioneel, allemaal **én**:
-  - alarm (+ Satel-`armMode` / KNX-`knxMode`)
+  - alarm met `state`: `armed` | `exit` (uitloop) | `entry` (inloop) |
+    `disarmed` | `alarm` (+ optioneel Satel-`armMode` / KNX-`knxMode`)
   - `astro` met `phase` `dark`|`light` (+ optionele `offsetMin`) —
     vereist `project.location`
   - tijdvenster / KNX-status

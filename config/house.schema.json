@@ -2012,7 +2012,8 @@
     },
     "logicAlarmState": {
       "type": "string",
-      "enum": ["armed", "disarmed", "alarm"]
+      "enum": ["armed", "disarmed", "alarm", "exit", "entry"],
+      "description": "armed=ingesloten; exit=uitloop; entry=inloop; disarmed; alarm"
     },
     "logicTrigger": {
       "oneOf": [

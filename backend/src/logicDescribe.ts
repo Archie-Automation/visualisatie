@@ -54,11 +54,15 @@ function describeTrigger(t: LogicTrigger, cfg: HouseConfig): string {
           ? ` partitie ${partitionName(cfg, t.partition)}`
           : "";
       const st =
-        t.state === "armed"
-          ? "inschakelt"
-          : t.state === "disarmed"
-            ? "uitschakelt"
-            : "in alarm gaat";
+        t.state === "disarmed"
+          ? "uitschakelt"
+          : t.state === "alarm"
+            ? "in alarm gaat"
+            : t.state === "exit"
+              ? "in uitlooptijd gaat"
+              : t.state === "entry"
+                ? "in inlooptijd gaat"
+                : "inschakelt (ingesloten)";
       return `Als ${src}${part} ${st}`;
     }
     case "intercom": {
@@ -103,6 +107,8 @@ function describeCondition(c: LogicCondition, cfg: HouseConfig): string {
           : "";
       if (c.state === "disarmed") return `${src}${part} uit staat`;
       if (c.state === "alarm") return `${src}${part} in alarm staat`;
+      if (c.state === "exit") return `${src}${part} in uitlooptijd is`;
+      if (c.state === "entry") return `${src}${part} in inlooptijd is`;
       const modeBits: string[] = [];
       if (c.armMode != null) modeBits.push(satelArmModeNl(c.armMode));
       if (c.knxMode != null) modeBits.push(`KNX ${c.knxMode}`);
