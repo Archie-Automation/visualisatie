@@ -2,8 +2,13 @@
 
 Tijdschema's laten scenes of een groep apparaten automatisch uitvoeren op
 een bepaald moment. Ze zijn bedoeld voor de eindklant: beheer ze direct
-in de app via **Instellingen → Tijdschema's**. Onder water worden ze
+in de app via **Instellingen → Automatisering**. Onder water worden ze
 opgeslagen in `config/house.json` onder de `schedules` array.
+
+Standaard is de editor eenvoudig (naam, wanneer, wat). **Geavanceerd** in
+de editor toont catch-up / actief venster (voor schema’s die logica aan-
+zet). Installers zien onder Automatisering ook een **Geavanceerd**-schakelaar
+voor huisbrede logica.
 
 Er zijn twee soorten triggers: **tijd** en **astro**.
 

@@ -1,8 +1,13 @@
 # Huisbrede logica (soft-automatisering)
 
+**Instellingen → Automatisering → Geavanceerd** (installer), of
 Technische configuratie → **Logica**. Regels die systemen koppelen
 (alarm, KNX-knop, intercom, media, klok/zon) met een geordende
 stappenlijst en automatische Nederlandse omschrijving.
+
+Eenvoudige tijdschema’s blijven onder Automatisering zonder Geavanceerd.
+Catch-up / actief venster zit in de tijdschema-editor achter
+**Geavanceerd**.
 
 ## Belangrijk
 

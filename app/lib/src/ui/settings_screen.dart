@@ -27,6 +27,7 @@ import '../user_api.dart';
 import 'app_nav.dart';
 import 'responsive.dart';
 import 'schedule_editor_sheet.dart';
+import 'settings_automation_logic.dart';
 import 'knx_scene_learn_section.dart';
 import 'pairing_section.dart';
 import 'users_admin_section.dart';
@@ -173,8 +174,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                   _SettingsMenuTile(
                     icon: Icons.schedule_outlined,
-                    title: 'Tijdschema\'s',
-                    subtitle: 'Scenes en apparaten op tijd',
+                    title: 'Automatisering',
+                    subtitle: 'Tijdschema\'s en optioneel logica',
                     onTap: () =>
                         setState(() => _topic = _SettingsTopic.schedules),
                   ),
@@ -275,7 +276,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _SettingsTopic.houses => 'Woningen',
       _SettingsTopic.appearance => 'Weergave',
       _SettingsTopic.doorbell => 'Deurbel',
-      _SettingsTopic.schedules => 'Tijdschema\'s',
+      _SettingsTopic.schedules => 'Automatisering',
       _SettingsTopic.pairing => 'Apparaat koppelen',
       _SettingsTopic.tablet => 'Wandtablet',
       _SettingsTopic.spotify => 'Spotify',
@@ -295,7 +296,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         'Stilzetten geldt voor dit account, op elk scherm waarop je bent ingelogd.\n\n'
             'Volume geldt alleen voor dit paneel. Op een ander scherm zet je het daar apart.',
       _SettingsTopic.schedules => [
-          'Laat scenes of apparaten automatisch lopen op een tijdstip, of bij zonsopkomst en zonsondergang.',
+          'Eenvoudig: scenes of apparaten op een tijdstip, of bij zonsopkomst '
+              'en zonsondergang.',
+          if (auth.isInstaller)
+            'Geavanceerd (installer): logica om systemen te koppelen, '
+                'bijvoorbeeld een tijdschema alleen bij alarm.',
           if (!canEditSchedules)
             'Met dit account mag u geen tijdschema\'s wijzigen. Vraag een beheerder.',
         ].join('\n\n'),
@@ -374,6 +379,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     schedAsync,
                     canEditSchedules: canEditSchedules,
                     canRunSchedules: canRunSchedules,
+                    showLogicAdvanced: auth.isInstaller,
                     showTitle: false,
                   ),
                 _SettingsTopic.pairing => const PairingSection(),
@@ -482,137 +488,160 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AsyncValue<List<Schedule>> schedAsync, {
     required bool canEditSchedules,
     bool canRunSchedules = false,
+    bool showLogicAdvanced = false,
     bool showTitle = true,
   }) {
-    return _SettingsCard(
-      child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (showTitle)
-              _SettingsSectionTitle(
-                icon: Icons.schedule_outlined,
-                title: 'TIJDSCHEMA\'S',
-                infoTitle: 'Tijdschema\'s',
-                infoBody: [
-                  'Laat scenes of apparaten automatisch lopen op een tijdstip, of bij zonsopkomst en zonsondergang.',
-                  if (!canEditSchedules)
-                    'Met dit account mag u geen tijdschema\'s wijzigen. Vraag een beheerder.',
-                ].join('\n\n'),
-              ),
-            schedAsync.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SettingsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (showTitle)
+                _SettingsSectionTitle(
+                  icon: Icons.schedule_outlined,
+                  title: 'TIJDSCHEMA\'S',
+                  infoTitle: 'Tijdschema\'s',
+                  infoBody: [
+                    'Laat scenes of apparaten automatisch lopen op een tijdstip, of bij zonsopkomst en zonsondergang.',
+                    if (!canEditSchedules)
+                      'Met dit account mag u geen tijdschema\'s wijzigen. Vraag een beheerder.',
+                  ].join('\n\n'),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
+                  child: Text(
+                    'TIJDSCHEMA\'S',
+                    style: Theme.of(ctx).textTheme.labelLarge?.copyWith(
+                          letterSpacing: 0.6,
+                          color: LuxeColors.inkSoft,
+                        ),
                   ),
                 ),
-              ),
-              error: (e, _) => Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text('Kon tijdschema\'s niet laden: $e'),
-              ),
-              data: (list) {
-                final addRow = canEditSchedules
-                    ? _AddScheduleRow(
-                        onTap: () => _openEditor(
-                          ctx,
-                          ref,
-                          cfg,
-                          canEditHouse: true,
-                          createNew: true,
-                        ),
-                      )
-                    : null;
-                if (list.isEmpty && addRow == null) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
-                    child: Text(
-                      'Nog geen tijdschema\'s',
-                      style: Theme.of(ctx).textTheme.bodyMedium,
+              schedAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                  );
-                }
-                return Column(
-                  children: [
-                    for (final s in list) ...[
-                      if (s != list.first)
-                        Divider(height: 1, color: LuxeColors.lineSoft),
-                      _ScheduleRow(
-                        schedule: s,
-                        config: cfg,
-                        canEdit: canEditSchedules,
-                        canRun: canRunSchedules,
-                        onEdit: () {
-                          if (!canEditSchedules) return;
-                          _openEditor(ctx, ref, cfg,
-                              initial: s, canEditHouse: true);
-                        },
-                        onToggle: (enabled) async {
-                          if (!canEditSchedules) return;
-                          final next = [
-                            for (final x in list)
-                              x.id == s.id
-                                  ? x.copyWith(enabled: enabled)
-                                  : x
-                          ];
-                          try {
-                            await ref.read(scheduleApiProvider).save(next);
-                            if (!ctx.mounted) return;
-                            ref.invalidate(schedulesProvider);
-                          } catch (err) {
-                            if (!ctx.mounted) return;
-                            ref.invalidate(schedulesProvider);
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: LuxeColors.danger,
-                                shape: const StadiumBorder(),
-                                content: Text('Opslaan mislukt: $err'),
-                              ),
-                            );
-                          }
-                        },
-                        onRun: () async {
-                          if (!canRunSchedules) return;
-                          try {
-                            await ref.read(scheduleApiProvider).runNow(s.id);
-                            if (!ctx.mounted) return;
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: LuxeColors.ink,
-                                shape: const StadiumBorder(),
-                                content: Text('${s.name} gestart'),
-                              ),
-                            );
-                          } catch (err) {
-                            if (!ctx.mounted) return;
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: LuxeColors.danger,
-                                shape: const StadiumBorder(),
-                                content: Text('Mislukt: $err'),
-                              ),
-                            );
-                          }
-                        },
+                  ),
+                ),
+                error: (e, _) => Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text('Kon tijdschema\'s niet laden: $e'),
+                ),
+                data: (list) {
+                  final addRow = canEditSchedules
+                      ? _AddScheduleRow(
+                          onTap: () => _openEditor(
+                            ctx,
+                            ref,
+                            cfg,
+                            canEditHouse: true,
+                            createNew: true,
+                          ),
+                        )
+                      : null;
+                  if (list.isEmpty && addRow == null) {
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
+                      child: Text(
+                        'Nog geen tijdschema\'s',
+                        style: Theme.of(ctx).textTheme.bodyMedium,
                       ),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final s in list) ...[
+                        if (s != list.first)
+                          Divider(height: 1, color: LuxeColors.lineSoft),
+                        _ScheduleRow(
+                          schedule: s,
+                          config: cfg,
+                          canEdit: canEditSchedules,
+                          canRun: canRunSchedules,
+                          onEdit: () {
+                            if (!canEditSchedules) return;
+                            _openEditor(ctx, ref, cfg,
+                                initial: s, canEditHouse: true);
+                          },
+                          onToggle: (enabled) async {
+                            if (!canEditSchedules) return;
+                            final next = [
+                              for (final x in list)
+                                x.id == s.id
+                                    ? x.copyWith(enabled: enabled)
+                                    : x
+                            ];
+                            try {
+                              await ref.read(scheduleApiProvider).save(next);
+                              if (!ctx.mounted) return;
+                              ref.invalidate(schedulesProvider);
+                            } catch (err) {
+                              if (!ctx.mounted) return;
+                              ref.invalidate(schedulesProvider);
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  backgroundColor: LuxeColors.danger,
+                                  shape: const StadiumBorder(),
+                                  content: Text('Opslaan mislukt: $err'),
+                                ),
+                              );
+                            }
+                          },
+                          onRun: () async {
+                            if (!canRunSchedules) return;
+                            try {
+                              await ref.read(scheduleApiProvider).runNow(s.id);
+                              if (!ctx.mounted) return;
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  backgroundColor: LuxeColors.ink,
+                                  shape: const StadiumBorder(),
+                                  content: Text('${s.name} gestart'),
+                                ),
+                              );
+                            } catch (err) {
+                              if (!ctx.mounted) return;
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  backgroundColor: LuxeColors.danger,
+                                  shape: const StadiumBorder(),
+                                  content: Text('Mislukt: $err'),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                      if (addRow != null) ...[
+                        if (list.isNotEmpty)
+                          Divider(height: 1, color: LuxeColors.lineSoft),
+                        addRow,
+                      ],
                     ],
-                    if (addRow != null) ...[
-                      if (list.isNotEmpty)
-                        Divider(height: 1, color: LuxeColors.lineSoft),
-                      addRow,
-                    ],
-                  ],
-                );
-              },
-            ),
-          ],
+                  );
+                },
+              ),
+            ],
+          ),
         ),
+        if (showLogicAdvanced) ...[
+          const SizedBox(height: 16),
+          const _SettingsCard(
+            child: SettingsAutomationAdvancedBlock(),
+          ),
+        ],
+      ],
     );
   }
 

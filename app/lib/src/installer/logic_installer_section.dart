@@ -13,10 +13,13 @@ class LogicInstallerSection extends StatefulWidget {
     super.key,
     required this.house,
     required this.onChanged,
+    /// In Instellingen → Automatisering: geen eigen scroll, compacte kop.
+    this.embedded = false,
   });
 
   final Map<String, dynamic> house;
   final VoidCallback onChanged;
+  final bool embedded;
 
   @override
   State<LogicInstallerSection> createState() => _LogicInstallerSectionState();
@@ -74,77 +77,93 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
     _touch();
   }
 
+  void _addLogic() {
+    final id =
+        'logic-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+    final rule = <String, dynamic>{
+      'id': id,
+      'enabled': true,
+      'label': '',
+      'description': '',
+      'trigger': {
+        'kind': 'alarm',
+        'source': 'any',
+        'state': 'armed',
+      },
+      'conditionsEnabled': false,
+      'conditions': <dynamic>[],
+      'steps': [
+        {
+          'kind': 'scene',
+          'sceneId': '',
+          'delayMs': 0,
+        },
+      ],
+      'cooldownSec': 2,
+    };
+    rule['description'] = describeHouseLogic(rule, widget.house);
+    _openSheet(rule, isNew: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final logics = _logics;
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 36),
-      children: [
+    final embedded = widget.embedded;
+    final children = <Widget>[
+      if (!embedded) ...[
         Text('Logica', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
-        Text(
-          'Koppel systemen met eenvoudige regels (als dit → dan dat). '
-          'Werkt alleen terwijl de server online is.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: LuxeColors.inkSoft,
-              ),
-        ),
-        const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.icon(
-            onPressed: () {
-              final id =
-                  'logic-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
-              final rule = <String, dynamic>{
-                'id': id,
-                'enabled': true,
-                'label': '',
-                'description': '',
-                'trigger': {
-                  'kind': 'alarm',
-                  'source': 'any',
-                  'state': 'armed',
-                },
-                'conditionsEnabled': false,
-                'conditions': <dynamic>[],
-                'steps': [
-                  {
-                    'kind': 'scene',
-                    'sceneId': '',
-                    'delayMs': 0,
-                  },
-                ],
-                'cooldownSec': 2,
-              };
-              rule['description'] = describeHouseLogic(rule, widget.house);
-              _openSheet(rule, isNew: true);
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('Logica toevoegen'),
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (logics.isEmpty)
-          Text(
-            'Nog geen logica. Voeg een regel toe om bijvoorbeeld bij alarm '
-            'of deurbel iets te schakelen.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        for (var i = 0; i < logics.length; i++)
-          _LogicSummaryCard(
-            logic: logics[i],
-            onTap: () => _openSheet(logics[i], isNew: false),
-            onToggle: (v) {
-              logics[i]['enabled'] = v;
-              _touch();
-            },
-            onDelete: () {
-              logics.removeAt(i);
-              _touch();
-            },
-          ),
       ],
+      Text(
+        embedded
+            ? 'Regels (als dit → dan dat), o.a. tijdschema’s aan/uit. '
+                'Alleen terwijl de server online is.'
+            : 'Koppel systemen met eenvoudige regels (als dit → dan dat). '
+                'Gebruik dit samen met tijdschema’s (Instellingen → '
+                'Automatisering) voor aanwezigheid e.d. '
+                'Werkt alleen terwijl de server online is.',
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: LuxeColors.inkSoft,
+            ),
+      ),
+      const SizedBox(height: 16),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          onPressed: _addLogic,
+          icon: const Icon(Icons.add),
+          label: const Text('Logica toevoegen'),
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (logics.isEmpty)
+        Text(
+          'Nog geen logica. Voorbeeld: alarm aan → zet tijdschema aan.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      for (var i = 0; i < logics.length; i++)
+        _LogicSummaryCard(
+          logic: logics[i],
+          onTap: () => _openSheet(logics[i], isNew: false),
+          onToggle: (v) {
+            logics[i]['enabled'] = v;
+            _touch();
+          },
+          onDelete: () {
+            logics.removeAt(i);
+            _touch();
+          },
+        ),
+    ];
+    if (embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 36),
+      children: children,
     );
   }
 }
@@ -1651,7 +1670,7 @@ class _StepCard extends StatelessWidget {
           if (kind == 'schedule') ...[
             if (schedules.isEmpty)
               Text(
-                'Geen tijdschema\'s. Maak er eerst een in Instellingen.',
+                'Geen tijdschema\'s. Maak er eerst een in Instellingen → Automatisering.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             if (schedules.isNotEmpty)

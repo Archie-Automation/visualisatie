@@ -3456,6 +3456,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             LuxeNavRow(
               icon: Icons.account_tree_outlined,
               title: 'Logica',
+              subtitle: 'Geavanceerd · met tijdschema\'s',
               selected: _sel.kind == _FocusKind.logics,
               trailing: _IntegrationBadge(
                   enabled: ((_house?['logics'] as List?) ?? const []).isNotEmpty),

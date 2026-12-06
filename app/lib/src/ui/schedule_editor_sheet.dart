@@ -316,6 +316,8 @@ class _ScheduleEditorSheetState
   bool _saving = false;
   _EditPane _pane = _EditPane.overview;
   _Draft? _paneSnapshot;
+  /// Catch-up / venster alleen zichtbaar in geavanceerde modus.
+  bool _showAdvanced = false;
 
   @override
   void initState() {
@@ -325,6 +327,7 @@ class _ScheduleEditorSheetState
       _drafts = {id: _Draft.fresh()};
       _selectedId = id;
       _pane = _EditPane.name;
+      _showAdvanced = false;
       return;
     }
     Schedule? match;
@@ -345,6 +348,8 @@ class _ScheduleEditorSheetState
     }
     _drafts = {match.id: _Draft.fromSchedule(match, widget.config)};
     _selectedId = match.id;
+    _showAdvanced =
+        match.catchUpOnEnable || match.activeUntil != null;
     if (widget.lockedIds.contains(match.id)) {
       _pane = _EditPane.when;
     }
@@ -869,46 +874,63 @@ class _ScheduleEditorSheetState
           ),
         ],
         const SizedBox(height: 18),
-        _SubBlock(
-          title: 'ACTIEF VENSTER',
-          infoTitle: 'Actief venster',
-          infoBody:
-              'Voor programma\'s die je via logica aanzet (bijv. alleen '
-              'als het alarm aan staat).\n\n'
-              'Zet “Inhalen bij aanzetten” aan en kies wanneer het venster '
-              'eindigt (kloktijd of zon). Als je het schema aanzet terwijl '
-              'je al in het venster zit (bijv. alarm na zonsondergang), '
-              'draait de actie meteen.',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LuxeSwitchRow(
-                title: 'Inhalen bij aanzetten',
-                subtitle: d.catchUpOnEnable
-                    ? 'Meteen uitvoeren als nu tussen start en einde zit.'
-                    : 'Uit — alleen op het startmoment.',
-                value: d.catchUpOnEnable,
-                onChanged: (v) => setState(() {
-                  d.catchUpOnEnable = v;
-                  if (v && d.activeUntil == null) {
-                    d.activeUntil = const TimeGuard(time: '23:30');
-                  }
-                }),
-              ),
-              if (d.catchUpOnEnable) ...[
-                const SizedBox(height: 8),
-                _GuardRow(
-                  label: 'Venster tot',
-                  guard: d.activeUntil,
-                  onChanged: (g) {
-                    d.activeUntil = g;
-                    touch();
-                  },
-                ),
-              ],
-            ],
-          ),
+        LuxeSwitchRow(
+          title: 'Geavanceerd',
+          subtitle: _showAdvanced
+              ? 'Extra: inhalen bij aanzetten (o.a. via logica).'
+              : 'Uit — gewoon tijdschema: start → actie.',
+          value: _showAdvanced,
+          onChanged: (v) => setState(() {
+            _showAdvanced = v;
+            if (!v) {
+              d.catchUpOnEnable = false;
+              d.activeUntil = null;
+            }
+          }),
         ),
+        if (_showAdvanced) ...[
+          const SizedBox(height: 18),
+          _SubBlock(
+            title: 'ACTIEF VENSTER',
+            infoTitle: 'Actief venster',
+            infoBody:
+                'Voor programma\'s die je via logica aanzet (bijv. alleen '
+                'als het alarm aan staat).\n\n'
+                'Zet “Inhalen bij aanzetten” aan en kies wanneer het venster '
+                'eindigt (kloktijd of zon). Als je het schema aanzet terwijl '
+                'je al in het venster zit (bijv. alarm na zonsondergang), '
+                'draait de actie meteen.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LuxeSwitchRow(
+                  title: 'Inhalen bij aanzetten',
+                  subtitle: d.catchUpOnEnable
+                      ? 'Meteen uitvoeren als nu tussen start en einde zit.'
+                      : 'Uit — alleen op het startmoment.',
+                  value: d.catchUpOnEnable,
+                  onChanged: (v) => setState(() {
+                    d.catchUpOnEnable = v;
+                    if (v && d.activeUntil == null) {
+                      d.activeUntil = const TimeGuard(time: '23:30');
+                    }
+                  }),
+                ),
+                if (d.catchUpOnEnable) ...[
+                  const SizedBox(height: 8),
+                  _GuardRow(
+                    label: 'Venster tot',
+                    guard: d.activeUntil,
+                    onChanged: (g) {
+                      d.activeUntil = g;
+                      touch();
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
