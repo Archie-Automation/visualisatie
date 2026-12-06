@@ -2781,6 +2781,10 @@ export function buildRouter(
     enabled: z.boolean(),
     trigger: TriggerSchema,
     action: ActionSchema,
+    /** Einde actief venster; start = trigger. Nodig voor catch-up. */
+    activeUntil: GuardSchema.optional(),
+    /** Bij enabled false→true: vuur meteen als nu in venster. */
+    catchUpOnEnable: z.boolean().optional(),
     conditions: z.array(ConditionSchema).max(16).optional(),
     lastRun: z.string().datetime().optional()
   });

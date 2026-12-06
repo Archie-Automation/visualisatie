@@ -84,8 +84,7 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
         const SizedBox(height: 8),
         Text(
           'Koppel systemen met eenvoudige regels (als dit → dan dat). '
-          'Werkt alleen terwijl de server online is — KNX, alarmpaneel en '
-          'speakers blijven zelfstandig werken zonder de NUC.',
+          'Werkt alleen terwijl de server online is.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
               ),
