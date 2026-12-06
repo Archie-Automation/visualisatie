@@ -59,7 +59,7 @@ class RoomCategoryScreen extends ConsumerWidget {
               return _InvalidCategoryBody(onBack: backToRoom);
             }
 
-            // Resolve slug: fixed category OR universal__<deviceId>.
+            // Fixed category, or per-device panel (universal / melding / switch).
             final category = RoomControlCategory.tryParseSlug(categorySlug);
             if (category != null) {
               final devices =
@@ -103,6 +103,24 @@ class RoomCategoryScreen extends ConsumerWidget {
                 floor: foundFloor,
                 room: foundRoom,
                 segment: RoomSegment.fromMelding(device),
+                onBack: backToRoom,
+              );
+            }
+
+            if (categorySlug.startsWith('switch__')) {
+              final deviceId = categorySlug.substring('switch__'.length);
+              final device = foundRoom.devices
+                  .where((d) =>
+                      d.id == deviceId && d.type == DeviceType.switchActuator)
+                  .firstOrNull;
+              if (device == null) {
+                return _InvalidCategoryBody(onBack: backToRoom);
+              }
+              return _CategoryBody(
+                cfg: cfg,
+                floor: foundFloor,
+                room: foundRoom,
+                segment: RoomSegment.fromSwitchActuator(device),
                 onBack: backToRoom,
               );
             }

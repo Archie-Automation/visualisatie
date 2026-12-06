@@ -49,11 +49,13 @@ import { hvacSwitchLock } from "./hvacSwitchLock";
 import { fireplaceVirtual } from "./fireplaceVirtual";
 import { wtwRuntime } from "./wtwRuntime";
 import { energyRuntime } from "./energy/runtime";
+import { probeHeos } from "./media/heos";
 import { probeSonos } from "./media/sonos";
 import * as spotify from "./media/spotify";
 import type { KnxBus } from "./knxBus";
 import { logger } from "./logger";
 import { runScene } from "./scenes";
+import { logicReschedule } from "./logicRuntime";
 import {
   attachKnxSceneLearn,
   getListenStatus,
@@ -480,7 +482,22 @@ function isPlayerArtworkUrl(parsed: URL): boolean {
         allowed = true;
       }
     }
+    if (d.type === "media_heos") {
+      // HEOS artwork is usually HTTPS CDN; allow configured speaker host too.
+      const h = d.heos.host?.trim().toLowerCase();
+      if (h && h === host) allowed = true;
+    }
   });
+  // HEOS album art is often on Denon/HEOS CDN hosts (https).
+  if (
+    !allowed &&
+    (host.endsWith(".heos.com") ||
+      host.endsWith(".heosbydenon.com") ||
+      host.endsWith(".denon.com") ||
+      host.endsWith(".marantz.com"))
+  ) {
+    allowed = true;
+  }
   return allowed;
 }
 
@@ -1295,6 +1312,7 @@ export function buildRouter(
     syncGo2rtcProcessAfterConfigWritten(writeGo2rtcConfig(cfg));
     void syncVoipFromConfig(cfg);
     scheduler.reschedule();
+    logicReschedule();
     logSampler.refresh();
     media.rebuild(cfg);
     lutron.rebuild(cfg);
@@ -1501,6 +1519,7 @@ export function buildRouter(
     syncGo2rtcProcessAfterConfigWritten(writeGo2rtcConfig(getConfig()));
     void syncVoipFromConfig(getConfig());
     scheduler.reschedule();
+    logicReschedule();
     logSampler.refresh();
     media.rebuild(getConfig());
     lutron.rebuild(getConfig());
@@ -1760,6 +1779,18 @@ export function buildRouter(
         : Number(portRaw);
     const p = Number.isFinite(port) ? Math.trunc(port) : 1400;
     const result = await probeSonos(host ?? "", p);
+    res.json(result);
+  });
+
+  r.post("/installer/heos-probe", requireAuth, requireInstaller, async (req, res) => {
+    const host = req.body?.host as string | undefined;
+    const portRaw = req.body?.port;
+    const port =
+      portRaw === undefined || portRaw === ""
+        ? 1255
+        : Number(portRaw);
+    const p = Number.isFinite(port) ? Math.trunc(port) : 1255;
+    const result = await probeHeos(host ?? "", p);
     res.json(result);
   });
 
@@ -2772,6 +2803,7 @@ export function buildRouter(
       draft.schedules = parsed.data.schedules as Schedule[];
     });
     scheduler.reschedule();
+    logicReschedule();
     res.json({ ok: true, count: parsed.data.schedules.length });
   });
 

@@ -77,6 +77,7 @@ String functionSlugForDeviceType(String type) {
       return 'intercom';
     case 'media_sonos':
     case 'media_bluesound':
+    case 'media_heos':
       return 'audio';
     case 'melding':
       return 'meldingen';

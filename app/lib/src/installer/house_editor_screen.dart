@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 import '../ac_mode_config.dart';
 import 'device_reorder.dart';
 import 'energy_installer_section.dart';
+import 'logic_installer_section.dart';
 import 'knx_alarm_installer.dart';
 import 'lutron_button_monitor.dart';
 import 'ga_offset.dart';
@@ -110,6 +111,7 @@ const _deviceTypesGeneral = [
 const _deviceTypesAudio = [
   'media_sonos',
   'media_bluesound',
+  'media_heos',
 ];
 
 const _deviceTypesLutron = [
@@ -133,7 +135,7 @@ const _deviceBusCategoryHints = <DeviceBusCategory, String>{
       'Licht, schakelaar, zonwering, klimaat, haard, knoppaneel',
   DeviceBusCategory.lutron:
       'Lampen, kleur/RGBW, gordijnen en keypad',
-  DeviceBusCategory.audio: 'Sonos en Bluesound in een kamer',
+  DeviceBusCategory.audio: 'Sonos, Bluesound en HEOS in een kamer',
 };
 
 List<String> _deviceTypesForBus(DeviceBusCategory bus) {
@@ -184,7 +186,7 @@ String _deviceTypeLabel(String dt, DeviceBusCategory bus) {
 }
 
 /// Twee stappen: eerst KNX of Lutron, daarna alleen passende types.
-/// [lockBus] slaat de buskeuze over (Audio is geen bus: alleen Sonos/Bluesound).
+/// [lockBus] slaat de buskeuze over (Audio is geen bus: Sonos/Bluesound/HEOS).
 Future<DeviceTypePick?> showPickDeviceTypeSheet(
   BuildContext context, {
   DeviceBusCategory? lockBus,
@@ -249,6 +251,7 @@ const _deviceTypeLabels = <String, String>{
   'climate': 'Thermostaat / klimaat',
   'media_sonos': 'Sonos',
   'media_bluesound': 'Bluesound',
+  'media_heos': 'HEOS (Denon/Marantz)',
   'camera': 'Camera (RTSP, IP)',
   'intercom': 'Intercom / deurbel',
   'fireplace': 'Haard',
@@ -479,6 +482,7 @@ enum _FocusKind {
   satel,
   knxAlarm,
   energy,
+  logics,
   floors,
   floor,
   room,
@@ -571,6 +575,12 @@ class _Focus {
         ci = null;
   const _Focus.energy()
       : kind = _FocusKind.energy,
+        fi = -1,
+        ri = -1,
+        di = -1,
+        ci = null;
+  const _Focus.logics()
+      : kind = _FocusKind.logics,
         fi = -1,
         ri = -1,
         di = -1,
@@ -2392,7 +2402,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         final devs = _deviceList(fi, ri);
         for (var di = 0; di < devs.length; di++) {
           final t = devs[di]['type'] as String?;
-          if (t == 'media_sonos' || t == 'media_bluesound') {
+          if (t == 'media_sonos' ||
+              t == 'media_bluesound' ||
+              t == 'media_heos') {
             out.add(_RoomDevRef(
               fi: fi,
               ri: ri,
@@ -2487,7 +2499,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                   child: Text(
-                    'Nog geen Sonos of Bluesound in kamers',
+                    'Nog geen Sonos, Bluesound of HEOS in kamers',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),
@@ -2496,7 +2508,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                 LuxeNavRow(
                   icon: rows[i].dev['type'] == 'media_bluesound'
                       ? Icons.speaker_group_outlined
-                      : Icons.speaker_outlined,
+                      : rows[i].dev['type'] == 'media_heos'
+                          ? Icons.speaker_phone_outlined
+                          : Icons.speaker_outlined,
                   title: rows[i].dev['name'] as String? ??
                       rows[i].dev['id'] as String? ??
                       '',
@@ -2790,6 +2804,13 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'name': 'Bluesound',
           'type': 'media_bluesound',
           'bluesound': {'host': '192.168.1.50'},
+        };
+      case 'media_heos':
+        return {
+          'id': id,
+          'name': 'HEOS',
+          'type': 'media_heos',
+          'heos': {'host': '', 'port': 1255, 'player': ''},
         };
       case 'camera':
         return {
@@ -3116,6 +3137,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         _FocusKind.user => 'Gebruiker',
         _FocusKind.logs => 'Logs / grafieken',
         _FocusKind.backup => 'Backup',
+        _FocusKind.logics => 'Logica',
         _FocusKind.satel => 'Satel alarm',
         _FocusKind.knxAlarm => 'KNX-alarm',
         _FocusKind.energy => 'Energie',
@@ -3430,6 +3452,14 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               trailing: _IntegrationBadge(
                   enabled: (_house?['knxAlarm']?['enabled'] as bool?) == true),
               onTap: () => _selectFocus(const _Focus.knxAlarm()),
+            ),
+            LuxeNavRow(
+              icon: Icons.account_tree_outlined,
+              title: 'Logica',
+              selected: _sel.kind == _FocusKind.logics,
+              trailing: _IntegrationBadge(
+                  enabled: ((_house?['logics'] as List?) ?? const []).isNotEmpty),
+              onTap: () => _selectFocus(const _Focus.logics()),
             ),
           ],
         ),
@@ -5209,6 +5239,11 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       case _FocusKind.energy:
         return EnergyInstallerSection(
           energy: _ensureEnergy(),
+          onChanged: () => setState(() {}),
+        );
+      case _FocusKind.logics:
+        return LogicInstallerSection(
+          house: _house!,
           onChanged: () => setState(() {}),
         );
       case _FocusKind.floors:
@@ -7226,6 +7261,127 @@ class _SonosProbeCardState extends State<_SonosProbeCard> {
   }
 }
 
+class _HeosProbeCard extends StatefulWidget {
+  const _HeosProbeCard({required this.device, required this.getToken});
+
+  final Map<String, dynamic> device;
+  final Future<String?> Function() getToken;
+
+  @override
+  State<_HeosProbeCard> createState() => _HeosProbeCardState();
+}
+
+class _HeosProbeCardState extends State<_HeosProbeCard> {
+  bool _busy = false;
+  String? _lastResult;
+
+  Future<void> _run() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final t = await widget.getToken();
+    if (!context.mounted || t == null) return;
+    final heos = widget.device['heos'];
+    String? host;
+    var port = 1255;
+    if (heos is Map<String, dynamic>) {
+      final h = heos['host'];
+      if (h is String) host = h;
+      if (h != null && h is! String) host = '$h';
+      final pr = heos['port'];
+      if (pr is int) {
+        port = pr;
+      } else if (pr != null) {
+        port = int.tryParse('$pr') ?? 1255;
+      }
+    }
+    if (host == null || host.trim().isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Vul eerst het IP-adres (host) in.')),
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _lastResult = null;
+    });
+    try {
+      final r = await postInstallerHeosProbe(t, host: host.trim(), port: port);
+      if (!context.mounted) return;
+      final names = r.players ?? const <String>[];
+      final okMsg = names.isEmpty
+          ? 'HEOS bereikbaar (geen spelers gerapporteerd)'
+          : 'HEOS bereikbaar: ${names.join(", ")}';
+      final failMsg = 'HEOS: ${r.error ?? "onbekende fout"}';
+      setState(() {
+        _lastResult = r.ok ? okMsg : failMsg;
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(r.ok ? okMsg : failMsg),
+          backgroundColor: r.ok ? null : Colors.red.shade800,
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        setState(() => _lastResult = '$e');
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('$e'),
+            backgroundColor: Colors.red.shade800,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Verbinding', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _run,
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.speaker_phone_outlined, size: 20),
+            label: const Text('Test HEOS (CLI / poort 1255)'),
+          ),
+          if (_lastResult != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _lastResult!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Tip: gebruik voor alle HEOS-zones hetzelfde stabiele (bekabelde) '
+              'IP — één TCP-socket per woning. Firewall: TCP 1255. Veld "player" '
+              'moet overeenkomen met de naam uit get_players. Na IP-wijziging: '
+              'Opslaan zodat de driver opnieuw wordt aangemaakt.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: Theme.of(context).hintColor,
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Installateur: type zonwering / icoon in klant-app.
 class _ShadingSubtypeSection extends StatelessWidget {
   const _ShadingSubtypeSection({
@@ -8421,6 +8577,7 @@ class _DeviceForm extends StatelessWidget {
       'position_actuator',
       'media_sonos',
       'media_bluesound',
+      'media_heos',
       'camera',
       'intercom',
       'fireplace',
@@ -8618,6 +8775,24 @@ class _DeviceForm extends StatelessWidget {
                   onChanged: onChanged,
                 ),
               ],
+              if (type == 'media_heos') ...[
+                _NestedStringFields(
+                  label: 'HEOS',
+                  jsonKey: 'heos',
+                  device: device,
+                  fields: const ['host', 'player'],
+                  intFields: const {'port'},
+                  onChanged: onChanged,
+                ),
+                if (getInstallerToken != null)
+                  _HeosProbeCard(
+                      device: device, getToken: getInstallerToken!),
+                MediaKnxInstallerSection(
+                  key: ValueKey('${device['id']}-media-knx'),
+                  device: device,
+                  onChanged: onChanged,
+                ),
+              ],
               if (type == 'camera')
                 _CameraInstallerSection(
                     device: device, onChanged: onChanged),
@@ -8712,7 +8887,8 @@ IconData _deviceFormIcon(String type) => switch (type) {
       'universal' => Icons.grid_view_outlined,
       'wtw' => Icons.hvac_outlined,
       'melding' => Icons.announcement_outlined,
-      'media_sonos' || 'media_bluesound' => Icons.speaker_outlined,
+      'media_sonos' || 'media_bluesound' || 'media_heos' =>
+        Icons.speaker_outlined,
       'camera' => Icons.videocam_outlined,
       'intercom' => Icons.notifications_outlined,
       'lutron_homeworks' => Icons.dialpad_outlined,
@@ -8720,7 +8896,7 @@ IconData _deviceFormIcon(String type) => switch (type) {
     };
 
 String _deviceConfigTitle(String type) => switch (type) {
-      'media_sonos' || 'media_bluesound' => 'Verbinding',
+      'media_sonos' || 'media_bluesound' || 'media_heos' => 'Verbinding',
       'camera' => 'Beeld',
       'intercom' => 'Stream & koppeling',
       'lutron_homeworks' => 'Keypad → KNX',
@@ -8738,7 +8914,7 @@ String _deviceConfigSubtitle(String type) => switch (type) {
         'Vul per functie het groepadres in. Status-GA\'s zijn optioneel.',
       'universal' || 'melding' =>
         'Zelfde opbouw: label, groepadres, DPT/waarde — met zoeken in de catalogus.',
-      'media_sonos' || 'media_bluesound' =>
+      'media_sonos' || 'media_bluesound' || 'media_heos' =>
         'Host en poort, plus optioneel KNX-drukknoppen voor play, volume en skip.',
       'camera' =>
         'Alleen de stream-URL is nodig — dezelfde link als in VLC.',

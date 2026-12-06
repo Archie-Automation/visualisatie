@@ -351,6 +351,14 @@ enum RoomControlCategory {
     return null;
   }
 
+  /// True for fixed categories and per-device panels (universal / melding / switch).
+  static bool isNavigableSlug(String slug) {
+    if (tryParseSlug(slug) != null) return true;
+    return slug.startsWith('universal__') ||
+        slug.startsWith('melding__') ||
+        slug.startsWith('switch__');
+  }
+
   String get labelUpper => switch (this) {
         RoomControlCategory.lighting => 'VERLICHTING',
         RoomControlCategory.climate => 'KLIMAAT',
@@ -403,7 +411,8 @@ enum RoomControlCategory {
             d.showInShadingVisualization;
       case RoomControlCategory.audio:
         return d.type == DeviceType.mediaSonos ||
-            d.type == DeviceType.mediaBluesound;
+            d.type == DeviceType.mediaBluesound ||
+            d.type == DeviceType.mediaHeos;
       case RoomControlCategory.lutron:
         return d.type == DeviceType.lutronHomeworks;
       case RoomControlCategory.fireplace:

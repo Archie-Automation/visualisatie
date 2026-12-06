@@ -215,7 +215,11 @@ export function collectAllGAs(cfg: HouseConfig): GA[] {
         add(m.knx.statusGa);
       }
     }
-    if (d.type === "media_sonos" || d.type === "media_bluesound") {
+    if (
+      d.type === "media_sonos" ||
+      d.type === "media_bluesound" ||
+      d.type === "media_heos"
+    ) {
       const knx = d.knx;
       if (knx) {
         for (const list of [
@@ -438,7 +442,11 @@ export function buildGAIndex(cfg: HouseConfig): Map<GA, GARole[]> {
       pushLutronButtons(index, d.id, d.lutronHomeworks.buttonToKnx);
     }
 
-    if (d.type === "media_sonos" || d.type === "media_bluesound") {
+    if (
+      d.type === "media_sonos" ||
+      d.type === "media_bluesound" ||
+      d.type === "media_heos"
+    ) {
       const knx = d.knx;
       if (knx) {
         const pushList = (raw: unknown, role: string) => {

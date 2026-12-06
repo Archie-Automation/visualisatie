@@ -1975,7 +1975,10 @@ class _Systemen extends ConsumerWidget {
         if (r.id == s.roomId) { rm = r; break; }
       }
       if (rm == null) continue;
-      if (!s.isRoomOnly && RoomControlCategory.tryParseSlug(s.categorySlug!) == null) continue;
+      if (!s.isRoomOnly &&
+          !RoomControlCategory.isNavigableSlug(s.categorySlug!)) {
+        continue;
+      }
       validShortcuts.add(s);
     }
     if (favDevices.isNotEmpty || validShortcuts.isNotEmpty) {

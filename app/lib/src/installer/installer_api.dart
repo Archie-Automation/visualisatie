@@ -495,6 +495,47 @@ Future<InstallerSonosProbeResult> postInstallerSonosProbe(
   );
 }
 
+class InstallerHeosProbeResult {
+  const InstallerHeosProbeResult({
+    required this.ok,
+    this.players,
+    this.error,
+  });
+
+  final bool ok;
+  final List<String>? players;
+  final String? error;
+}
+
+Future<InstallerHeosProbeResult> postInstallerHeosProbe(
+  String token, {
+  required String host,
+  int port = 1255,
+}) async {
+  final res = await http.post(
+    Uri.parse('$apiBase/api/installer/heos-probe'),
+    headers: {
+      'content-type': 'application/json',
+      'authorization': 'Bearer $token',
+    },
+    body: jsonEncode({'host': host, 'port': port}),
+  );
+  if (res.statusCode != 200) {
+    throw StateError('HEOS-test mislukt (HTTP ${res.statusCode})');
+  }
+  final raw =
+      res.body.isNotEmpty ? jsonDecode(res.body) : <String, dynamic>{};
+  final body = Map<String, dynamic>.from(raw as Map);
+  final playersRaw = body['players'];
+  return InstallerHeosProbeResult(
+    ok: body['ok'] == true,
+    players: playersRaw is List
+        ? playersRaw.map((e) => '$e').toList()
+        : null,
+    error: body['error'] as String?,
+  );
+}
+
 class InstallerCameraProbeResult {
   const InstallerCameraProbeResult({
     required this.ok,

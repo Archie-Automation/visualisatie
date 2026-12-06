@@ -199,6 +199,7 @@ DemoHouseData _build() {
         }
       case DeviceType.mediaSonos:
       case DeviceType.mediaBluesound:
+      case DeviceType.mediaHeos:
       case DeviceType.camera:
       case DeviceType.intercom:
       case DeviceType.lutronHomeworks:
@@ -257,7 +258,9 @@ DemoHouseData _build() {
 
   final mediaIds = [
     for (final d in config.allDevices)
-      if (d.type == DeviceType.mediaSonos || d.type == DeviceType.mediaBluesound)
+      if (d.type == DeviceType.mediaSonos ||
+          d.type == DeviceType.mediaBluesound ||
+          d.type == DeviceType.mediaHeos)
         d.id,
   ];
   final livingMediaId = mediaIds.isEmpty

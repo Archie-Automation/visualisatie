@@ -71,7 +71,7 @@ List<FavoriteShortcut> _pruneToConfig(
     }
     if (room == null) continue;
     if (!s.isRoomOnly) {
-      if (RoomControlCategory.tryParseSlug(s.categorySlug!) == null) {
+      if (!RoomControlCategory.isNavigableSlug(s.categorySlug!)) {
         continue;
       }
     }

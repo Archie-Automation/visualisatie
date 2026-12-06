@@ -626,7 +626,10 @@ export class KnxBus extends EventEmitter {
       if (
         roles.length > 0 &&
         roles.every(
-          (r) => r.deviceType === "media_sonos" || r.deviceType === "media_bluesound"
+          (r) =>
+            r.deviceType === "media_sonos" ||
+            r.deviceType === "media_bluesound" ||
+            r.deviceType === "media_heos"
         )
       ) {
         continue;
@@ -668,7 +671,10 @@ export class KnxBus extends EventEmitter {
     const ordered = [...groupAddresses].sort((a, b) => {
       const score = (ga: GA) =>
         (idx.get(ga) ?? []).some(
-          (r) => r.deviceType === "media_sonos" || r.deviceType === "media_bluesound"
+          (r) =>
+            r.deviceType === "media_sonos" ||
+            r.deviceType === "media_bluesound" ||
+            r.deviceType === "media_heos"
         )
           ? 0
           : 1;

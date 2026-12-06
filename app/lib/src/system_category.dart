@@ -93,7 +93,11 @@ const kHouseSystems = <HouseSystem>[
     slug: 'audio',
     name: 'Audio',
     icon: Icons.music_note_outlined,
-    types: [DeviceType.mediaSonos, DeviceType.mediaBluesound],
+    types: [
+      DeviceType.mediaSonos,
+      DeviceType.mediaBluesound,
+      DeviceType.mediaHeos,
+    ],
   ),
   HouseSystem(
     slug: 'meldingen',

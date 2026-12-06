@@ -135,16 +135,19 @@ List<String> mediaGroupDeviceIds(
 
 enum MediaBrand {
   sonos,
-  bluesound;
+  bluesound,
+  heos;
 
   static MediaBrand fromJson(String? v) => switch (v) {
         'bluesound' => bluesound,
+        'heos' => heos,
         _ => sonos,
       };
 
   String get label => switch (this) {
         MediaBrand.sonos => 'Sonos',
         MediaBrand.bluesound => 'Bluesound',
+        MediaBrand.heos => 'HEOS',
       };
 }
 

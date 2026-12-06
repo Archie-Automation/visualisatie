@@ -127,8 +127,7 @@ class MediaTile extends ConsumerWidget {
         : cfg.allDevices
             .where((d) =>
                 d.id != device.id &&
-                (d.type == DeviceType.mediaSonos ||
-                    d.type == DeviceType.mediaBluesound) &&
+                d.type.isMedia &&
                 d.type == device.type)
             .toList();
 
@@ -429,22 +428,25 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
     final active = state.online && state.transport.isActive;
     final cfg = ref.watch(configProvider).value;
 
-    final sameZones = cfg == null
-        ? <Device>[]
-        : cfg.allDevices
-            .where((d) =>
-                d.id != deviceId &&
-                (d.type == DeviceType.mediaSonos ||
-                    d.type == DeviceType.mediaBluesound))
-            .toList();
-
     // Find the device object for this screen.
     Device? thisDevice;
     if (cfg != null) {
       for (final d in cfg.allDevices) {
-        if (d.id == deviceId) { thisDevice = d; break; }
+        if (d.id == deviceId) {
+          thisDevice = d;
+          break;
+        }
       }
     }
+
+    final sameZones = cfg == null || thisDevice == null
+        ? <Device>[]
+        : cfg.allDevices
+            .where((d) =>
+                d.id != deviceId &&
+                d.type.isMedia &&
+                d.type == thisDevice!.type)
+            .toList();
 
     String backFallback = '/';
     if (cfg != null) {
@@ -1316,7 +1318,7 @@ class _VolumeSlider extends StatefulWidget {
 }
 
 class _VolumeSliderState extends State<_VolumeSlider> {
-  static const _throttle = Duration(milliseconds: 100);
+  static const _throttle = Duration(milliseconds: 150);
 
   bool _dragging = false;
   double _localSlider = 0;

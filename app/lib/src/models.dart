@@ -15,6 +15,7 @@ enum DeviceType {
   climate,
   mediaSonos,
   mediaBluesound,
+  mediaHeos,
   camera,
   intercom,
   fireplace,
@@ -36,6 +37,7 @@ enum DeviceType {
         'climate' => climate,
         'media_sonos' => mediaSonos,
         'media_bluesound' => mediaBluesound,
+        'media_heos' => mediaHeos,
         'camera' => camera,
         'intercom' => intercom,
         'fireplace' => fireplace,
@@ -49,7 +51,9 @@ enum DeviceType {
       };
 
   bool get isMedia =>
-      this == DeviceType.mediaSonos || this == DeviceType.mediaBluesound;
+      this == DeviceType.mediaSonos ||
+      this == DeviceType.mediaBluesound ||
+      this == DeviceType.mediaHeos;
 }
 
 /// Shading variants; controls icon, labels and UI behaviour.

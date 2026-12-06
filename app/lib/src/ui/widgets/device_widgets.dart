@@ -48,6 +48,7 @@ Widget deviceWidget(Device d) => DeviceCardListItem(
       DeviceType.climate => ClimateTile(device: d),
       DeviceType.mediaSonos => MediaTile(device: d),
       DeviceType.mediaBluesound => MediaTile(device: d),
+      DeviceType.mediaHeos => MediaTile(device: d),
       DeviceType.camera => CameraTile(device: d),
       DeviceType.intercom => IntercomTile(device: d),
       DeviceType.fireplace => FireplaceTile(device: d),

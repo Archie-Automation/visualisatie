@@ -1,0 +1,431 @@
+/**
+ * House-wide soft automation. Best-effort on the NUC — never throws into
+ * the KNX/alarm/media hot path.
+ */
+import { findScene, getConfig, getConfigVersion } from "./config";
+import {
+  alarmConditionMet,
+  getAlarmSnapshot,
+  onAlarmLogicChange,
+  startAlarmLogicStatus,
+  type AlarmSnapshot
+} from "./alarmLogicStatus";
+import { logger } from "./logger";
+import { nextFireTime } from "./scheduler";
+import { runScene } from "./scenes";
+import type { KnxBus } from "./knxBus";
+import type { MediaManager } from "./media/manager";
+import type {
+  HouseConfig,
+  LogicCondition,
+  LogicRule,
+  LogicStep,
+  LogicTrigger,
+  Scene,
+  SceneAction,
+  SceneMediaAction,
+  ScheduleTrigger
+} from "./types";
+
+let active: LogicRuntimeHandle | null = null;
+
+export function logicNotifyIntercomRing(intercomId: string): void {
+  active?.onIntercomRing(intercomId);
+}
+
+export function logicNotifyMediaCommand(
+  deviceId: string,
+  action: "play" | "pause" | "stop" | "next" | "previous" | "mute" | "volume" | "preset"
+): void {
+  active?.onMediaCommand(deviceId, action);
+}
+
+export function logicReschedule(): void {
+  active?.reschedule();
+}
+
+export type LogicRuntimeHandle = {
+  reschedule(): void;
+  /** Intercom ring hook. */
+  onIntercomRing(intercomId: string): void;
+  /** After a successful media command. */
+  onMediaCommand(
+    deviceId: string,
+    action: "play" | "pause" | "stop" | "next" | "previous" | "mute" | "volume" | "preset"
+  ): void;
+  stop(): void;
+};
+
+const DEFAULT_COOLDOWN_SEC = 2;
+
+export function startLogicRuntime(
+  bus: KnxBus,
+  media: MediaManager
+): LogicRuntimeHandle {
+  startAlarmLogicStatus();
+
+  const lastFire = new Map<string, number>();
+  const running = new Set<string>();
+  const timers = new Map<string, NodeJS.Timeout>();
+  let stopped = false;
+  let seenVersion = getConfigVersion();
+
+  const onBus = (state: { ga: string; value: unknown }) => {
+    tryRefresh();
+    for (const rule of enabledRules()) {
+      if (rule.trigger.kind !== "knx") continue;
+      if (rule.trigger.ga !== state.ga) continue;
+      if (!knxTriggerMatches(rule.trigger, state.value)) continue;
+      void tryFire(rule, "knx");
+    }
+  };
+  bus.on("stateChanged", onBus);
+
+  const unsubAlarm = onAlarmLogicChange((prev, next) => {
+    tryRefresh();
+    for (const rule of enabledRules()) {
+      if (rule.trigger.kind !== "alarm") continue;
+      if (!alarmEdge(rule.trigger, prev, next)) continue;
+      void tryFire(rule, "alarm");
+    }
+  });
+
+  function tryRefresh(): void {
+    const v = getConfigVersion();
+    if (v === seenVersion) return;
+    seenVersion = v;
+    armTimeTriggers();
+  }
+
+  function enabledRules(): LogicRule[] {
+    return (getConfig().logics ?? []).filter((r) => r.enabled !== false);
+  }
+
+  function armTimeTriggers(): void {
+    for (const t of timers.values()) clearTimeout(t);
+    timers.clear();
+    if (stopped) return;
+    const cfg = getConfig();
+    for (const rule of enabledRules()) {
+      const tr = rule.trigger;
+      if (tr.kind !== "time" && tr.kind !== "astro") continue;
+      const scheduleTrigger = toScheduleTrigger(tr);
+      const next = nextFireTime(scheduleTrigger, cfg, new Date());
+      if (!next) continue;
+      const delayMs = next.getTime() - Date.now();
+      if (delayMs <= 0) continue;
+      const handle = setTimeout(() => {
+        timers.delete(rule.id);
+        void tryFire(rule, "time").finally(() => {
+          if (!stopped) armOneTime(rule);
+        });
+      }, delayMs);
+      timers.set(rule.id, handle);
+    }
+  }
+
+  function armOneTime(rule: LogicRule): void {
+    if (stopped) return;
+    const live = enabledRules().find((r) => r.id === rule.id);
+    if (!live) return;
+    const tr = live.trigger;
+    if (tr.kind !== "time" && tr.kind !== "astro") return;
+    const next = nextFireTime(toScheduleTrigger(tr), getConfig(), new Date());
+    if (!next) return;
+    const delayMs = next.getTime() - Date.now();
+    if (delayMs <= 0) return;
+    const handle = setTimeout(() => {
+      timers.delete(live.id);
+      void tryFire(live, "time").finally(() => {
+        if (!stopped) armOneTime(live);
+      });
+    }, delayMs);
+    timers.set(live.id, handle);
+  }
+
+  async function tryFire(rule: LogicRule, reason: string): Promise<void> {
+    if (stopped) return;
+    const live =
+      (getConfig().logics ?? []).find((r) => r.id === rule.id) ?? rule;
+    if (live.enabled === false) return;
+    if (running.has(live.id)) return;
+    const cool = (live.cooldownSec ?? DEFAULT_COOLDOWN_SEC) * 1000;
+    const last = lastFire.get(live.id) ?? 0;
+    if (Date.now() - last < cool) return;
+    if (!conditionsMet(live.conditions ?? [], bus, getConfig())) return;
+
+    running.add(live.id);
+    lastFire.set(live.id, Date.now());
+    logger.info(
+      { id: live.id, reason, steps: live.steps.length },
+      "logic fire"
+    );
+    try {
+      await runLogicSteps(live.steps, bus, media);
+    } catch (err) {
+      logger.warn({ err, id: live.id }, "logic run failed");
+    } finally {
+      running.delete(live.id);
+    }
+  }
+
+  armTimeTriggers();
+
+  const handle: LogicRuntimeHandle = {
+    reschedule() {
+      seenVersion = getConfigVersion();
+      armTimeTriggers();
+    },
+    onIntercomRing(intercomId: string) {
+      tryRefresh();
+      for (const rule of enabledRules()) {
+        if (rule.trigger.kind !== "intercom") continue;
+        if (rule.trigger.event !== "ring") continue;
+        if (
+          rule.trigger.intercomId &&
+          rule.trigger.intercomId !== intercomId
+        ) {
+          continue;
+        }
+        void tryFire(rule, "intercom");
+      }
+    },
+    onMediaCommand(deviceId, action) {
+      tryRefresh();
+      for (const rule of enabledRules()) {
+        if (rule.trigger.kind !== "media") continue;
+        if (rule.trigger.action !== action) continue;
+        if (rule.trigger.deviceId && rule.trigger.deviceId !== deviceId) {
+          continue;
+        }
+        void tryFire(rule, "media");
+      }
+    },
+    stop() {
+      stopped = true;
+      bus.off("stateChanged", onBus);
+      unsubAlarm();
+      for (const t of timers.values()) clearTimeout(t);
+      timers.clear();
+      if (active === handle) active = null;
+    }
+  };
+  active = handle;
+  return handle;
+}
+
+function toScheduleTrigger(
+  tr: Extract<LogicTrigger, { kind: "time" | "astro" }>
+): ScheduleTrigger {
+  if (tr.kind === "time") {
+    return { kind: "time", time: tr.time, days: tr.days };
+  }
+  return {
+    kind: "astro",
+    event: tr.event,
+    offsetMin: tr.offsetMin,
+    days: tr.days
+  };
+}
+
+function knxTriggerMatches(
+  tr: Extract<LogicTrigger, { kind: "knx" }>,
+  value: unknown
+): boolean {
+  const edge = tr.edge ?? "to";
+  if (edge === "change" || tr.value === undefined) return true;
+  return valuesEqual(value, tr.value);
+}
+
+function alarmEdge(
+  tr: Extract<LogicTrigger, { kind: "alarm" }>,
+  prev: AlarmSnapshot,
+  next: AlarmSnapshot
+): boolean {
+  const source = tr.source ?? "any";
+  if (source === "knxAlarm" || (source === "any" && next.satelPartitions.size === 0)) {
+    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
+  }
+  if (tr.partition != null) {
+    const p = prev.satelPartitions.get(tr.partition);
+    const n = next.satelPartitions.get(tr.partition);
+    return p !== tr.state && n === tr.state;
+  }
+  // Any partition newly entered target state.
+  for (const [num, st] of next.satelPartitions) {
+    if (st !== tr.state) continue;
+    if (prev.satelPartitions.get(num) !== tr.state) return true;
+  }
+  if (source === "any") {
+    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
+  }
+  return false;
+}
+
+function conditionsMet(
+  conditions: LogicCondition[],
+  bus: KnxBus,
+  cfg: HouseConfig
+): boolean {
+  for (const c of conditions) {
+    if (c.kind === "alarm") {
+      if (
+        !alarmConditionMet({
+          source: c.source,
+          partition: c.partition,
+          state: c.state
+        })
+      ) {
+        return false;
+      }
+      continue;
+    }
+    if (c.kind === "timeWindow") {
+      if (!inTimeWindow(c.from, c.to, cfg.project.timezone ?? "Europe/Amsterdam")) {
+        return false;
+      }
+      continue;
+    }
+    if (c.kind === "knxStatus") {
+      const st = bus.getState(c.ga);
+      if (!st || !valuesEqual(st.value, c.equals)) return false;
+    }
+  }
+  return true;
+}
+
+function inTimeWindow(from: string, to: string, tz: string): boolean {
+  const now = localHm(tz);
+  const a = hmToMin(from);
+  const b = hmToMin(to);
+  if (a == null || b == null || now == null) return false;
+  if (a === b) return true;
+  if (a < b) return now >= a && now < b;
+  // Wraps midnight.
+  return now >= a || now < b;
+}
+
+function localHm(tz: string): number | null {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    });
+    const parts = fmt.formatToParts(new Date());
+    const h = Number(parts.find((p) => p.type === "hour")?.value);
+    const m = Number(parts.find((p) => p.type === "minute")?.value);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+    return h * 60 + m;
+  } catch {
+    return null;
+  }
+}
+
+function hmToMin(hm: string): number | null {
+  const m = /^(\d{2}):(\d{2})$/.exec(hm.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a === "boolean" || typeof b === "boolean") {
+    const aa = a === true || a === 1 || a === "1" || a === "true";
+    const bb = b === true || b === 1 || b === "1" || b === "true";
+    const aOff = a === false || a === 0 || a === "0" || a === "false";
+    const bOff = b === false || b === 0 || b === "0" || b === "false";
+    if ((aa || aOff) && (bb || bOff)) return aa === bb;
+  }
+  if (typeof a === "number" && typeof b === "number") return a === b;
+  return String(a) === String(b);
+}
+
+export async function runLogicSteps(
+  steps: LogicStep[],
+  bus: KnxBus,
+  media: MediaManager
+): Promise<void> {
+  const cfg = getConfig();
+  for (const step of steps) {
+    try {
+      if (step.kind === "wait") {
+        if (step.delayMs > 0) await delay(step.delayMs);
+        continue;
+      }
+      if (step.delayMs && step.delayMs > 0) await delay(step.delayMs);
+      if (step.kind === "scene") {
+        const hit = findScene(cfg, step.sceneId);
+        if (!hit) {
+          logger.warn({ sceneId: step.sceneId }, "logic: scene missing");
+          continue;
+        }
+        await runScene(hit.scene, bus, cfg, media);
+        continue;
+      }
+      if (step.kind === "knx") {
+        const { kind: _k, ...action } = step;
+        const synth: Scene = {
+          id: "__logic_knx__",
+          name: "logic",
+          actions: [action as SceneAction]
+        };
+        await runScene(synth, bus, cfg, media);
+        continue;
+      }
+      if (step.kind === "media") {
+        const mediaAction = toSceneMediaAction(step);
+        const synth: Scene = {
+          id: "__logic_media__",
+          name: "logic",
+          actions: [],
+          mediaActions: [mediaAction]
+        };
+        await runScene(synth, bus, cfg, media);
+      }
+    } catch (err) {
+      logger.warn({ err, step }, "logic step failed");
+    }
+  }
+}
+
+function toSceneMediaAction(
+  step: Extract<LogicStep, { kind: "media" }>
+): SceneMediaAction {
+  switch (step.mediaKind) {
+    case "transport":
+      return {
+        deviceId: step.deviceId,
+        kind: "transport",
+        action: step.action
+      };
+    case "volume":
+      return {
+        deviceId: step.deviceId,
+        kind: "volume",
+        value: step.value
+      };
+    case "mute":
+      return {
+        deviceId: step.deviceId,
+        kind: "mute",
+        muted: step.muted
+      };
+    case "preset":
+      return {
+        deviceId: step.deviceId,
+        kind: "preset",
+        presetId: step.presetId,
+        presetName: step.presetName,
+        uri: step.uri
+      };
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}

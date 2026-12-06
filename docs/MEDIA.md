@@ -1,19 +1,21 @@
-# Media speakers — Sonos & Bluesound
+# Media speakers — Sonos, Bluesound & HEOS
 
-Het systeem kan Sonos- en Bluesound (BluOS) spelers aansturen
-als gewone "devices" in `house.json`. Ze krijgen dezelfde luxe tegel
-als lichten/klimaat en een volledig full-screen speler.
+Het systeem kan Sonos-, Bluesound (BluOS)- en Denon/Marantz HEOS-spelers
+aansturen als gewone "devices" in `house.json`. Ze krijgen dezelfde
+`MediaTile` en shared `media.*`-commands.
 
 ## Wat kan er?
 
 - Play / pauze / stop / volgende / vorige
 - Volume & mute
 - Nu-speelt (titel, artiest, album, artwork)
-- Favorieten / presets (Sonos favourites, Bluesound preset-slots)
+- Favorieten / presets (Sonos favourites, Bluesound preset-slots,
+  HEOS Favorites als die lokaal leesbaar zijn)
+- Groeperen binnen hetzelfde merk
 - Online-status per speler
 
 Live updates via WebSocket: zodra de backend merkt dat het nummer
-verandert of iemand via de Sonos-app pauzeert, zie je dat direct
+verandert of iemand via de native app pauzeert, zie je dat direct
 in de tegel.
 
 ## Sonos instellen
@@ -62,6 +64,45 @@ De driver polt `/Status` (elke 3 s) en gebruikt `/Presets` voor de
 preset-lijst. Alle acties worden via plain HTTP verstuurd; er is dus
 geen extra pairing of token nodig.
 
+## HEOS instellen (Denon / Marantz)
+
+```json
+{
+  "id": "dev-living-heos",
+  "type": "media_heos",
+  "name": "HEOS Woonkamer",
+  "heos": {
+    "host": "192.168.1.70",
+    "port": 1255,
+    "player": "Woonkamer"
+  }
+}
+```
+
+- `host` — **verplicht**. IP van een HEOS-speler of AVR met HEOS CLI.
+  Gebruik **hetzelfde stabiele (liefst bekabelde) IP** voor alle
+  `media_heos`-devices in één woning — de backend deelt één TCP-socket
+  per `host:port`.
+- `port` — optioneel, default `1255` (HEOS CLI TCP).
+- `player` — optioneel. Naam zoals in `player/get_players`; matcht op
+  `pid` (mag negatief zijn). Zonder match: eerste speler, of offline.
+
+Transport, volume, mute, now-playing, HEOS-groepen (zelfde merk),
+Favorites (`browse/play_preset`) en hardware-inputs (`browse/play_input`,
+HDMI/AUX/…) werken zonder cloud-account. Inputs verschijnen in de
+preset-lijst als `input:inputs/…` en zijn speelbaar via `media.preset`
+/ zoeken.
+
+De CLI-verbinding houdt een heartbeat (`system/heart_beat` ~45s), zet
+`register_for_change_events` opnieuw bij elke reconnect, en herstelt
+met exponential backoff bij disconnect.
+
+**Nog niet:** HEOS-account in `house.json`, cloud browse/search /
+Spotify-via-HEOS, cross-brand grouping met Sonos/Bluesound.
+
+Installer: `POST /api/installer/heos-probe` met `{ host, port? }` —
+TCP + `player/get_players`.
+
 ## Commands (backend API)
 
 Alle media-commando's gaan via `POST /api/command`:
@@ -100,7 +141,7 @@ Shape (verkort):
 ```ts
 {
   deviceId: string;
-  brand: "sonos" | "bluesound";
+  brand: "sonos" | "bluesound" | "heos";
   online: boolean;
   transport: "playing" | "paused" | "stopped" | "buffering";
   title?: string; artist?: string; album?: string;
@@ -126,6 +167,9 @@ Shape (verkort):
 │  ┌────────────────┐   ┌──────────────────────────────────┐   │
 │  │ BluesoundDriver│→  │  fetch("http://host:11000/...")  │   │
 │  └────────────────┘   └──────────────────────────────────┘   │
+│  ┌──────────────┐     ┌──────────────────────────────────┐   │
+│  │ HeosDriver   │──→  │  TCP CLI heos://…\r\n  :1255     │   │
+│  └──────────────┘     └──────────────────────────────────┘   │
 │                                                              │
 │  • poll elke 3s         • commands via dispatch(…)           │
 │  • emit stateChanged    • gecached per deviceId              │
@@ -147,3 +191,4 @@ Shape (verkort):
   "Welkom thuis" zachtjes Jazz FM opzet in de hal.
 - Spotify-Connect / Tidal directe handoff (nu werkt dat via de
   native app — de tegel laat wél het nummer zien dat speelt).
+- HEOS-account / cloud browse (bewust niet in v1).

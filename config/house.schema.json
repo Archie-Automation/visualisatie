@@ -121,6 +121,11 @@
       "items": { "$ref": "#/definitions/schedule" },
       "description": "Time / astro automations executed by the backend scheduler."
     },
+    "logics": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/logicRule" },
+      "description": "Huisbrede soft-automatisering (NUC). Werkt niet als de server offline is."
+    },
     "logs": {
       "type": "array",
       "items": { "$ref": "#/definitions/logDef" },
@@ -448,6 +453,7 @@
             "climate",
             "media_sonos",
             "media_bluesound",
+            "media_heos",
             "camera",
             "intercom",
             "fireplace",
@@ -656,9 +662,29 @@
             }
           }
         },
+        "heos": {
+          "type": "object",
+          "description": "Denon/Marantz HEOS player (CLI TCP :1255).",
+          "required": ["host"],
+          "properties": {
+            "host": {
+              "type": "string",
+              "description": "IP of any HEOS speaker on the LAN."
+            },
+            "port": {
+              "type": "integer",
+              "default": 1255,
+              "description": "HEOS CLI port (default 1255)."
+            },
+            "player": {
+              "type": "string",
+              "description": "Player name as in the HEOS app; used to resolve pid."
+            }
+          }
+        },
         "knx": {
           "type": "object",
-          "description": "Optionele KNX-drukknoppen voor media_sonos / media_bluesound. De NUC voert uit; deze adressen worden niet teruggeschreven.",
+          "description": "Optionele KNX-drukknoppen voor media_sonos / media_bluesound / media_heos. De NUC voert uit; deze adressen worden niet teruggeschreven.",
           "properties": {
             "playPause": {
               "type": "array",
@@ -1112,6 +1138,7 @@
                 "climate",
                 "media_sonos",
                 "media_bluesound",
+                "media_heos",
                 "intercom",
                 "fireplace",
                 "ac",
@@ -1973,6 +2000,212 @@
             }
           ]
         }
+      }
+    },
+    "logicAlarmState": {
+      "type": "string",
+      "enum": ["armed", "disarmed", "alarm"]
+    },
+    "logicTrigger": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "ga"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "knx" },
+            "ga": { "$ref": "#/definitions/gaPattern" },
+            "value": { "type": ["boolean", "number", "string"] },
+            "edge": { "type": "string", "enum": ["to", "change"] }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "state"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "alarm" },
+            "source": { "type": "string", "enum": ["satel", "knxAlarm", "any"] },
+            "partition": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "state": { "$ref": "#/definitions/logicAlarmState" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "event"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "intercom" },
+            "event": { "const": "ring" },
+            "intercomId": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "action"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "media" },
+            "deviceId": { "type": "string" },
+            "action": {
+              "type": "string",
+              "enum": ["play", "pause", "stop", "next", "previous", "mute", "volume", "preset"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "time", "days"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "time" },
+            "time": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "days": { "$ref": "#/definitions/weekdayMask" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "event", "days"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "astro" },
+            "event": { "type": "string", "enum": ["sunrise", "sunset"] },
+            "offsetMin": { "type": "integer", "minimum": -720, "maximum": 720 },
+            "days": { "$ref": "#/definitions/weekdayMask" }
+          }
+        }
+      ]
+    },
+    "logicCondition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "state"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "alarm" },
+            "source": { "type": "string", "enum": ["satel", "knxAlarm", "any"] },
+            "partition": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "state": { "$ref": "#/definitions/logicAlarmState" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "from", "to"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "timeWindow" },
+            "from": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "to": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "ga", "equals"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "knxStatus" },
+            "ga": { "$ref": "#/definitions/gaPattern" },
+            "equals": { "type": ["boolean", "number", "string"] }
+          }
+        }
+      ]
+    },
+    "logicStep": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "sceneId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "scene" },
+            "sceneId": { "type": "string" },
+            "delayMs": { "type": "integer", "minimum": 0, "maximum": 300000 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "ga", "role", "value"],
+          "properties": {
+            "kind": { "const": "knx" },
+            "ga": { "$ref": "#/definitions/gaPattern" },
+            "role": {
+              "type": "string",
+              "enum": [
+                "switch",
+                "dim_value",
+                "setpoint",
+                "position",
+                "scene_number",
+                "bit",
+                "byte",
+                "percent",
+                "temperature",
+                "raw_bytes",
+                "rgb232",
+                "pulse"
+              ]
+            },
+            "value": {},
+            "pulseMs": { "type": "integer", "minimum": 50, "maximum": 3000 },
+            "delayMs": { "type": "integer", "minimum": 0, "maximum": 300000 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "deviceId", "mediaKind"],
+          "properties": {
+            "kind": { "const": "media" },
+            "deviceId": { "type": "string" },
+            "mediaKind": {
+              "type": "string",
+              "enum": ["transport", "volume", "mute", "preset"]
+            },
+            "action": {
+              "type": "string",
+              "enum": ["play", "pause", "stop", "next", "previous"]
+            },
+            "value": { "type": "number", "minimum": 0, "maximum": 100 },
+            "muted": { "type": "boolean" },
+            "presetId": { "type": "string" },
+            "presetName": { "type": "string" },
+            "uri": { "type": "string" },
+            "delayMs": { "type": "integer", "minimum": 0, "maximum": 300000 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "delayMs"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "wait" },
+            "delayMs": { "type": "integer", "minimum": 0, "maximum": 300000 }
+          }
+        }
+      ]
+    },
+    "logicRule": {
+      "type": "object",
+      "required": ["id", "enabled", "description", "trigger", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "label": { "type": "string" },
+        "description": { "type": "string" },
+        "trigger": { "$ref": "#/definitions/logicTrigger" },
+        "conditions": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/logicCondition" },
+          "maxItems": 16
+        },
+        "steps": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/logicStep" },
+          "minItems": 1,
+          "maxItems": 32
+        },
+        "cooldownSec": { "type": "integer", "minimum": 0, "maximum": 3600 }
       }
     }
   }

@@ -28,7 +28,11 @@ export type ConnectivitySnapshot = {
 function mediaDisplayNames(): Map<string, string> {
   const m = new Map<string, string>();
   walkDevices(getConfig(), (d) => {
-    if (d.type === "media_sonos" || d.type === "media_bluesound") {
+    if (
+      d.type === "media_sonos" ||
+      d.type === "media_bluesound" ||
+      d.type === "media_heos"
+    ) {
       m.set(d.id, d.name);
     }
   });

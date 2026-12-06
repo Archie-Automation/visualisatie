@@ -15,19 +15,21 @@ import type {
   MediaState
 } from "../types";
 import { BluesoundDriver } from "./bluesound";
+import { HeosDriver } from "./heos";
 import { searchMediaDevice } from "./search";
 import { resolveMediaSkip, resolvePresetCycle } from "./skipLogic";
 import { SonosDriver } from "./sonos";
 import * as spotify from "./spotify";
 import { SpotifyAuthError } from "./spotify";
+import { logicNotifyMediaCommand } from "../logicRuntime";
 
 /** Polling cadence. Fast enough to feel live, slow enough not to
- *  hammer BluOS / Sonos gear running in a customer's rack. */
+ *  hammer BluOS / Sonos / HEOS gear running in a customer's rack. */
 const POLL_INTERVAL_MS = 3000;
 /** Refresh the (expensive) favourites/presets list less frequently. */
 const PRESETS_INTERVAL_MS = 60_000;
 
-type AnyDriver = SonosDriver | BluesoundDriver;
+type AnyDriver = SonosDriver | BluesoundDriver | HeosDriver;
 
 /** Artwork remembered for a specific content URI so radio/station
  *  switches don't keep the previous track's cover. */
@@ -76,11 +78,30 @@ export class MediaManager extends EventEmitter {
           this.states.set(d.id, baseState(d.id, "bluesound"));
           logger.info({ id: d.id, name: d.name }, "media: Bluesound driver ready");
         }
+      } else if (d.type === "media_heos") {
+        seen.add(d.id);
+        const prev = this.drivers.get(d.id);
+        if (prev instanceof HeosDriver && !prev.sameConnectionAs(d)) {
+          prev.dispose();
+          this.drivers.delete(d.id);
+          this.states.delete(d.id);
+        }
+        if (!this.drivers.has(d.id)) {
+          const drv = new HeosDriver(d);
+          drv.setPushListener(() => {
+            void this.pollOne(drv);
+          });
+          this.drivers.set(d.id, drv);
+          this.states.set(d.id, baseState(d.id, "heos"));
+          logger.info({ id: d.id, name: d.name }, "media: HEOS driver ready");
+        }
       }
     });
     // Drop drivers for devices that were removed from the config.
     for (const id of [...this.drivers.keys()]) {
       if (!seen.has(id)) {
+        const old = this.drivers.get(id);
+        if (old instanceof HeosDriver) old.dispose();
         this.drivers.delete(id);
         this.states.delete(id);
         logger.info({ id }, "media: driver removed");
@@ -201,6 +222,19 @@ export class MediaManager extends EventEmitter {
         await follower.joinGroup(coordinator.host, coordinator.port);
       } else if (follower instanceof BluesoundDriver && coordinator instanceof BluesoundDriver) {
         await coordinator.addSlave(follower.host, follower.port);
+      } else if (follower instanceof HeosDriver && coordinator instanceof HeosDriver) {
+        const leaderPid = await coordinator.getPid();
+        const memberPid = await follower.getPid();
+        // Existing HEOS members of this coordinator (if any).
+        const extra: number[] = [];
+        for (const [mId, cId] of this.groupMap) {
+          if (cId !== coordinatorId || mId === followerId) continue;
+          const mDrv = this.drivers.get(mId);
+          if (mDrv instanceof HeosDriver) {
+            extra.push(await mDrv.getPid());
+          }
+        }
+        await coordinator.setGroup(leaderPid, [...extra, memberPid]);
       } else {
         logger.warn({ followerId, coordinatorId }, "Cross-brand grouping skipped (UI-only)");
       }
@@ -331,6 +365,38 @@ export class MediaManager extends EventEmitter {
                 logger.warn({ err: e, mId }, "removeSlave failed"));
             }
           }
+        }
+      } else if (drv instanceof HeosDriver) {
+        if (myCoordId) {
+          const coordDrv = this.drivers.get(myCoordId);
+          if (coordDrv instanceof HeosDriver) {
+            const leaderPid = await coordDrv.getPid();
+            const remain: number[] = [];
+            for (const [mId, cId] of this.groupMap) {
+              if (cId !== myCoordId) continue;
+              const mDrv = this.drivers.get(mId);
+              if (mDrv instanceof HeosDriver) {
+                remain.push(await mDrv.getPid());
+              }
+            }
+            if (remain.length === 0) {
+              await coordDrv.leaveGroupAlone();
+            } else {
+              await coordDrv.setGroup(leaderPid, remain);
+            }
+          }
+        } else if (myMembers.length > 0) {
+          // Coordinator leaving: each former member becomes standalone.
+          for (const mId of myMembers) {
+            const mDrv = this.drivers.get(mId);
+            if (mDrv instanceof HeosDriver) {
+              await mDrv.leaveGroupAlone().catch((e: unknown) =>
+                logger.warn({ err: e, mId }, "heos leaveGroup failed"));
+            }
+          }
+          await drv.leaveGroupAlone();
+        } else {
+          await drv.leaveGroupAlone();
         }
       }
     } catch (err) {
@@ -534,6 +600,22 @@ export class MediaManager extends EventEmitter {
     // Re-poll right away so the UI reflects the command without waiting
     // for the next periodic tick.
     setTimeout(() => void this.pollOne(drv), 400);
+
+    const logicAction =
+      cmd.action === "nextPreset" || cmd.action === "previousPreset"
+        ? "preset"
+        : cmd.action === "mute"
+          ? "mute"
+          : cmd.action === "volume"
+            ? "volume"
+            : cmd.action === "preset"
+              ? "preset"
+              : cmd.action;
+    try {
+      logicNotifyMediaCommand(id, logicAction);
+    } catch (err) {
+      logger.debug({ err, id }, "logic media hook failed");
+    }
   }
 
   /* ---------------------------- internal -------------------------- */
@@ -707,7 +789,10 @@ function walk(cfg: HouseConfig, fn: (d: Device) => void): void {
   for (const d of cfg.devices ?? []) fn(d);
 }
 
-function baseState(id: string, brand: "sonos" | "bluesound"): MediaState {
+function baseState(
+  id: string,
+  brand: "sonos" | "bluesound" | "heos"
+): MediaState {
   return { deviceId: id, brand, online: false, transport: "stopped" };
 }
 

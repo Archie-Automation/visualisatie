@@ -912,7 +912,11 @@ export async function dispatch(
 }
 
 function assertMedia(d: Device): void {
-  if (d.type !== "media_sonos" && d.type !== "media_bluesound") {
+  if (
+    d.type !== "media_sonos" &&
+    d.type !== "media_bluesound" &&
+    d.type !== "media_heos"
+  ) {
     throw new Error("device is not a media player");
   }
 }

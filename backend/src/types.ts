@@ -10,6 +10,7 @@ export type DeviceType =
   | "climate"
   | "media_sonos"
   | "media_bluesound"
+  | "media_heos"
   | "camera"
   | "intercom"
   | "fireplace"
@@ -402,6 +403,21 @@ export interface BluesoundDevice extends DeviceBase {
   knx?: MediaKnxConfig;
 }
 
+export interface HeosConfig {
+  /** IP or hostname of any HEOS speaker on the network (CLI :1255). */
+  host: string;
+  /** HEOS CLI port, default 1255. */
+  port?: number;
+  /** Player name as shown in the HEOS app; used to resolve `pid`. */
+  player?: string;
+}
+
+export interface HeosDevice extends DeviceBase {
+  type: "media_heos";
+  heos: HeosConfig;
+  knx?: MediaKnxConfig;
+}
+
 /** Transport state shared by every media player tile. */
 export type MediaTransport = "playing" | "paused" | "stopped" | "buffering";
 
@@ -418,8 +434,8 @@ export interface MediaPreset {
 /** Unified snapshot of a media player, broadcast over the WS channel. */
 export interface MediaState {
   deviceId: string;
-  /** `"sonos"` or `"bluesound"` — lets the UI pick iconography. */
-  brand: "sonos" | "bluesound";
+  /** Brand — lets the UI pick iconography. */
+  brand: "sonos" | "bluesound" | "heos";
   online: boolean;
   transport: MediaTransport;
   title?: string;
@@ -1399,6 +1415,7 @@ export type Device =
   | ClimateDevice
   | SonosDevice
   | BluesoundDevice
+  | HeosDevice
   | CameraDevice
   | IntercomDevice
   | FireplaceDevice
@@ -1713,6 +1730,11 @@ export interface HouseConfig {
   scenes?: Scene[];
   /** Time / astro schedules — run by the backend scheduler. */
   schedules?: Schedule[];
+  /**
+   * House-wide soft automation (best-effort on the NUC).
+   * Distinct from WTW device `logics` and from time `schedules`.
+   */
+  logics?: LogicRule[];
   /** Installer-defined custom logs of arbitrary group addresses (graphs). */
   logs?: LogDef[];
   /** Satel alarm integration configuration. */
@@ -1897,6 +1919,100 @@ export interface Schedule {
   conditions?: ScheduleCondition[];
   /** Populated by the scheduler after every fire; purely informational. */
   lastRun?: string; // ISO timestamp
+}
+
+/* --------------------------------------------------------------------- */
+/*  House logics (soft IFTTT — NUC only)                                 */
+/* --------------------------------------------------------------------- */
+
+export type LogicAlarmState = "armed" | "disarmed" | "alarm";
+
+export type LogicTrigger =
+  | {
+      kind: "knx";
+      ga: GA;
+      /** Match this value (bit/number). Omit = any change. */
+      value?: boolean | number | string;
+      /** Default rising / to-value. */
+      edge?: "to" | "change";
+    }
+  | {
+      kind: "alarm";
+      source?: "satel" | "knxAlarm" | "any";
+      /** Satel partition number; omit = any / whole house. */
+      partition?: number;
+      state: LogicAlarmState;
+    }
+  | {
+      kind: "intercom";
+      event: "ring";
+      intercomId?: string;
+    }
+  | {
+      kind: "media";
+      deviceId?: string;
+      action: "play" | "pause" | "stop" | "next" | "previous" | "mute" | "volume" | "preset";
+    }
+  | {
+      kind: "time";
+      time: string;
+      days: WeekdayMask;
+    }
+  | {
+      kind: "astro";
+      event: "sunrise" | "sunset";
+      offsetMin?: number;
+      days: WeekdayMask;
+    };
+
+export type LogicCondition =
+  | {
+      kind: "alarm";
+      source?: "satel" | "knxAlarm" | "any";
+      partition?: number;
+      state: LogicAlarmState;
+    }
+  | {
+      kind: "timeWindow";
+      /** "HH:MM" inclusive start in project TZ. */
+      from: string;
+      /** "HH:MM" exclusive end; may wrap past midnight. */
+      to: string;
+    }
+  | {
+      kind: "knxStatus";
+      ga: GA;
+      equals: boolean | number | string;
+    };
+
+export type LogicMediaStep = {
+  kind: "media";
+  deviceId: string;
+  delayMs?: number;
+} & (
+  | { mediaKind: "transport"; action: "play" | "pause" | "stop" | "next" | "previous" }
+  | { mediaKind: "volume"; value: number }
+  | { mediaKind: "mute"; muted: boolean }
+  | { mediaKind: "preset"; presetId: string; presetName?: string; uri?: string }
+);
+
+export type LogicStep =
+  | { kind: "scene"; sceneId: string; delayMs?: number }
+  | ({ kind: "knx" } & SceneAction)
+  | LogicMediaStep
+  | { kind: "wait"; delayMs: number };
+
+export interface LogicRule {
+  id: string;
+  enabled: boolean;
+  label?: string;
+  /** Auto-generated Dutch summary; rebuilt in the installer editor. */
+  description: string;
+  trigger: LogicTrigger;
+  conditions?: LogicCondition[];
+  steps: LogicStep[];
+  /** Skip re-fire within this window (default 2). */
+  cooldownSec?: number;
 }
 
 export interface GAState {

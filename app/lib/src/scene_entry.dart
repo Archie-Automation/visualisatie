@@ -1080,6 +1080,7 @@ extension SceneEntryFactory on Device {
         return RgbwWwEntry(device: this, mode: mode);
       case DeviceType.mediaSonos:
       case DeviceType.mediaBluesound:
+      case DeviceType.mediaHeos:
         return MediaEntry(device: this, transport: 'play', volume: 25, setVolume: true);
       case DeviceType.camera:
       case DeviceType.intercom:

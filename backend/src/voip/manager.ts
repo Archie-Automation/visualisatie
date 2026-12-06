@@ -11,6 +11,7 @@ import { doorContextName, groupDial, writeAsteriskConfig } from "./asteriskConfi
 import { removeLegacyAsteriskContainer } from "./asteriskDocker";
 import { ensureAsteriskProcess, stopAsteriskProcess } from "./asteriskProcess";
 import { normalizeVoip } from "./normalize";
+import { logicNotifyIntercomRing } from "../logicRuntime";
 import { intercomRingTargets } from "./ringTargets";
 import {
   clearDoorChannel,
@@ -165,6 +166,11 @@ export async function testRingGroup(opts: {
   lastRingIntercomId = ic.id;
   answeredBroadcastFor = null;
   hub?.broadcastIntercomRing(ic.id, group.id);
+  try {
+    logicNotifyIntercomRing(ic.id);
+  } catch {
+    /* ignore */
+  }
 
   if (!cfg.voip?.enabled) {
     return {
@@ -360,6 +366,11 @@ function onAmiEvent(ev: AmiFields): void {
       const line = intercomLines.onRing(id);
       if (line === "ringing") publishLine(id, "ringing");
       hub?.broadcastIntercomRing(id, ev.GroupId);
+      try {
+        logicNotifyIntercomRing(id);
+      } catch {
+        /* ignore */
+      }
     }
     if (kind === "answered") {
       intercomLines.onBusy(id);

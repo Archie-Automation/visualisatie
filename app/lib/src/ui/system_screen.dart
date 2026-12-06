@@ -434,7 +434,7 @@ class _FavorietenBody extends ConsumerWidget {
       }
       if (rm == null) continue;
       if (!s.isRoomOnly &&
-          RoomControlCategory.tryParseSlug(s.categorySlug!) == null) {
+          !RoomControlCategory.isNavigableSlug(s.categorySlug!)) {
         continue;
       }
       validShortcuts.add(s);
@@ -635,21 +635,31 @@ class _FavoriteShortcutRow extends StatelessWidget {
         (r) => r!.id == shortcut.roomId,
         orElse: () => null);
     if (room == null) return const SizedBox.shrink();
-    final category = shortcut.isRoomOnly
-        ? null
-        : RoomControlCategory.tryParseSlug(shortcut.categorySlug!);
-    final path = category == null
+    final slug = shortcut.isRoomOnly ? null : shortcut.categorySlug;
+    final category =
+        slug == null ? null : RoomControlCategory.tryParseSlug(slug);
+    RoomSegment? deviceSegment;
+    if (slug != null && category == null) {
+      for (final s in roomControlSegments(room.devices)) {
+        if (s.slug == slug) {
+          deviceSegment = s;
+          break;
+        }
+      }
+    }
+    final path = slug == null
         ? '/floor/${floor.id}/room/${room.id}'
-        : '/floor/${floor.id}/room/${room.id}/category/${category.name}';
-    final title =
-        category == null ? room.name : category.labelTitle;
-    final subtitle = category == null
+        : '/floor/${floor.id}/room/${room.id}/category/$slug';
+    final title = category?.labelTitle ??
+        deviceSegment?.devices.firstOrNull?.name ??
+        room.name;
+    final subtitle = slug == null
         ? '${floor.name} · kamer'
         : '${room.name} · ${floor.name}';
 
-    final icon = category == null
-        ? Icons.meeting_room_outlined
-        : category.icon;
+    final icon = category?.icon ??
+        deviceSegment?.icon ??
+        Icons.meeting_room_outlined;
 
     return GlassCard(
       radius: 20,
@@ -786,7 +796,8 @@ class _AudioGroupSummary extends StatelessWidget {
     final audioDeviceIds = devices
         .where((d) =>
             d.type == DeviceType.mediaSonos ||
-            d.type == DeviceType.mediaBluesound)
+            d.type == DeviceType.mediaBluesound ||
+            d.type == DeviceType.mediaHeos)
         .map((d) => d.id)
         .toSet();
     if (audioDeviceIds.length < 2) return const SizedBox.shrink();

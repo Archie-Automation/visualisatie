@@ -2097,7 +2097,10 @@ class _DeviceCheckbox extends StatelessWidget {
         DeviceType.fireplace => Icons.local_fire_department_outlined,
         DeviceType.ac => Icons.ac_unit,
         DeviceType.fan => Icons.air,
-        DeviceType.mediaSonos || DeviceType.mediaBluesound => Icons.speaker_outlined,
+        DeviceType.mediaSonos ||
+        DeviceType.mediaBluesound ||
+        DeviceType.mediaHeos =>
+          Icons.speaker_outlined,
         DeviceType.lutronHomeworks => Icons.home_work_outlined,
         _ => Icons.bolt_rounded,
       };

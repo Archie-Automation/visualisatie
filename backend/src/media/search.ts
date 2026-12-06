@@ -6,11 +6,12 @@
 
 import type { MediaSearchSection } from "../types";
 import type { BluesoundDriver } from "./bluesound";
+import type { HeosDriver } from "./heos";
 import type { SonosDriver } from "./sonos";
 
 const MAX_RESULTS_PER_SECTION = 20;
 
-type SearchableDriver = SonosDriver | BluesoundDriver;
+type SearchableDriver = SonosDriver | BluesoundDriver | HeosDriver;
 
 export async function searchMediaDevice(
   driver: SearchableDriver,

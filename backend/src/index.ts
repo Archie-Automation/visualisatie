@@ -13,6 +13,7 @@ import { buildRouter } from "./routes";
 import { LogStore } from "./logStore";
 import { startLogSampler } from "./logSampler";
 import { startScheduler } from "./scheduler";
+import { startLogicRuntime } from "./logicRuntime";
 import { attachWebSocket } from "./ws";
 import { writeGo2rtcConfig } from "./cameras";
 import { startCameraSnapshotWarmer } from "./cameraSnapshot";
@@ -193,6 +194,7 @@ function main() {
   });
   startVoipAmiWatch();
   const scheduler = startScheduler(bus, media);
+  const logic = startLogicRuntime(bus, media);
   app.use(
     "/api",
     buildRouter(bus, wsHub, scheduler, media, lutron, logStore, logSampler)
@@ -272,6 +274,7 @@ function main() {
   }
 
   const shutdown = () => {
+    logic.stop();
     media.stop();
     stopSnapshotWarmer();
   };

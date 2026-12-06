@@ -37,7 +37,13 @@ const LIST_KEYS: Array<{ key: MediaKnxListKey; action: MediaKnxAction }> = [
 ];
 
 export function mediaKnxOf(d: Device): MediaKnxConfig | undefined {
-  if (d.type !== "media_sonos" && d.type !== "media_bluesound") return undefined;
+  if (
+    d.type !== "media_sonos" &&
+    d.type !== "media_bluesound" &&
+    d.type !== "media_heos"
+  ) {
+    return undefined;
+  }
   return d.knx;
 }
 
