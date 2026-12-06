@@ -2,7 +2,7 @@
  * House-wide soft automation. Best-effort on the NUC — never throws into
  * the KNX/alarm/media hot path.
  */
-import { findScene, getConfig, getConfigVersion } from "./config";
+import { findScene, getConfig, getConfigVersion, updateConfig } from "./config";
 import {
   alarmConditionMet,
   onAlarmLogicChange,
@@ -10,7 +10,11 @@ import {
   type AlarmSnapshot
 } from "./alarmLogicStatus";
 import { logger } from "./logger";
-import { isAstroDark, nextFireTime } from "./scheduler";
+import {
+  isAstroDark,
+  nextFireTime,
+  scheduleReschedule
+} from "./scheduler";
 import { runScene } from "./scenes";
 import type { KnxBus } from "./knxBus";
 import type { MediaManager } from "./media/manager";
@@ -406,6 +410,26 @@ export async function runLogicSteps(
           mediaActions: [mediaAction]
         };
         await runScene(synth, bus, cfg, media);
+        continue;
+      }
+      if (step.kind === "schedule") {
+        let found = false;
+        updateConfig((draft) => {
+          const s = (draft.schedules ?? []).find(
+            (x) => x.id === step.scheduleId
+          );
+          if (!s) return;
+          found = true;
+          s.enabled = step.enabled;
+        });
+        if (!found) {
+          logger.warn(
+            { scheduleId: step.scheduleId },
+            "logic: schedule missing"
+          );
+        } else {
+          scheduleReschedule();
+        }
       }
     } catch (err) {
       logger.warn({ err, step }, "logic step failed");

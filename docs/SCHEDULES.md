@@ -91,6 +91,26 @@ Twee vormen:
    }
    ```
 
+## Actief venster + inhalen bij aanzetten
+
+Voor programma’s die je via **Logica** aan/uit zet (bijv. alleen als
+het alarm aan staat):
+
+```json
+{
+  "catchUpOnEnable": true,
+  "activeUntil": { "kind": "time", "time": "23:30" },
+  "trigger": { "kind": "astro", "event": "sunset", "days": [true,true,true,true,true,true,true] }
+}
+```
+
+Venster = vandaag’s trigger → `activeUntil` (mag over middernacht, bv.
+zonsondergang → zonsopgang). Als logica het schema aanzet terwijl je
+**al in dat venster** zit, draait de actie meteen (catch-up). Alleen bij
+overgang `enabled: false → true`, niet bij server-reboot.
+
+Logica-stap: `{ "kind": "schedule", "scheduleId": "…", "enabled": true }`.
+
 ## Achter de schermen
 
 * `backend/src/scheduler.ts` berekent de eerstvolgende trigger per

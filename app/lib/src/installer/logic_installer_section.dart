@@ -1037,6 +1037,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
   Widget _stepsPane(ScrollController ctl) {
     final scenes = _sceneChoices(widget.house);
     final media = _mediaChoices(widget.house);
+    final schedules = _scheduleChoices(widget.house);
     return ListView(
       controller: ctl,
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
@@ -1054,6 +1055,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
               step: steps[i],
               scenes: scenes,
               media: media,
+              schedules: schedules,
               canUp: i > 0,
               canDown: i < steps.length - 1,
               onChanged: () => setState(() {}),
@@ -1115,6 +1117,12 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                 steps.add({'kind': 'wait', 'delayMs': 2000});
               }),
               child: const Text('+ Wachten'),
+            ),
+            OutlinedButton(
+              onPressed: () => setState(() {
+                steps.add(_defaultStep('schedule', scenes, media, schedules));
+              }),
+              child: const Text('+ Tijdschema'),
             ),
           ],
         ),
@@ -1496,6 +1504,7 @@ class _StepCard extends StatelessWidget {
     required this.step,
     required this.scenes,
     required this.media,
+    required this.schedules,
     required this.canUp,
     required this.canDown,
     required this.onChanged,
@@ -1507,6 +1516,7 @@ class _StepCard extends StatelessWidget {
   final Map<String, dynamic> step;
   final List<({String id, String name})> scenes;
   final List<({String id, String name})> media;
+  final List<({String id, String name})> schedules;
   final bool canUp;
   final bool canDown;
   final VoidCallback onChanged;
@@ -1553,11 +1563,12 @@ class _StepCard extends StatelessWidget {
               'knx': 'KNX-schrijfactie',
               'media': 'Media',
               'wait': 'Wachten',
+              'schedule': 'Tijdschema aan/uit',
             },
             onChanged: (v) {
               step
                 ..clear()
-                ..addAll(_defaultStep(v, scenes, media));
+                ..addAll(_defaultStep(v, scenes, media, schedules));
               onChanged();
             },
           ),
@@ -1634,6 +1645,38 @@ class _StepCard extends StatelessWidget {
               onChanged: (v) {
                 step['mediaKind'] = 'transport';
                 step['action'] = v;
+                onChanged();
+              },
+            ),
+          ],
+          if (kind == 'schedule') ...[
+            if (schedules.isEmpty)
+              Text(
+                'Geen tijdschema\'s. Maak er eerst een in Instellingen.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            if (schedules.isNotEmpty)
+              _SelectField(
+                label: 'Tijdschema',
+                value: schedules.any((s) => s.id == step['scheduleId'])
+                    ? '${step['scheduleId']}'
+                    : schedules.first.id,
+                options: {
+                  for (final s in schedules) s.id: s.name,
+                },
+                onChanged: (v) {
+                  step['scheduleId'] = v;
+                  onChanged();
+                },
+              ),
+            LuxeSwitchRow(
+              title: step['enabled'] == false
+                  ? 'Uitzetten'
+                  : 'Aanzetten',
+              subtitle: 'Bij aanzetten met “inhalen”: actie nu als in venster.',
+              value: step['enabled'] != false,
+              onChanged: (v) {
+                step['enabled'] = v;
                 onChanged();
               },
             ),
@@ -1914,8 +1957,9 @@ Map<String, dynamic> _defaultCondition(String kind) {
 Map<String, dynamic> _defaultStep(
   String kind,
   List<({String id, String name})> scenes,
-  List<({String id, String name})> media,
-) {
+  List<({String id, String name})> media, [
+  List<({String id, String name})> schedules = const [],
+]) {
   switch (kind) {
     case 'scene':
       return {
@@ -1939,10 +1983,31 @@ Map<String, dynamic> _defaultStep(
         'action': 'pause',
         'delayMs': 0,
       };
+    case 'schedule':
+      return {
+        'kind': 'schedule',
+        'scheduleId': schedules.isNotEmpty ? schedules.first.id : '',
+        'enabled': true,
+        'delayMs': 0,
+      };
     case 'wait':
     default:
       return {'kind': 'wait', 'delayMs': 2000};
   }
+}
+
+List<({String id, String name})> _scheduleChoices(Map<String, dynamic> house) {
+  final out = <({String id, String name})>[];
+  final raw = house['schedules'];
+  if (raw is! List) return out;
+  for (final e in raw) {
+    if (e is! Map) continue;
+    final id = '${e['id'] ?? ''}'.trim();
+    if (id.isEmpty) continue;
+    final name = '${e['name'] ?? id}'.trim();
+    out.add((id: id, name: name.isEmpty ? id : name));
+  }
+  return out;
 }
 
 List<bool> _asDays(Object? raw) {
@@ -2212,6 +2277,17 @@ String _describeSteps(
           .cast<String?>()
           .firstWhere((_) => true, orElse: () => id);
       parts.add('$delay${s['action'] ?? 'play'} $name');
+    } else if (kind == 'schedule') {
+      final id = '${s['scheduleId'] ?? ''}';
+      final name = _scheduleChoices(house)
+          .where((e) => e.id == id)
+          .map((e) => e.name)
+          .cast<String?>()
+          .firstWhere((_) => true, orElse: () => id);
+      final on = s['enabled'] != false;
+      parts.add(
+        '$delay${on ? 'zet tijdschema aan' : 'zet tijdschema uit'} ($name)',
+      );
     }
   }
   if (parts.length == 1) return parts.first;

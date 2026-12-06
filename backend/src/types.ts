@@ -1915,6 +1915,16 @@ export interface Schedule {
   enabled: boolean;
   trigger: ScheduleTrigger;
   action: ScheduleAction;
+  /**
+   * End of the active window (time or sunrise/sunset). Window start = today's
+   * trigger. Required for catch-up when enabling mid-window (e.g. sunset→23:30).
+   */
+  activeUntil?: ScheduleGuard;
+  /**
+   * When enabled flips false→true, fire once if now is inside
+   * [today's trigger, activeUntil). Ignored without `activeUntil`.
+   */
+  catchUpOnEnable?: boolean;
   /** All must match current device/logic status or the fire is skipped. */
   conditions?: ScheduleCondition[];
   /** Populated by the scheduler after every fire; purely informational. */
@@ -2017,7 +2027,14 @@ export type LogicStep =
   | { kind: "scene"; sceneId: string; delayMs?: number }
   | ({ kind: "knx" } & SceneAction)
   | LogicMediaStep
-  | { kind: "wait"; delayMs: number };
+  | { kind: "wait"; delayMs: number }
+  | {
+      kind: "schedule";
+      scheduleId: string;
+      /** true = aanzetten, false = uitzetten. */
+      enabled: boolean;
+      delayMs?: number;
+    };
 
 export interface LogicRule {
   id: string;

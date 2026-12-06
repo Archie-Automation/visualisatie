@@ -56,6 +56,23 @@ void main() {
     expect(patches.values.any((v) => v == true || v == 100), isTrue);
   });
 
+  test('demo lights each have a unique switch GA', () {
+    final lights = demoHouse.config.allDevices.where(
+      (d) =>
+          d.type == DeviceType.lightSwitch ||
+          d.type == DeviceType.lightDimmer ||
+          d.type == DeviceType.switchActuator,
+    );
+    final seen = <String>{};
+    for (final d in lights) {
+      final sw = d.ga['switch'];
+      expect(sw, isNotNull, reason: '${d.id} ${d.name}');
+      expect(seen.contains(sw), isFalse, reason: 'shared $sw on ${d.name}');
+      seen.add(sw!);
+    }
+    expect(seen.length, greaterThan(10));
+  });
+
   test('demo fireplace discrete and rgbw channel patch', () {
     final cfg = demoHouse.config;
     expect(demoHouse.discreteFireplaceIds, isNotEmpty);

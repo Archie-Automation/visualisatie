@@ -145,6 +145,11 @@ function describeSteps(steps: LogicStep[], cfg: HouseConfig): string {
       parts.push(`${delay}schrijf ${s.ga} (${s.role}=${stringifyVal(s.value)})`);
     } else if (s.kind === "media") {
       parts.push(`${delay}${describeMediaStep(s, cfg)}`);
+    } else if (s.kind === "schedule") {
+      const nm = scheduleName(cfg, s.scheduleId);
+      parts.push(
+        `${delay}${s.enabled ? "zet tijdschema aan" : "zet tijdschema uit"} (${nm})`
+      );
     }
   }
   if (parts.length === 1) return parts[0]!;
@@ -217,6 +222,11 @@ function daysNl(days: boolean[]): string {
   }
   if (on.length === 2 && days[5] && days[6]) return "weekend";
   return on.join("/");
+}
+
+function scheduleName(cfg: HouseConfig, id: string): string {
+  const hit = (cfg.schedules ?? []).find((s) => s.id === id);
+  return hit?.name ?? id;
 }
 
 function sceneName(cfg: HouseConfig, id: string): string {

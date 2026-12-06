@@ -12,6 +12,7 @@ import '../theme_auto_schedule.dart';
 import 'widgets/back_pill.dart';
 import 'widgets/confirm_dialog.dart';
 import 'widgets/glass_card.dart';
+import 'widgets/luxe_form.dart';
 import 'widgets/scene_entry_tiles.dart';
 
 /// Bottom sheet for creating and editing time/astro schedules. Uses the
@@ -80,6 +81,10 @@ class _Draft {
   List<SceneEntry> conditionEntries;
   List<_LogicCond> logicConds;
 
+  /// Einde actief venster + catch-up bij aanzetten via logica.
+  ScheduleGuard? activeUntil;
+  bool catchUpOnEnable;
+
   _Draft({
     required this.name,
     required this.enabled,
@@ -93,6 +98,7 @@ class _Draft {
     required this.entries,
     required this.conditionEntries,
     required this.logicConds,
+    this.catchUpOnEnable = false,
   });
 
   _Draft copy() => _Draft(
@@ -108,9 +114,11 @@ class _Draft {
         entries: [...entries],
         conditionEntries: [...conditionEntries],
         logicConds: [for (final c in logicConds) c.copy()],
+        catchUpOnEnable: catchUpOnEnable,
       )
         ..notBefore = notBefore
-        ..notAfter = notAfter;
+        ..notAfter = notAfter
+        ..activeUntil = activeUntil;
 
   static _Draft fresh() => _Draft(
         name: '',
@@ -125,6 +133,7 @@ class _Draft {
         entries: [],
         conditionEntries: [],
         logicConds: [],
+        catchUpOnEnable: false,
       );
 
   static _Draft fromSchedule(Schedule s, HouseConfig cfg) {
@@ -133,7 +142,9 @@ class _Draft {
     final draft = fresh();
     draft
       ..name = s.name
-      ..enabled = s.enabled;
+      ..enabled = s.enabled
+      ..activeUntil = s.activeUntil
+      ..catchUpOnEnable = s.catchUpOnEnable;
     if (t is TimeTrigger) {
       draft
         ..kind = _TriggerKind.time
@@ -237,6 +248,8 @@ class _Draft {
       enabled: enabled,
       trigger: trigger,
       action: action,
+      activeUntil: catchUpOnEnable ? activeUntil : null,
+      catchUpOnEnable: catchUpOnEnable && activeUntil != null,
       conditions: conditions,
     );
   }
@@ -855,6 +868,47 @@ class _ScheduleEditorSheetState
             ),
           ),
         ],
+        const SizedBox(height: 18),
+        _SubBlock(
+          title: 'ACTIEF VENSTER',
+          infoTitle: 'Actief venster',
+          infoBody:
+              'Voor programma\'s die je via logica aanzet (bijv. alleen '
+              'als het alarm aan staat).\n\n'
+              'Zet “Inhalen bij aanzetten” aan en kies wanneer het venster '
+              'eindigt (kloktijd of zon). Als je het schema aanzet terwijl '
+              'je al in het venster zit (bijv. alarm na zonsondergang), '
+              'draait de actie meteen.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LuxeSwitchRow(
+                title: 'Inhalen bij aanzetten',
+                subtitle: d.catchUpOnEnable
+                    ? 'Meteen uitvoeren als nu tussen start en einde zit.'
+                    : 'Uit — alleen op het startmoment.',
+                value: d.catchUpOnEnable,
+                onChanged: (v) => setState(() {
+                  d.catchUpOnEnable = v;
+                  if (v && d.activeUntil == null) {
+                    d.activeUntil = const TimeGuard(time: '23:30');
+                  }
+                }),
+              ),
+              if (d.catchUpOnEnable) ...[
+                const SizedBox(height: 8),
+                _GuardRow(
+                  label: 'Venster tot',
+                  guard: d.activeUntil,
+                  onChanged: (g) {
+                    d.activeUntil = g;
+                    touch();
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

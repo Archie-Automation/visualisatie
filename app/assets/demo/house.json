@@ -674,14 +674,26 @@
               "name": "Wandlampen",
               "control": "lutron",
               "lutronIntegrationId": 1924,
-              "type": "light_dimmer"
+              "type": "light_dimmer",
+              "ga": {
+                "switch": "9/1/1",
+                "switch_status": "9/1/1",
+                "dim_value": "9/1/2",
+                "dim_status": "9/1/2"
+              }
             },
             {
               "id": "dev-8bf34f88-e7f3-412b-b9fe-7984f9822f49",
               "name": "Salontafel",
               "control": "lutron",
               "lutronIntegrationId": 1934,
-              "type": "light_dimmer"
+              "type": "light_dimmer",
+              "ga": {
+                "switch": "9/1/3",
+                "switch_status": "9/1/3",
+                "dim_value": "9/1/4",
+                "dim_status": "9/1/4"
+              }
             },
             {
               "id": "dev-49ffd404-432f-4dca-9f3b-a99e80238cca",
@@ -694,7 +706,16 @@
                 "kelvinMin": 2700,
                 "kelvinMax": 6500
               },
-              "ga": {}
+              "ga": {
+                "switch": "9/1/5",
+                "switch_status": "9/1/5",
+                "r": "9/1/6",
+                "g": "9/1/7",
+                "b": "9/1/8",
+                "w": "9/1/9",
+                "ww": "9/1/10",
+                "cw": "9/1/11"
+              }
             },
             {
               "id": "dev-living-fireplace",
@@ -869,10 +890,10 @@
               "name": "Spots eiland",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/12",
+                "switch_status": "9/1/13",
+                "dim_value": "9/1/14",
+                "dim_status": "9/1/15"
               }
             },
             {
@@ -994,11 +1015,14 @@
                 "mode": "channels"
               },
               "ga": {
+                "switch": "9/1/16",
+                "switch_status": "9/1/16",
                 "r": "1/3/1",
                 "g": "1/3/2",
                 "b": "1/3/3",
                 "w": "1/3/4",
-                "on": "1/3/0"
+                "ww": "9/1/17",
+                "cw": "9/1/18"
               }
             },
             {
@@ -1040,8 +1064,8 @@
               "type": "light_switch",
               "name": "Verlichting",
               "ga": {
-                "switch": "3/1/1",
-                "switch_status": "3/1/1"
+                "switch": "9/1/19",
+                "switch_status": "9/1/20"
               }
             },
             {
@@ -1128,8 +1152,8 @@
               "type": "light_switch",
               "name": "Spots overkapping",
               "ga": {
-                "switch": "3/1/1",
-                "switch_status": "3/1/1"
+                "switch": "9/1/21",
+                "switch_status": "9/1/22"
               }
             },
             {
@@ -1169,8 +1193,8 @@
               "name": "Tuinverlichting",
               "type": "light_switch",
               "ga": {
-                "switch": "1/1/1",
-                "switch_status": "1/1/1"
+                "switch": "9/1/23",
+                "switch_status": "9/1/24"
               }
             },
             {
@@ -1275,10 +1299,10 @@
               "name": "Ledstrip koof",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/25",
+                "switch_status": "9/1/26",
+                "dim_value": "9/1/27",
+                "dim_status": "9/1/28"
               }
             },
             {
@@ -1298,10 +1322,10 @@
               "name": "Bedlamp rechts",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/29",
+                "switch_status": "9/1/30",
+                "dim_value": "9/1/31",
+                "dim_status": "9/1/32"
               }
             },
             {
@@ -1310,10 +1334,10 @@
               "name": "Bedlamp links",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/33",
+                "switch_status": "9/1/34",
+                "dim_value": "9/1/35",
+                "dim_status": "9/1/36"
               }
             },
             {
@@ -1448,10 +1472,10 @@
               "type": "light_dimmer",
               "name": "Spots",
               "ga": {
-                "switch": "1/1/20",
-                "switch_status": "1/3/20",
-                "dim_value": "1/2/20",
-                "dim_status": "1/4/20"
+                "switch": "9/1/37",
+                "switch_status": "9/1/38",
+                "dim_value": "9/1/39",
+                "dim_status": "9/1/40"
               }
             },
             {
@@ -1459,10 +1483,10 @@
               "type": "light_dimmer",
               "name": "Spots Douche",
               "ga": {
-                "switch": "1/1/20",
-                "switch_status": "1/3/20",
-                "dim_value": "1/2/20",
-                "dim_status": "1/4/20"
+                "switch": "9/1/41",
+                "switch_status": "9/1/42",
+                "dim_value": "9/1/43",
+                "dim_status": "9/1/44"
               }
             },
             {
@@ -1489,10 +1513,10 @@
               "type": "light_dimmer",
               "name": "Spots",
               "ga": {
-                "switch": "1/1/20",
-                "switch_status": "1/3/20",
-                "dim_value": "1/2/20",
-                "dim_status": "1/4/20"
+                "switch": "9/1/45",
+                "switch_status": "9/1/46",
+                "dim_value": "9/1/47",
+                "dim_status": "9/1/48"
               }
             }
           ]
@@ -1507,10 +1531,10 @@
               "name": "Spots",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/49",
+                "switch_status": "9/1/50",
+                "dim_value": "9/1/51",
+                "dim_status": "9/1/52"
               }
             },
             {
@@ -1519,10 +1543,10 @@
               "name": "Loopverlichting",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/53",
+                "switch_status": "9/1/54",
+                "dim_value": "9/1/55",
+                "dim_status": "9/1/56"
               }
             }
           ]
@@ -1543,8 +1567,10 @@
               "name": "Spots",
               "type": "light_dimmer",
               "ga": {
-                "switch": "1/1/1",
-                "dim_value": "1/1/2"
+                "switch": "9/1/57",
+                "switch_status": "9/1/57",
+                "dim_value": "1/1/2",
+                "dim_status": "1/1/2"
               }
             },
             {
@@ -1553,10 +1579,10 @@
               "name": "Bedlamp links",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/58",
+                "switch_status": "9/1/59",
+                "dim_value": "9/1/60",
+                "dim_status": "9/1/61"
               }
             },
             {
@@ -1565,10 +1591,10 @@
               "name": "Bedlamp rechts",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/62",
+                "switch_status": "9/1/63",
+                "dim_value": "9/1/64",
+                "dim_status": "9/1/65"
               }
             },
             {
@@ -1676,10 +1702,10 @@
               "name": "Spots",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/66",
+                "switch_status": "9/1/67",
+                "dim_value": "9/1/68",
+                "dim_status": "9/1/69"
               }
             },
             {
@@ -1688,10 +1714,10 @@
               "name": "Bedlamp links",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/70",
+                "switch_status": "9/1/71",
+                "dim_value": "9/1/72",
+                "dim_status": "9/1/73"
               }
             },
             {
@@ -1700,10 +1726,10 @@
               "name": "Bedlamp rechts",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/74",
+                "switch_status": "9/1/75",
+                "dim_value": "9/1/76",
+                "dim_status": "9/1/77"
               }
             },
             {
@@ -1811,10 +1837,10 @@
               "name": "Spots",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/78",
+                "switch_status": "9/1/79",
+                "dim_value": "9/1/80",
+                "dim_status": "9/1/81"
               }
             },
             {
@@ -1823,10 +1849,10 @@
               "name": "Hanglamp vide",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/82",
+                "switch_status": "9/1/83",
+                "dim_value": "9/1/84",
+                "dim_status": "9/1/85"
               }
             },
             {
@@ -1835,10 +1861,10 @@
               "name": "Loopverlichting",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/86",
+                "switch_status": "9/1/87",
+                "dim_value": "9/1/88",
+                "dim_status": "9/1/89"
               }
             }
           ]
@@ -1853,10 +1879,10 @@
               "name": "Spots",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/90",
+                "switch_status": "9/1/91",
+                "dim_value": "9/1/92",
+                "dim_status": "9/1/93"
               }
             },
             {
@@ -1892,10 +1918,10 @@
               "name": "Spots zithoek",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/94",
+                "switch_status": "9/1/95",
+                "dim_value": "9/1/96",
+                "dim_status": "9/1/97"
               }
             },
             {
@@ -1904,10 +1930,10 @@
               "name": "Spots aanrecht",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/98",
+                "switch_status": "9/1/99",
+                "dim_value": "9/1/100",
+                "dim_status": "9/1/101"
               }
             },
             {
@@ -1916,10 +1942,10 @@
               "name": "Ledstrip koof",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/102",
+                "switch_status": "9/1/103",
+                "dim_value": "9/1/104",
+                "dim_status": "9/1/105"
               }
             },
             {
@@ -1928,10 +1954,10 @@
               "name": "Wandlampen",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/106",
+                "switch_status": "9/1/107",
+                "dim_value": "9/1/108",
+                "dim_status": "9/1/109"
               }
             },
             {
@@ -1959,10 +1985,10 @@
               "name": "Spots",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/110",
+                "switch_status": "9/1/111",
+                "dim_value": "9/1/112",
+                "dim_status": "9/1/113"
               }
             }
           ]
@@ -1985,10 +2011,10 @@
               "name": "Spots",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/114",
+                "switch_status": "9/1/115",
+                "dim_value": "9/1/116",
+                "dim_status": "9/1/117"
               }
             },
             {
@@ -1997,10 +2023,10 @@
               "name": "Ledstrip bed",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/118",
+                "switch_status": "9/1/119",
+                "dim_value": "9/1/120",
+                "dim_status": "9/1/121"
               }
             },
             {
@@ -2028,10 +2054,10 @@
               "name": "Spots",
               "favorite": true,
               "ga": {
-                "switch": "1/1/10",
-                "switch_status": "1/1/10",
-                "dim_value": "1/2/10",
-                "dim_status": "1/2/10"
+                "switch": "9/1/122",
+                "switch_status": "9/1/123",
+                "dim_value": "9/1/124",
+                "dim_status": "9/1/125"
               }
             },
             {

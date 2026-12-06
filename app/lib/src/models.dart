@@ -1449,6 +1449,10 @@ class Schedule {
   final bool enabled;
   final ScheduleTrigger trigger;
   final ScheduleAction action;
+  /// Einde actief venster; start = trigger van vandaag. Nodig voor catch-up.
+  final ScheduleGuard? activeUntil;
+  /// Bij aanzetten (false→true): vuur meteen als nu in [trigger, activeUntil).
+  final bool catchUpOnEnable;
   final List<ScheduleCondition> conditions;
   final DateTime? lastRun;
 
@@ -1458,6 +1462,8 @@ class Schedule {
     required this.enabled,
     required this.trigger,
     required this.action,
+    this.activeUntil,
+    this.catchUpOnEnable = false,
     this.conditions = const [],
     this.lastRun,
   });
@@ -1467,7 +1473,10 @@ class Schedule {
     bool? enabled,
     ScheduleTrigger? trigger,
     ScheduleAction? action,
+    ScheduleGuard? activeUntil,
+    bool? catchUpOnEnable,
     List<ScheduleCondition>? conditions,
+    bool clearActiveUntil = false,
   }) =>
       Schedule(
         id: id,
@@ -1475,6 +1484,9 @@ class Schedule {
         enabled: enabled ?? this.enabled,
         trigger: trigger ?? this.trigger,
         action: action ?? this.action,
+        activeUntil:
+            clearActiveUntil ? null : (activeUntil ?? this.activeUntil),
+        catchUpOnEnable: catchUpOnEnable ?? this.catchUpOnEnable,
         conditions: conditions ?? this.conditions,
         lastRun: lastRun,
       );
@@ -1493,6 +1505,8 @@ class Schedule {
             (j['trigger'] as Map).cast<String, dynamic>()),
         action: ScheduleAction.fromJson(
             (j['action'] as Map).cast<String, dynamic>()),
+        activeUntil: ScheduleGuard.fromJson(j['activeUntil']),
+        catchUpOnEnable: j['catchUpOnEnable'] == true,
         conditions: conds,
         lastRun: j['lastRun'] is String
             ? DateTime.tryParse(j['lastRun'] as String)
@@ -1506,6 +1520,8 @@ class Schedule {
         'enabled': enabled,
         'trigger': trigger.toJson(),
         'action': action.toJson(),
+        if (activeUntil != null) 'activeUntil': activeUntil!.toJson(),
+        if (catchUpOnEnable) 'catchUpOnEnable': true,
         if (conditions.isNotEmpty)
           'conditions': conditions.map((c) => c.toJson()).toList(),
         if (lastRun != null) 'lastRun': lastRun!.toIso8601String(),

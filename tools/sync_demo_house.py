@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 # Voorkeur: verse dump van de NUC (config/house.live.json), anders house.json.
 LIVE = ROOT / "config" / "house.live.json"
 SRC = LIVE if LIVE.is_file() else ROOT / "config" / "house.json"
@@ -126,6 +128,14 @@ def main() -> None:
             "batterySocGa": "10/0/9",
         },
     }
+
+    # Live house may share one GA across many lights; demo must not, otherwise
+    # tapping one lamp flips the others. First claimant keeps the address.
+    from demo_uniquify_light_gas import assert_unique_switch_gas, uniquify_lights
+
+    n = uniquify_lights(data)
+    assert_unique_switch_gas(data)
+    print(f"uniquified light GAs ({n} reassigned roles)")
 
     ASSET.parent.mkdir(parents=True, exist_ok=True)
     ASSET.write_text(

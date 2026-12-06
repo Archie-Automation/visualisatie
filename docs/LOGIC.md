@@ -32,11 +32,15 @@ Elke regel heeft:
 - `description` — automatisch gegenereerd in de installer
 - `cooldownSec` — default 2 s tegen herhaal-triggers
 
-### Voorbeeld: aanwezigheidssimulatie (2 regels)
+### Voorbeeld: aanwezigheidssimulatie via tijdschema
 
-1. **Start** — `triggers`: zonsondergang **óf** alarm inschakelen;
-   voorwaarden: alarm aan **én** donker; stap: scène afwezigheid.
-2. **Stop** — trigger: vaste tijd; voorwaarde: alarm aan; stap: scène uit.
+1. **Tijdschema** “Afwezigheid aan”: trigger zonsondergang, actie = scène,
+   `catchUpOnEnable` + `activeUntil` (bijv. 23:30). Standaard **uit**.
+2. **Tijdschema** “Afwezigheid uit”: trigger 23:30, actie = uit-scène.
+   Standaard **uit**.
+3. **Logica** alarm inschakelt → stap `schedule` enabled=true (beide of
+   alleen “aan”; catch-up start de scène meteen als het al donker is).
+4. **Logica** alarm uitschakelt → stap `schedule` enabled=false.
 
 ## Runtime
 

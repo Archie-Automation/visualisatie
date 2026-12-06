@@ -31,9 +31,18 @@ export interface SchedulerHandle {
   stop(): void;
 }
 
+let activeScheduler: SchedulerHandle | null = null;
+
+/** Called from logic steps after flipping `schedule.enabled`. */
+export function scheduleReschedule(): void {
+  activeScheduler?.reschedule();
+}
+
 export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandle {
   /** Map from schedule id → its outstanding timeout handle. */
   const timers = new Map<string, NodeJS.Timeout>();
+  /** Last known enabled flag — catch-up only on false→true, not reboot. */
+  const wasEnabled = new Map<string, boolean>();
   let stopped = false;
 
   function clearTimers() {
@@ -78,15 +87,58 @@ export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandl
     );
   }
 
+  async function maybeCatchUp(s: Schedule): Promise<void> {
+    if (!s.catchUpOnEnable || !s.activeUntil) return;
+    const cfg = getConfig();
+    const now = new Date();
+    const win = activeWindowAround(s, cfg, now);
+    if (!win) return;
+    if (now < win.start || now >= win.end) return;
+    if (s.lastRun) {
+      const last = Date.parse(s.lastRun);
+      if (Number.isFinite(last) && last >= win.start.getTime()) {
+        logger.info(
+          { id: s.id },
+          "schedule catch-up skipped: already ran this window"
+        );
+        return;
+      }
+    }
+    if (!scheduleConditionsMet(s, bus, cfg)) {
+      logger.info(
+        { id: s.id, name: s.name },
+        "schedule catch-up skipped: condition not met"
+      );
+      return;
+    }
+    logger.info(
+      { id: s.id, name: s.name, start: win.start.toISOString(), end: win.end.toISOString() },
+      "schedule catch-up fire (enabled mid-window)"
+    );
+    await fire(s, bus, media);
+    markRan(s.id);
+  }
+
   function rescheduleAll() {
     clearTimers();
     const cfg = getConfig();
-    for (const s of cfg.schedules ?? []) scheduleOne(s);
+    const catchUps: Schedule[] = [];
+    for (const s of cfg.schedules ?? []) {
+      const prev = wasEnabled.get(s.id);
+      wasEnabled.set(s.id, s.enabled === true);
+      if (s.enabled && prev === false) catchUps.push(s);
+      scheduleOne(s);
+    }
+    for (const s of catchUps) {
+      void maybeCatchUp(s).catch((err) =>
+        logger.warn({ err, id: s.id }, "schedule catch-up failed")
+      );
+    }
   }
 
   rescheduleAll();
 
-  return {
+  const handle: SchedulerHandle = {
     reschedule: rescheduleAll,
     async runNow(id) {
       const s = getScheduleById(id);
@@ -97,8 +149,11 @@ export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandl
     stop() {
       stopped = true;
       clearTimers();
+      if (activeScheduler === handle) activeScheduler = null;
     }
   };
+  activeScheduler = handle;
+  return handle;
 }
 
 /* ---------------------------- fire helpers ---------------------------- */
@@ -176,39 +231,78 @@ export function nextFireTime(
   from: Date
 ): Date | null {
   const tz = cfg.project.timezone ?? "Europe/Amsterdam";
-  const loc = cfg.project.location;
 
   for (let dayShift = 0; dayShift < 14; dayShift++) {
     const candidateDay = addDays(startOfLocalDay(from, tz), dayShift);
-
-    if (!allowedOnWeekday(trigger.days, candidateDay, tz)) continue;
-
-    let t: Date | null;
-    if (trigger.kind === "time") {
-      t = atLocalTime(candidateDay, trigger.time, tz);
-    } else {
-      if (!loc) {
-        logger.warn("schedule: astro trigger requires project.location");
-        return null;
-      }
-      const base = sunEvent(candidateDay, trigger.event, loc);
-      if (!base) continue;
-      t = new Date(base.getTime() + (trigger.offsetMin ?? 0) * 60_000);
-
-      // Apply guards.
-      const lower = trigger.notBefore
-        ? resolveGuard(trigger.notBefore, candidateDay, cfg)
-        : null;
-      const upper = trigger.notAfter
-        ? resolveGuard(trigger.notAfter, candidateDay, cfg)
-        : null;
-      if (lower && t < lower) t = lower;
-      if (upper && t > upper) continue; // can't fire today at all
-    }
-
+    const t = fireTimeOnDay(trigger, candidateDay, cfg);
     if (t && t > from) return t;
   }
   return null;
+}
+
+/** Trigger instant on a local calendar day, or null if that day is skipped. */
+export function fireTimeOnDay(
+  trigger: ScheduleTrigger,
+  candidateDay: Date,
+  cfg: HouseConfig
+): Date | null {
+  const tz = cfg.project.timezone ?? "Europe/Amsterdam";
+  const loc = cfg.project.location;
+  if (!allowedOnWeekday(trigger.days, candidateDay, tz)) return null;
+
+  if (trigger.kind === "time") {
+    return atLocalTime(candidateDay, trigger.time, tz);
+  }
+  if (!loc) {
+    logger.warn("schedule: astro trigger requires project.location");
+    return null;
+  }
+  const base = sunEvent(candidateDay, trigger.event, loc);
+  if (!base) return null;
+  let t = new Date(base.getTime() + (trigger.offsetMin ?? 0) * 60_000);
+  const lower = trigger.notBefore
+    ? resolveGuard(trigger.notBefore, candidateDay, cfg)
+    : null;
+  const upper = trigger.notAfter
+    ? resolveGuard(trigger.notAfter, candidateDay, cfg)
+    : null;
+  if (lower && t < lower) t = lower;
+  if (upper && t > upper) return null;
+  return t;
+}
+
+/**
+ * Active window for catch-up: [trigger today|yesterday, activeUntil).
+ * If until ≤ start on the same day, until is resolved on the next day
+ * (sunset → next sunrise / late clock time).
+ */
+export function activeWindowAround(
+  s: Schedule,
+  cfg: HouseConfig,
+  at: Date
+): { start: Date; end: Date } | null {
+  if (!s.activeUntil) return null;
+  const tz = cfg.project.timezone ?? "Europe/Amsterdam";
+  const day0 = startOfLocalDay(at, tz);
+  const dayPrev = addDays(day0, -1);
+
+  const tryDay = (day: Date): { start: Date; end: Date } | null => {
+    const start = fireTimeOnDay(s.trigger, day, cfg);
+    if (!start) return null;
+    let end = resolveGuard(s.activeUntil!, day, cfg);
+    if (!end) return null;
+    if (end.getTime() <= start.getTime()) {
+      end = resolveGuard(s.activeUntil!, addDays(day, 1), cfg);
+      if (!end) return null;
+    }
+    return { start, end };
+  };
+
+  const today = tryDay(day0);
+  if (today && at >= today.start && at < today.end) return today;
+  const prev = tryDay(dayPrev);
+  if (prev && at >= prev.start && at < prev.end) return prev;
+  return today;
 }
 
 function resolveGuard(

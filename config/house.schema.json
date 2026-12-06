@@ -1949,6 +1949,14 @@
         "id": { "type": "string" },
         "name": { "type": "string" },
         "enabled": { "type": "boolean" },
+        "activeUntil": {
+          "$ref": "#/definitions/scheduleGuard",
+          "description": "Einde actief venster; start = trigger van vandaag."
+        },
+        "catchUpOnEnable": {
+          "type": "boolean",
+          "description": "Bij aanzetten: vuur meteen als nu in [trigger, activeUntil)."
+        },
         "lastRun": { "type": "string" },
         "trigger": {
           "oneOf": [
@@ -2205,6 +2213,17 @@
           "additionalProperties": false,
           "properties": {
             "kind": { "const": "wait" },
+            "delayMs": { "type": "integer", "minimum": 0, "maximum": 300000 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "scheduleId", "enabled"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "schedule" },
+            "scheduleId": { "type": "string" },
+            "enabled": { "type": "boolean" },
             "delayMs": { "type": "integer", "minimum": 0, "maximum": 300000 }
           }
         }
