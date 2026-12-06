@@ -397,6 +397,8 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
 
   void _normalizeScheduleSteps() {
     final choices = _scheduleChoices(widget.house);
+    var hasOn = false;
+    var hasOff = false;
     for (final step in steps) {
       if ('${step['kind']}' != 'schedule') continue;
       final id = '${step['scheduleId'] ?? ''}'.trim();
@@ -408,6 +410,20 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
         step['scheduleId'] = id;
       }
       step['enabled'] = step['enabled'] == true;
+      if (step['enabled'] == true) {
+        hasOn = true;
+      } else {
+        hasOff = true;
+      }
+    }
+    // Alleen-uitzet-regel: forceer alarm-start naar “uitgeschakeld”.
+    if (hasOff && !hasOn) {
+      for (final t in triggers) {
+        if ('${t['kind']}' != 'alarm') continue;
+        if ('${t['state']}' == 'disarmed') continue;
+        t['state'] = 'disarmed';
+      }
+      _syncPrimaryTrigger();
     }
   }
 
@@ -447,11 +463,23 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
         final scheduleIds = {
           for (final s in _scheduleChoices(widget.house)) s.id,
         };
+        var hasScheduleOff = false;
         for (final step in steps) {
           if ('${step['kind']}' != 'schedule') continue;
           final id = '${step['scheduleId'] ?? ''}'.trim();
           if (id.isEmpty || !scheduleIds.contains(id)) {
             return 'Kies een tijdschema bij elke “tijdschema aan/uit”-stap.';
+          }
+          if (step['enabled'] != true) hasScheduleOff = true;
+        }
+        if (hasScheduleOff) {
+          final ok = triggers.any((t) {
+            if ('${t['kind']}' != 'alarm') return false;
+            return '${t['state']}' == 'disarmed';
+          });
+          if (!ok) {
+            return 'Voor “tijdschema uitzetten” moet de start '
+                '“Wordt uitgeschakeld” (alarm) zijn — niet inschakelen/uitloop.';
           }
         }
         return null;
@@ -1103,6 +1131,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
               scenes: scenes,
               media: media,
               schedules: schedules,
+              triggers: triggers,
               canUp: i > 0,
               canDown: i < steps.length - 1,
               onChanged: () => setState(() {}),
@@ -1559,6 +1588,7 @@ class _StepCard extends StatelessWidget {
     required this.scenes,
     required this.media,
     required this.schedules,
+    required this.triggers,
     required this.canUp,
     required this.canDown,
     required this.onChanged,
@@ -1571,6 +1601,7 @@ class _StepCard extends StatelessWidget {
   final List<({String id, String name})> scenes;
   final List<({String id, String name})> media;
   final List<({String id, String name})> schedules;
+  final List<Map<String, dynamic>> triggers;
   final bool canUp;
   final bool canDown;
   final VoidCallback onChanged;
@@ -1753,7 +1784,17 @@ class _StepCard extends StatelessWidget {
                 ],
                 selected: {step['enabled'] == true},
                 onSelectionChanged: (s) {
-                  step['enabled'] = s.first;
+                  final on = s.first;
+                  step['enabled'] = on;
+                  // Uitzetten zonder “alarm uit”-start faalt stil — zet hem goed.
+                  if (!on) {
+                    for (final t in triggers) {
+                      if ('${t['kind']}' != 'alarm') continue;
+                      if ('${t['state']}' != 'disarmed') {
+                        t['state'] = 'disarmed';
+                      }
+                    }
+                  }
                   onChanged();
                 },
               ),
@@ -1762,9 +1803,9 @@ class _StepCard extends StatelessWidget {
                 step['enabled'] == true
                     ? 'Zet het schema aan. Met “inhalen” in het schema '
                         'draait de actie meteen als je in het venster zit.\n'
-                        'Apart nodig: regel “alarm uit → uitzetten”.'
-                    : 'Zet het schema uit (stopt verdere fires). '
-                        'Gebruik trigger “Wordt uitgeschakeld”.',
+                        'Maak een tweede regel voor uitzetten bij alarm uit.'
+                    : 'Zet het schema uit. Start van deze regel wordt '
+                        '“Wordt uitgeschakeld” (alarm).',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: LuxeColors.inkSoft,
                     ),

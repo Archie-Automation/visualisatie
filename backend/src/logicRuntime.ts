@@ -111,8 +111,9 @@ export function startLogicRuntime(
         logger.info(
           {
             id: rule.id,
-            state: tr.state,
+            want: tr.state,
             source: tr.source ?? "any",
+            overall: { from: prev.state, to: next.state },
             knx: { from: prev.knxAlarm, to: next.knxAlarm },
             satelSize: next.satelPartitions.size
           },
@@ -278,25 +279,43 @@ function alarmEdge(
   next: AlarmSnapshot
 ): boolean {
   const source = tr.source ?? "any";
-  if (source === "knxAlarm" || (source === "any" && next.satelPartitions.size === 0)) {
+  const satelOn = getConfig().satel?.enabled === true;
+
+  if (source === "knxAlarm") {
     return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
   }
+
+  // Geen Satel-partities (uit of nog geen poll) → KNX voor source any.
+  if (
+    source === "any" &&
+    (!satelOn || next.satelPartitions.size === 0)
+  ) {
+    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
+  }
+
   if (tr.partition != null) {
     const p = prev.satelPartitions.get(tr.partition);
     const n = next.satelPartitions.get(tr.partition);
-    return p !== tr.state && n === tr.state;
+    return n === tr.state && p !== tr.state;
   }
-  // Any partition newly entered target state.
-  let satelHit = false;
+
+  // Huis-niveau: merged state (armed/exit/entry/disarmed/alarm).
+  // Betrouwbaarder voor “alarm uit” dan alleen per-partitie flips.
+  if (
+    prev.state !== "unknown" &&
+    next.state !== "unknown" &&
+    next.state === tr.state &&
+    prev.state !== tr.state
+  ) {
+    return true;
+  }
+
+  // Één partitie die de doellstatus nieuw bereikt (deel-inschakeling).
   for (const [num, st] of next.satelPartitions) {
     if (st !== tr.state) continue;
-    if (prev.satelPartitions.get(num) !== tr.state) {
-      satelHit = true;
-      break;
-    }
+    if (prev.satelPartitions.get(num) !== tr.state) return true;
   }
-  if (satelHit) return true;
-  // source === "satel" already decided; "any" may still match KNX-alarm.
+
   if (source === "any") {
     return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
   }
