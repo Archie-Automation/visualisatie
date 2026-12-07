@@ -1676,6 +1676,58 @@ class _TimeGreetingTextState extends State<_TimeGreetingText>
   }
 }
 
+/// Langzaam oplichtend “Demo”-label in de demosessie.
+class _DemoGlowLabel extends StatefulWidget {
+  const _DemoGlowLabel();
+
+  @override
+  State<_DemoGlowLabel> createState() => _DemoGlowLabelState();
+}
+
+class _DemoGlowLabelState extends State<_DemoGlowLabel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _glow;
+
+  @override
+  void initState() {
+    super.initState();
+    _glow = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2600),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _glow.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).textTheme.bodyMedium;
+    return AnimatedBuilder(
+      animation: _glow,
+      builder: (context, _) {
+        final t = Curves.easeInOut.transform(_glow.value);
+        final color = Color.lerp(
+          LuxeColors.inkFaint,
+          LuxeColors.brass,
+          t,
+        )!;
+        return Text(
+          'Demo',
+          style: base?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1.2,
+          ),
+        );
+      },
+    );
+  }
+}
+
 Widget _header(
   BuildContext context,
   HouseConfig cfg,
@@ -1706,12 +1758,7 @@ Widget _header(
               ),
               if (isDemoToken(auth.token)) ...[
                 const SizedBox(height: 6),
-                Text(
-                  'Demo',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: LuxeColors.inkSoft,
-                      ),
-                ),
+                const _DemoGlowLabel(),
               ],
             ],
           ),

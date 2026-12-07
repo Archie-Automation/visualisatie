@@ -56,7 +56,7 @@ class DemoCameraView extends StatelessWidget {
     final view = Stack(
       fit: StackFit.expand,
       children: [
-        ColoredBox(color: const Color(0xFF1A2430)),
+        const ColoredBox(color: Color(0xFF1A2430)),
         Image.asset(
           asset,
           fit: BoxFit.cover,
@@ -67,41 +67,6 @@ class DemoCameraView extends StatelessWidget {
               child: Icon(Icons.videocam_outlined, color: Colors.white54, size: 36),
             ),
           ),
-        ),
-        Positioned(
-          left: 12,
-          top: 10,
-          child: Text(
-            _timestamp(seed),
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 11,
-              fontFamily: 'monospace',
-              fontWeight: FontWeight.w600,
-              shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-            ),
-          ),
-        ),
-        Positioned(
-          left: 12,
-          bottom: 12,
-          right: 12,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-              shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
-            ),
-          ),
-        ),
-        const Positioned(
-          top: 10,
-          right: 10,
-          child: _DemoChip(),
         ),
       ],
     );
@@ -116,36 +81,3 @@ class DemoCameraView extends StatelessWidget {
   }
 }
 
-String _timestamp(String seed) {
-  final now = DateTime.now();
-  final h = now.hour.toString().padLeft(2, '0');
-  final m = now.minute.toString().padLeft(2, '0');
-  final s = ((seed.hashCode.abs() % 50) + now.second % 10)
-      .toString()
-      .padLeft(2, '0');
-  return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}  $h:$m:$s';
-}
-
-class _DemoChip extends StatelessWidget {
-  const _DemoChip();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(30),
-      ),
-      child: const Text(
-        'DEMO',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.8,
-        ),
-      ),
-    );
-  }
-}
