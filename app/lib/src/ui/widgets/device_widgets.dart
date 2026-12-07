@@ -508,7 +508,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
 
   bool _isOn(BusState bus, Device d) {
     if (d.isLutronBusControl) return _val > 0.01;
-    final ga = d.ga['on'];
+    final ga = d.ga['on'] ?? d.ga['switch_status'] ?? d.ga['switch'];
     if (ga == null) return _val > 0.01;
     final v = bus.values[ga];
     return v == true || v == 1;

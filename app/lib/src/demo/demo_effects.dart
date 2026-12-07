@@ -64,7 +64,11 @@ Future<void> runDemoScene(Ref ref, String sceneId) async {
       await Future<void>.delayed(Duration(milliseconds: delay - waited));
       waited = delay;
     }
-    ref.read(busProvider.notifier).reflectAll({action.ga: action.value});
+    // Schrijf ook status-GAs: tegels lezen switch_status/dim_status, niet
+    // alleen het command-adres uit de scene.
+    ref.read(busProvider.notifier).reflectAll(
+          demoSceneActionPatches(cfg, action),
+        );
   }
 
   for (final media in scene.mediaActions) {
@@ -97,6 +101,47 @@ Scene? _sceneById(HouseConfig cfg, String id) {
     }
   }
   return null;
+}
+
+/// Scene-actie → buspatches inclusief gekoppelde statusadressen.
+Map<String, dynamic> demoSceneActionPatches(
+  HouseConfig cfg,
+  SceneAction action,
+) {
+  final out = <String, dynamic>{action.ga: action.value};
+  void put(String? ga, dynamic value) {
+    if (ga == null || ga.isEmpty) return;
+    out[ga] = value;
+  }
+
+  for (final floor in cfg.floors) {
+    for (final room in floor.rooms) {
+      for (final d in room.devices) {
+        final ga = d.ga;
+        final sw = ga['switch'] ?? ga['on'];
+        if (sw == action.ga) {
+          put(ga['switch_status'] ?? sw, action.value);
+          put(ga['on'], action.value);
+          if (action.value == false) {
+            put(ga['dim_value'], 0);
+            put(ga['dim_status'], 0);
+            for (final k in ['r', 'g', 'b', 'w', 'ww', 'cw', 'bright']) {
+              put(ga[k], 0);
+            }
+          }
+        }
+        if (ga['dim_value'] == action.ga) {
+          put(ga['dim_status'] ?? action.ga, action.value);
+          if (action.value is num && (action.value as num) > 0) {
+            put(sw, true);
+            put(ga['switch_status'] ?? sw, true);
+            put(ga['on'], true);
+          }
+        }
+      }
+    }
+  }
+  return out;
 }
 
 void _onCommand(

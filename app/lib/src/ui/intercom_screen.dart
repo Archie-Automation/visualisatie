@@ -506,6 +506,44 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                               expand: true,
                             ),
                           cap.flash,
+                          if (isDemoToken(ref.read(authProvider).token) &&
+                              !ringing)
+                            Positioned(
+                              right: 12,
+                              bottom: 12,
+                              child: Material(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(24),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(24),
+                                  onTap: () {
+                                    ref
+                                        .read(intercomRingProvider.notifier)
+                                        .push(IntercomRing(
+                                          intercomId: i.id,
+                                          name: i.name,
+                                          ts: DateTime.now()
+                                              .millisecondsSinceEpoch,
+                                          timeoutSec: 25,
+                                        ));
+                                  },
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    child: Text(
+                                      'Simuleer deurbel',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -617,28 +655,6 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                               return Column(
                                 children: [
                                   Row(children: calls),
-                                  if (isDemoToken(ref.read(authProvider).token) &&
-                                      !ringing)
-                                    TextButton(
-                                      onPressed: () {
-                                        ref
-                                            .read(intercomRingProvider.notifier)
-                                            .push(IntercomRing(
-                                              intercomId: i.id,
-                                              name: i.name,
-                                              ts: DateTime.now()
-                                                  .millisecondsSinceEpoch,
-                                              timeoutSec: 25,
-                                            ));
-                                      },
-                                      child: Text(
-                                        'Simuleer deurbel',
-                                        style: TextStyle(
-                                          color: LuxeColors.inkSoft,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
                                   if (phone) ...[
                                     const SizedBox(height: 14),
                                     Row(
