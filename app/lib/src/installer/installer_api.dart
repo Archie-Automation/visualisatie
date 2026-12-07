@@ -31,17 +31,27 @@ dynamic _deepCastValue(dynamic v) {
   return v;
 }
 
-/// Saved house.json from this server, including login hashes and device passwords.
-Future<Uint8List> fetchInstallerHouseBackup(String token) async {
-  final res = await http.get(
+/// Versleutelde house-backup (AES-GCM). Bevat hashes/device-wachtwoorden encrypted.
+Future<Uint8List> fetchInstallerHouseBackup(
+  String token, {
+  required String password,
+}) async {
+  final res = await http.post(
     Uri.parse('$apiBase/api/installer/house/backup'),
-    headers: {'authorization': 'Bearer $token'},
+    headers: {
+      'content-type': 'application/json',
+      'authorization': 'Bearer $token',
+    },
+    body: jsonEncode({'password': password}),
   );
   if (res.statusCode != 200) {
-    throw StateError('Backup ophalen mislukt (${res.statusCode})');
+    _throwInstallerFailure(res, 'Backup ophalen mislukt');
   }
   return res.bodyBytes;
 }
+
+bool isEncryptedHouseBackupMap(Map<String, dynamic> m) =>
+    m['format'] == 'archie-house-backup' && m['v'] == 1;
 
 Never _throwInstallerFailure(http.Response res, String fallback) {
   Map<String, dynamic> body = {};
@@ -64,17 +74,23 @@ Never _throwInstallerFailure(http.Response res, String fallback) {
 }
 
 /// Replace the on-disk house with a previously downloaded backup.
+/// [password] verplicht bij versleutelde envelope; optioneel bij oude plaintext.
 Future<void> restoreInstallerHouse(
   String token,
-  Map<String, dynamic> house,
-) async {
+  Map<String, dynamic> house, {
+  String? password,
+}) async {
+  final body = Map<String, dynamic>.from(house);
+  if (password != null && password.isNotEmpty) {
+    body['password'] = password;
+  }
   final res = await http.post(
     Uri.parse('$apiBase/api/installer/house/restore'),
     headers: {
       'content-type': 'application/json',
       'authorization': 'Bearer $token',
     },
-    body: jsonEncode(house),
+    body: jsonEncode(body),
   );
   if (res.statusCode != 200) {
     _throwInstallerFailure(res, 'Backup inladen mislukt');

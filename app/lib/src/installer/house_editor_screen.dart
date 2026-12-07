@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../ac_mode_config.dart';
@@ -448,16 +449,41 @@ class _PasteInstallerDeviceIntent extends Intent {
   const _PasteInstallerDeviceIntent();
 }
 
+class _ForceCopyInstallerDeviceIntent extends Intent {
+  const _ForceCopyInstallerDeviceIntent();
+}
+
+class _ForcePasteInstallerDeviceIntent extends Intent {
+  const _ForcePasteInstallerDeviceIntent();
+}
+
 /// Device copy/paste shortcuts must not win from a focused text field.
 class _UnlessEditingAction<T extends Intent> extends Action<T> {
   _UnlessEditingAction(this._invoke);
   final VoidCallback _invoke;
 
-  @override
-  bool isEnabled(T intent) {
-    final w = FocusManager.instance.primaryFocus?.context?.widget;
-    return w is! EditableText;
+  static bool get editingText {
+    final primary = FocusManager.instance.primaryFocus;
+    final ctx = primary?.context;
+    if (ctx == null) return false;
+    if (ctx.widget is EditableText) return true;
+    return ctx.findAncestorStateOfType<EditableTextState>() != null;
   }
+
+  @override
+  bool isEnabled(T intent) => !editingText;
+
+  @override
+  Object? invoke(T intent) {
+    _invoke();
+    return null;
+  }
+}
+
+/// Always copies/pastes the focused installer device (even over a text field).
+class _ForceDeviceClipboardAction<T extends Intent> extends Action<T> {
+  _ForceDeviceClipboardAction(this._invoke);
+  final VoidCallback _invoke;
 
   @override
   Object? invoke(T intent) {
@@ -1272,7 +1298,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           children: [
             _deviceCopyButton(device),
             _roomPasteButton(fi, ri),
-            _deviceMoveHandle(drag, name, compact: true, draggable: false),
+            // Drag only via the handle — wrapping the whole row in
+            // LongPressDraggable (esp. 120ms on web) stole taps from copy/paste.
+            _deviceMoveHandle(drag, name, compact: true, draggable: true),
             _rowTrash(
               tooltip: 'Apparaat verwijderen',
               compact: true,
@@ -1290,15 +1318,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       builder: (context, candidate, rejected) {
         return _dropHighlight(
           hot: candidate.isNotEmpty,
-          child: LongPressDraggable<_DeviceDrag>(
-            data: drag,
-            delay: _deviceLongPressDragDelay,
-            dragAnchorStrategy: pointerDragAnchorStrategy,
-            hapticFeedbackOnStart: !kIsWeb,
-            feedback: _deviceDragFeedback(name),
-            childWhenDragging: Opacity(opacity: 0.35, child: row()),
-            child: row(),
-          ),
+          child: row(),
         );
       },
     );
@@ -2951,30 +2971,43 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
   }
 
   Future<void> _copyDevice(Map<String, dynamic> device) async {
-    _copiedDevice = Map<String, dynamic>.from(
-      jsonDecode(jsonEncode(device)) as Map<String, dynamic>,
-    );
-    await Clipboard.setData(ClipboardData(
-      text: const JsonEncoder.withIndent('  ').convert(_copiedDevice),
-    ));
+    try {
+      _copiedDevice = Map<String, dynamic>.from(
+        jsonDecode(jsonEncode(device)) as Map<String, dynamic>,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Kopiëren mislukt: $e')),
+      );
+      return;
+    }
+    // Paint the paste buttons as "armed" even if system clipboard is blocked.
+    if (mounted) setState(() {});
+    try {
+      await Clipboard.setData(ClipboardData(
+        text: const JsonEncoder.withIndent('  ').convert(_copiedDevice),
+      ));
+    } catch (_) {
+      // In-memory copy still works for paste within this editor session.
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           '${device['name'] ?? device['id']} gekopieerd. '
-          'Rechtermuisklik of Plakken om het te plakken.',
+          'Plakken-icoon of Ctrl+Shift+V om te plakken.',
         ),
       ),
     );
-    setState(() {});
   }
 
   Future<bool> _loadPasteClipboard() async {
     if (_copiedDevice != null) return true;
-    final data = await Clipboard.getData('text/plain');
-    final text = data?.text?.trim();
-    if (text == null || text.isEmpty) return false;
     try {
+      final data = await Clipboard.getData('text/plain');
+      final text = data?.text?.trim();
+      if (text == null || text.isEmpty) return false;
       final decoded = jsonDecode(text);
       if (decoded is Map<String, dynamic>) {
         _copiedDevice = decoded;
@@ -3235,12 +3268,30 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             _CopyInstallerDeviceIntent(),
         SingleActivator(LogicalKeyboardKey.keyV, control: true):
             _PasteInstallerDeviceIntent(),
+        SingleActivator(LogicalKeyboardKey.keyC, meta: true):
+            _CopyInstallerDeviceIntent(),
+        SingleActivator(LogicalKeyboardKey.keyV, meta: true):
+            _PasteInstallerDeviceIntent(),
+        // Shift variants always copy/paste the device, even in a text field.
+        SingleActivator(LogicalKeyboardKey.keyC, control: true, shift: true):
+            _ForceCopyInstallerDeviceIntent(),
+        SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true):
+            _ForcePasteInstallerDeviceIntent(),
+        SingleActivator(LogicalKeyboardKey.keyC, meta: true, shift: true):
+            _ForceCopyInstallerDeviceIntent(),
+        SingleActivator(LogicalKeyboardKey.keyV, meta: true, shift: true):
+            _ForcePasteInstallerDeviceIntent(),
       },
       child: Actions(
         actions: {
           _CopyInstallerDeviceIntent:
               _UnlessEditingAction(_tryCopyFocusedDevice),
           _PasteInstallerDeviceIntent: _UnlessEditingAction(() {
+            _tryPasteFocusedDevice();
+          }),
+          _ForceCopyInstallerDeviceIntent:
+              _ForceDeviceClipboardAction(_tryCopyFocusedDevice),
+          _ForcePasteInstallerDeviceIntent: _ForceDeviceClipboardAction(() {
             _tryPasteFocusedDevice();
           }),
         },
@@ -4900,7 +4951,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         ],
         const SizedBox(height: 12),
         Text(
-          'Sla eerst alle wijzigingen op voordat u de backup maakt.',
+          'Sla eerst alle wijzigingen op. De backup is versleuteld met een '
+          'wachtwoord (AES-256) — zonder dat wachtwoord is het bestand onbruikbaar. '
+          'Bewaar het wachtwoord apart van het bestand.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
                 height: 1.35,
@@ -4911,15 +4964,17 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
             onPressed: busy ? null : _downloadHouseBackup,
-            icon: const Icon(Icons.save_alt_outlined, size: 18),
-            label: const Text('Backup downloaden'),
+            icon: const Icon(Icons.lock_outline, size: 18),
+            label: const Text('Versleutelde backup downloaden'),
           ),
         ),
         const SizedBox(height: 36),
         Text('Backup inladen', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         Text(
-          'Zet een eerder opgeslagen configuratie terug.',
+          'Zet een eerder opgeslagen configuratie terug. Bij een '
+          'versleutelde backup vraagt de app om het wachtwoord. Oude '
+          'onversleutelde .json-backups blijven werken.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
                 height: 1.35,
@@ -4941,9 +4996,10 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Wist kamers, apparaten, camera\'s, koppelingen én alle '
-          'gebruikersaccounts. Daarna geldt weer admin / admin; u wordt '
-          'uitgelogd en moet opnieuw inloggen (en het wachtwoord wijzigen).',
+          'Wist kamers, apparaten, camera\'s, koppelingen, alarmconfig '
+          '(incl. IP), catalogus én alle gebruikersaccounts. Daarna geldt '
+          'weer admin / admin; u wordt uitgelogd en moet opnieuw inloggen '
+          '(en het wachtwoord wijzigen).',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
                 height: 1.35,
@@ -5010,21 +5066,111 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     );
   }
 
+  /// Vraagt backup-wachtwoord. [confirm] = twee velden bij aanmaken.
+  Future<String?> _askBackupPassword({required bool confirm}) async {
+    final first = TextEditingController();
+    final second = TextEditingController();
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(confirm ? 'Backup-wachtwoord' : 'Wachtwoord backup'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                confirm
+                    ? 'Kies een sterk wachtwoord (min. 8 tekens). Zonder dit '
+                        'wachtwoord kunt u de backup niet terugzetten.'
+                    : 'Voer het wachtwoord van deze versleutelde backup in.',
+                style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                      color: LuxeColors.inkSoft,
+                      height: 1.35,
+                    ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: first,
+                obscureText: true,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Wachtwoord',
+                ),
+                onSubmitted: (_) {
+                  if (!confirm) Navigator.pop(ctx, true);
+                },
+              ),
+              if (confirm) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: second,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Herhaal wachtwoord',
+                  ),
+                  onSubmitted: (_) => Navigator.pop(ctx, true),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuleren'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(confirm ? 'Versleutelen' : 'Doorgaan'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return null;
+      final a = first.text;
+      if (a.length < 8) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Wachtwoord moet minstens 8 tekens zijn.'),
+            ),
+          );
+        }
+        return null;
+      }
+      if (confirm && a != second.text) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Wachtwoorden komen niet overeen.')),
+          );
+        }
+        return null;
+      }
+      return a;
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  }
+
   Future<void> _downloadHouseBackup() async {
     final token = _currentToken();
     if (token == null) return;
+    final password = await _askBackupPassword(confirm: true);
+    if (password == null || !mounted) return;
     setState(() => _backupBusy = true);
     try {
-      final bytes = await fetchInstallerHouseBackup(token);
+      final bytes =
+          await fetchInstallerHouseBackup(token, password: password);
       final day = DateTime.now().toIso8601String().substring(0, 10);
       final saved = await FilePicker.saveFile(
-        fileName: 'house-$day.json',
+        fileName: 'house-$day.archie-bak.json',
         bytes: bytes,
         mimeType: 'application/json',
       );
       if (!mounted || saved == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Backup opgeslagen.')),
+        const SnackBar(content: Text('Versleutelde backup opgeslagen.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -5066,6 +5212,12 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       );
       return;
     }
+    final encrypted = isEncryptedHouseBackupMap(house);
+    String? password;
+    if (encrypted) {
+      password = await _askBackupPassword(confirm: false);
+      if (password == null || !mounted) return;
+    }
     if (!mounted) return;
     final name = picked.name.trim().isEmpty ? 'dit bestand' : picked.name.trim();
     final ok = await _confirmReplace(
@@ -5078,7 +5230,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     if (!ok || !mounted) return;
     setState(() => _backupBusy = true);
     try {
-      await restoreInstallerHouse(token, house);
+      await restoreInstallerHouse(token, house, password: password);
       if (!mounted) return;
       await _reloadReplacedHouse('Backup ingeladen.');
     } catch (e) {
@@ -5096,10 +5248,11 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     if (token == null) return;
     final ok = await _confirmReplace(
       'Terug naar fabrieksinstellingen',
-      'Weet u het zeker? Alle kamers, apparaten, camera\'s, koppelingen én '
-      'gebruikersaccounts worden gewist. Inloggen wordt weer admin / admin. '
-      'U wordt daarna uitgelogd. Niet-opgeslagen wijzigingen gaan verloren. '
-      'Download eerst een backup als u dit huis wilt bewaren.',
+      'Weet u het zeker? Alle kamers, apparaten, camera\'s, koppelingen, '
+      'alarmconfig (incl. IP/zones), catalogus én gebruikersaccounts worden '
+      'gewist. Inloggen wordt weer admin / admin. U wordt daarna uitgelogd. '
+      'Niet-opgeslagen wijzigingen gaan verloren. Download eerst een backup '
+      'als u dit huis wilt bewaren.',
       'Wissen',
       destructive: true,
     );
@@ -5108,6 +5261,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     try {
       await factoryResetInstallerHouse(token);
       if (!mounted) return;
+      // Lokale Satel-cache (partities/IP-fallback) mag niet blijven hangen.
+      final sp = await SharedPreferences.getInstance();
+      await sp.remove('satel_partitions_v1');
       // Sessies zijn server-side ingetrokken; lokale tokens wissen.
       await ref.read(authProvider.notifier).logout();
       await ref.read(installerAuthProvider.notifier).logout();
@@ -6586,7 +6742,8 @@ class _KnxForm extends StatelessWidget {
                     title: 'KNX-import',
                     body:
                         'Importeer een KNX Group Address XML (ETS-export of de Archie '
-                        'Groepsadressentool). De hoofdfuncties (verlichting, dimmers, zonwering, '
+                        'Groepsadressentool). Devices worden vooral uit DPT + set/status-'
+                        'paren en actuator-Description opgebouwd; de hoofdfuncties (verlichting, dimmers, zonwering, '
                         'klimaat) worden automatisch per verdieping en ruimte aangemaakt. Alle '
                         'groepsadressen komen ook in de zoekfunctie bij de GA-velden.\n\n'
                         'Gebruikt u de Archie Groepsadressentool? Zorg er dan voor dat u de XML '
@@ -8620,13 +8777,13 @@ class _DeviceForm extends StatelessWidget {
                       ),
                     if (onCopy != null)
                       IconButton(
-                        tooltip: 'Kopiëren (Ctrl+C)',
+                        tooltip: 'Kopiëren (Ctrl+Shift+C)',
                         icon: const Icon(Icons.copy_outlined),
                         onPressed: onCopy,
                       ),
                     IconButton(
                       tooltip:
-                          'Plakken in deze kamer, onder dit apparaat (Ctrl+V)',
+                          'Plakken in deze kamer, onder dit apparaat (Ctrl+Shift+V)',
                       icon: const Icon(Icons.content_paste_outlined),
                       onPressed: onPaste,
                     ),

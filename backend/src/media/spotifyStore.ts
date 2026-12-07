@@ -114,3 +114,8 @@ export function clearTokens(): void {
     redirectUri: cur.redirectUri
   });
 }
+
+/** Fabrieksreset: credentials + tokens weg. */
+export function clearSpotifyStore(): void {
+  write({});
+}

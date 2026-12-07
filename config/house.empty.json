@@ -7,6 +7,10 @@
   "knx": {
     "enabled": false
   },
+  "satel": {
+    "enabled": false,
+    "partitions": []
+  },
   "updateChannel": "stable",
   "floors": [],
   "users": [

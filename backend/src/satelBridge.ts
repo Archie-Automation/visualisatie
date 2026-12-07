@@ -157,6 +157,39 @@ export function startSatelService(): void {
   });
 }
 
+/**
+ * Fabrieksreset: wis host/PIN/zones/partities in de Satel-dienst.
+ * house.json alleen leegmaken is niet genoeg — config staat in satel-config.json.
+ */
+export async function resetSatelFactoryConfig(): Promise<void> {
+  try {
+    const res = await fetch(`${SATEL_URL}/satel/config`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        host: "",
+        port: 7094,
+        password: "",
+        pin: "",
+        integration_key: "",
+        partitions: [{ number: 1, name: "Geheel huis" }],
+        zone_mapping: []
+      }),
+      signal: AbortSignal.timeout(5_000)
+    });
+    if (!res.ok && res.status !== 204) {
+      logger.warn(
+        { status: res.status },
+        "Satel fabrieksreset geweigerd door dienst"
+      );
+      return;
+    }
+    logger.warn("Satel-config teruggezet (fabrieksreset)");
+  } catch (err) {
+    logger.warn({ err }, "Satel fabrieksreset mislukt (dienst offline?)");
+  }
+}
+
 /** `op` → wie mag het. `installer`: verbinding, PIN, sleutel en uitlezen. */
 const SATEL_OPS: Record<string, "alarm" | "installer"> = {
   "GET status": "alarm",

@@ -71,6 +71,18 @@ export function listIntercomCaptures(intercomId: string): IntercomCaptureMeta[] 
   return readIndex(intercomId).slice(0, MAX_INTERCOM_CAPTURES);
 }
 
+/** Fabrieksreset: alle bewaarde intercom-stills wissen. */
+export function clearAllIntercomCaptures(): void {
+  const root = path.join(dataDir(), "intercom-captures");
+  try {
+    if (!fs.existsSync(root)) return;
+    fs.rmSync(root, { recursive: true, force: true });
+    logger.warn("intercom-captures gewist (fabrieksreset)");
+  } catch (err) {
+    logger.warn({ err }, "intercom-captures wissen mislukt");
+  }
+}
+
 export function deleteIntercomCapture(
   intercomId: string,
   captureId: string

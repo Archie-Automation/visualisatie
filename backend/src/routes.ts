@@ -19,7 +19,7 @@ import {
   type AuthedRequest
 } from "./auth";
 import { isInstallerRole, isStaffRole, normalizeRole } from "./roles";
-import { proxySatel, satelOpLevel } from "./satelBridge";
+import { proxySatel, resetSatelFactoryConfig, satelOpLevel } from "./satelBridge";
 import {
   assertUsersMutation,
   canonicalizeStoredUser,
@@ -108,6 +108,7 @@ import {
 } from "./cameras";
 import {
   captureIntercomStill,
+  clearAllIntercomCaptures,
   deleteIntercomCapture,
   listIntercomCaptures,
   readIntercomCaptureJpeg
@@ -137,7 +138,20 @@ import {
 } from "./sessions";
 import { pushClientConfig, pushEnabled, pushRing, registerToken, unregisterToken } from "./push";
 import { probeCameraStreams } from "./cameraProbe";
-import { parseKnxExport, persistGaCatalog, loadGaCatalog } from "./knxImport";
+import {
+  parseKnxExport,
+  persistGaCatalog,
+  loadGaCatalog,
+  clearGaCatalog
+} from "./knxImport";
+import { clearSpotifyStore } from "./media/spotifyStore";
+import {
+  decryptHouseBackup,
+  encryptHouseBackup,
+  isEncryptedHouseBackup,
+  rejectedBackupPassword,
+  type EncryptedHouseBackup
+} from "./houseBackupCrypto";
 import { scheduleAdminProcessRestart } from "./processRestart";
 import { releaseDoor } from "./intercoms";
 import {
@@ -1456,7 +1470,17 @@ export function buildRouter(
     res.json(installerHouseForClient(getConfig()));
   });
 
-  r.get("/installer/house/backup", requireAuth, requireInstaller, (_req, res) => {
+  /**
+   * Versleutelde backup (AES-256-GCM). Body: `{ password }`.
+   * Plaintext download is bewust weg — secrets horen niet onbeschermd op USB/mail.
+   */
+  r.post("/installer/house/backup", requireAuth, requireInstaller, (req, res) => {
+    const password = String((req.body as { password?: unknown })?.password ?? "");
+    const bad = rejectedBackupPassword(password);
+    if (bad) {
+      res.status(400).json({ error: bad });
+      return;
+    }
     let raw: string;
     try {
       raw = readConfigFileText();
@@ -1465,13 +1489,19 @@ export function buildRouter(
       res.status(404).json({ error: "house.json ontbreekt op deze server" });
       return;
     }
-    const day = new Date().toISOString().slice(0, 10);
-    res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="house-${day}.json"`
-    );
-    res.send(raw);
+    try {
+      const envelope = encryptHouseBackup(raw, password);
+      const day = new Date().toISOString().slice(0, 10);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="house-${day}.archie-bak.json"`
+      );
+      res.json(envelope);
+    } catch (err) {
+      logger.warn({ err }, "house backup encryptie mislukt");
+      res.status(500).json({ error: "backup versleutelen mislukt" });
+    }
   });
 
   /**
@@ -1537,8 +1567,34 @@ export function buildRouter(
 
   r.post("/installer/house/restore", requireAuth, requireInstaller, async (req: AuthedRequest, res) => {
     logger.warn({ userId: req.user?.sub }, "house restore requested");
-    keepUpdateChannel(req.body);
-    await replaceHouse(req.body, res, "restore");
+    let raw: unknown = req.body;
+    // Versleutelde backup: wachtwoord alleen in de request, niet in het bestand.
+    if (isEncryptedHouseBackup(raw)) {
+      const pw = String((req.body as { password?: unknown })?.password ?? "");
+      if (!pw) {
+        res.status(400).json({
+          error: "wachtwoord verplicht voor versleutelde backup"
+        });
+        return;
+      }
+      try {
+        const { password: _pw, ...envelope } = req.body as Record<
+          string,
+          unknown
+        >;
+        void _pw;
+        raw = JSON.parse(
+          decryptHouseBackup(envelope as EncryptedHouseBackup, pw)
+        );
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "ontsleutelen mislukt";
+        res.status(400).json({ error: msg });
+        return;
+      }
+    }
+    keepUpdateChannel(raw);
+    await replaceHouse(raw, res, "restore");
   });
 
   r.post("/installer/house/factory-reset", requireAuth, requireInstaller, async (req: AuthedRequest, res) => {
@@ -1560,6 +1616,11 @@ export function buildRouter(
     for (const u of getConfig().users ?? []) {
       revokeAllForUser(u.id);
     }
+    // Sidecar-state buiten house.json (IP’s, zones, catalogus, foto’s, …).
+    clearGaCatalog();
+    clearAllIntercomCaptures();
+    clearSpotifyStore();
+    await resetSatelFactoryConfig();
     await replaceHouse(raw, res, "factory-reset");
   });
 

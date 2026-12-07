@@ -10,13 +10,19 @@ import { XMLParser } from "fast-xml-parser";
  *   1. A flat, searchable GA catalog (address + name + DPT) for manual device
  *      wiring in the installer UI.
  *   2. A proposal of "hoofdfunctie" devices (light on/off, dimmers, RGBW,
- *      shading, climate) grouped per floor/room, reconstructed from the
- *      structured GA names + DPTs.
+ *      shading, climate) grouped per floor/room.
  *
- * Naming convention understood (Archie tool default):
+ * Device reconstruction (priority order):
+ *   1. DPT → role (switch / status / dim value / up-down / temp / …)
+ *   2. Cluster by actuator Description, else by name-stem within the same
+ *      middle/main group (set + status share a stem; status usually follows)
+ *   3. Room from Archie `{floor.room}` prefix when present, else from the
+ *      GroupRange middle/main name
+ *
+ * Archie tool names still work best:
  *   {verdieping.ruimte} {ruimtenaam} {devicenaam} {schakelcode} {objectnaam}
  *   e.g. "0.3 woonkamer spots bank aan/uit"
- * -> dimbare lamp "spots bank", begane grond, woonkamer.
+ * but a plain ETS export without that prefix can still yield devices.
  */
 
 const configPath = path.resolve(
@@ -154,6 +160,26 @@ interface RawLeaf {
    *  merge on/off + dim + value + status of ONE device — and to keep two
    *  identically-named outputs apart. */
   description: string;
+  /** Names of linked GroupObjects from the GA export (when present). */
+  groupObjects: string[];
+}
+
+/** Stable short slug for synthetic room codes from GroupRange names. */
+function slugRoom(label: string): string {
+  const s = label
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return s || "overig";
+}
+
+/** Numeric sort key for "m/mi/s" (command GAs usually precede status). */
+function addressSortKey(addr: string): number {
+  const p = addr.split("/").map((x) => parseInt(x, 10));
+  if (p.length !== 3 || p.some((n) => !Number.isFinite(n))) return Number.MAX_SAFE_INTEGER;
+  return ((p[0]! & 0x1f) << 11) | ((p[1]! & 0x7) << 8) | (p[2]! & 0xff);
 }
 
 function asArray(v: unknown): Record<string, unknown>[] {
@@ -183,13 +209,28 @@ function collectLeaves(xml: string): RawLeaf[] {
   const pushLeaf = (ga: Record<string, unknown>, main: string, middle: string) => {
     const addr = ga["@_Address"];
     if (addr === undefined || addr === null) return;
+    const groupObjects = asArray(ga["GroupObject"]).map((o) =>
+      String(o["@_Name"] ?? o["@_Text"] ?? "").trim()
+    ).filter(Boolean);
+    // Prefer GA DPTs; fall back to the first linked GroupObject DPT.
+    let dpts = String(ga["@_DPTs"] ?? ga["@_DatapointType"] ?? "").trim();
+    if (!dpts) {
+      for (const o of asArray(ga["GroupObject"])) {
+        const od = String(o["@_DPTs"] ?? o["@_DatapointType"] ?? "").trim();
+        if (od) {
+          dpts = od;
+          break;
+        }
+      }
+    }
     leaves.push({
       address: normalizeAddress(String(addr)),
       name: String(ga["@_Name"] ?? "").trim(),
-      dpts: String(ga["@_DPTs"] ?? ga["@_DatapointType"] ?? "").trim(),
+      dpts,
       mainGroup: main,
       middleGroup: middle,
       description: String(ga["@_Description"] ?? "").trim(),
+      groupObjects,
     });
   };
 
@@ -295,14 +336,65 @@ function matchRgbChannel(t: string): string | null {
   return null;
 }
 
-/** Determine the house.json ga role for an object, from its text + DPT. */
-function classify(objectText: string, dpt: { main: number; sub: number } | null): Classified | null {
+/** Determine the house.json ga role for an object. DPT wins over free text. */
+function classify(
+  objectText: string,
+  dpt: { main: number; sub: number } | null,
+  opts?: { forceStatus?: boolean }
+): Classified | null {
   const t = objectText.toLowerCase();
-  const isStatus = STATUS_RE.test(t);
+  const isStatus = opts?.forceStatus === true || STATUS_RE.test(t);
 
-  // Shading (check position/slat text before the generic DPT5 dim branch).
-  // Keywords: NL | EN | DE.
+  // --- DPT-first branches (programmer naming varies; DPT is stable) ---
+
+  // Shading up/down (DPT 1.008)
   if (dpt?.main === 1 && dpt.sub === 8) return { gaKey: "up_down", cat: "shade" };
+
+  // Relative dimming (DPT 3.007): marks dimmer, no stored GA slot.
+  if (dpt?.main === 3) return { gaKey: "", cat: "dim" };
+
+  // Absolute 8-bit value: dim brightness or shade position — text decides.
+  if (dpt?.main === 5) {
+    if (/(lamel|slat|kantel|tilt|lamelle|wende)/.test(t))
+      return { gaKey: isStatus ? "slat_status" : "slat", cat: "shade" };
+    if (/(\bpositie|\bposition|\bhoogte\b|\bh[oö]he\b|\bheight\b|\bpos\b)/.test(t))
+      return { gaKey: isStatus ? "position_status" : "position", cat: "shade" };
+    if (/(stop|step|stap|stopp|schritt)/.test(t) && !/(waarde|value|wert)/.test(t))
+      return { gaKey: "stop_step", cat: "shade" };
+    return { gaKey: isStatus ? "dim_status" : "dim_value", cat: "dim" };
+  }
+
+  // Temperature (DPT 9.x)
+  if (dpt?.main === 9) {
+    if (
+      /(gemeten|actue|\bist\b|isttemp|istwert|ruimtetemp|measured|actual|current|raumtemp)/.test(
+        t
+      )
+    )
+      return { gaKey: "actual_temp", cat: "climate" };
+    if (/(setpoint|gewenst|streef|soll|desired|target|wunsch)/.test(t))
+      return { gaKey: isStatus ? "setpoint_status" : "setpoint", cat: "climate" };
+    // Default: measured vs setpoint — "temp" alone → actual; else setpoint.
+    if (/temperat/.test(t) && !/(gewenst|streef|soll|setpoint|desired|target|wunsch)/.test(t))
+      return { gaKey: "actual_temp", cat: "climate" };
+    return { gaKey: isStatus ? "setpoint_status" : "setpoint", cat: "climate" };
+  }
+
+  // Binary (DPT 1.x except 1.008 above): switch or shade stop if named so.
+  if (dpt?.main === 1) {
+    if (/(stop|step|stap|stopp|schritt)/.test(t))
+      return { gaKey: "stop_step", cat: "shade" };
+    if (
+      /(op\/neer|op neer|omhoog|omlaag|jalouz|jaloez|rolluik|up\/down|up down|auf\/ab|auf ab|hoch|runter|rolll?aden)/.test(
+        t
+      )
+    )
+      return { gaKey: "up_down", cat: "shade" };
+    return { gaKey: isStatus ? "switch_status" : "switch", cat: "switch" };
+  }
+
+  // --- Text fallbacks when DPT missing ---
+
   if (
     /(op\/neer|op neer|omhoog|omlaag|jalouz|jaloez|rolluik|up\/down|up down|auf\/ab|auf ab|hoch|runter|rolll?aden)/.test(
       t
@@ -315,42 +407,28 @@ function classify(objectText: string, dpt: { main: number; sub: number } | null)
   if (/(\bpositie|\bposition|\bhoogte\b|\bh[oö]he\b|\bheight\b|\bpos\b)/.test(t))
     return { gaKey: isStatus ? "position_status" : "position", cat: "shade" };
 
-  // Climate
   if (/(gemeten|actue|\bist\b|isttemp|istwert|ruimtetemp|measured|actual|current|raumtemp)/.test(t))
     return { gaKey: "actual_temp", cat: "climate" };
   if (/(setpoint|gewenst|streef|soll|desired|target|wunsch)/.test(t))
     return { gaKey: isStatus ? "setpoint_status" : "setpoint", cat: "climate" };
-  if (dpt?.main === 9) {
-    if (/temperat/.test(t)) return { gaKey: "actual_temp", cat: "climate" };
-    return { gaKey: isStatus ? "setpoint_status" : "setpoint", cat: "climate" };
-  }
 
-  // RGB(W) channels
   const rgb = matchRgbChannel(t);
   if (rgb) return { gaKey: rgb, cat: "rgb" };
 
-  // Relative dimming (DPT 3.007, 4-bit up/down). Signals the device is a
-  // dimmer, but the app steers brightness via the absolute value GA — so we
-  // mark the category without occupying a stored ga slot.
   if (
-    dpt?.main === 3 ||
-    (/\bdimm(en|ing)?\b/.test(t) &&
-      !/(waarde|value|wert|brightness|helligkeit)/.test(t))
+    /\bdimm(en|ing)?\b/.test(t) &&
+    !/(waarde|value|wert|brightness|helligkeit)/.test(t)
   )
     return { gaKey: "", cat: "dim" };
 
-  // Absolute dim value (DPT 5.001 "waarde"/"helderheid"/"brightness").
   if (
-    dpt?.main === 5 ||
     /(dimwaarde|helderheid|waarde|brightness|helligkeit|\bvalue\b|\bwert\b|\bdim\b)/.test(
       t
     )
   )
     return { gaKey: isStatus ? "dim_status" : "dim_value", cat: "dim" };
 
-  // Switching
   if (
-    dpt?.main === 1 ||
     /(aan|uit|schakel|schalt|licht|light|on\/off|on off|\bein\b|\baus\b|switch)/.test(
       t
     )
@@ -379,14 +457,42 @@ function roomCodeFromMatch(m: RegExpMatchArray): string {
   return `${m[1]}.${m[2]}${m[3] ?? ""}`;
 }
 
-/** Split a leaf name into floor/room + core + object, and classify the role. */
-function parseLeaf(leaf: RawLeaf): ParsedLeaf | null {
+/** Split a leaf name into floor/room + core + object, and classify the role.
+ *  Always returns a leaf — without `{floor.room}` the room comes from GroupRange. */
+function parseLeaf(leaf: RawLeaf): ParsedLeaf {
   const m = leaf.name.match(FLOOR_ROOM_RE);
-  if (!m) return null;
-  const floor = parseInt(m[1]!, 10);
-  const room = parseInt(m[2]!, 10);
-  const roomCode = roomCodeFromMatch(m);
-  const rest = leaf.name.slice(m[0].length).trim();
+  let floor: number;
+  let room: number;
+  let roomCode: string;
+  let rest: string;
+
+  if (m) {
+    floor = parseInt(m[1]!, 10);
+    room = parseInt(m[2]!, 10);
+    roomCode = roomCodeFromMatch(m);
+    rest = leaf.name.slice(m[0].length).trim();
+  } else {
+    // Plain ETS: room ≈ middle group (often the room), else main group.
+    const label =
+      leaf.middleGroup.trim() || leaf.mainGroup.trim() || "Overig";
+    roomCode = `g:${slugRoom(label)}`;
+    floor = 0;
+    room = 0;
+    rest = leaf.name.trim();
+    // Drop a leading copy of the group label from the device name.
+    const labelTokens = label.toLowerCase().split(/\s+/).filter(Boolean);
+    const nameTokens = rest.split(/\s+/).filter(Boolean);
+    let i = 0;
+    while (
+      i < labelTokens.length &&
+      i < nameTokens.length &&
+      nameTokens[i]!.toLowerCase() === labelTokens[i]
+    ) {
+      i++;
+    }
+    if (i > 0) rest = nameTokens.slice(i).join(" ");
+  }
+
   const tokens = rest.split(/\s+/).filter(Boolean);
 
   // Strip trailing object-name tokens (up to 3, e.g. "status dimwaarde").
@@ -414,7 +520,12 @@ function parseLeaf(leaf: RawLeaf): ParsedLeaf | null {
 
   const dpt = parseDpt(leaf.dpts);
   const objectText = objectTokens.join(" ");
-  const classified = classify(objectText || leaf.name, dpt);
+  // Prefer explicit object tokens; also scan linked GroupObject names + full
+  // GA name so status/set roles still resolve when the programmer skips suffixes.
+  const classifyText = [objectText, ...leaf.groupObjects, leaf.name]
+    .filter(Boolean)
+    .join(" ");
+  const classified = classify(classifyText || leaf.name, dpt);
 
   return {
     ...leaf,
@@ -427,6 +538,41 @@ function parseLeaf(leaf: RawLeaf): ParsedLeaf | null {
     objectText,
     classified,
   };
+}
+
+/** Fold a classified leaf into a device group; prefer command before status
+ *  when the same role key would collide (ETS almost always lists set then status). */
+function assignGaRole(
+  ga: Record<string, string>,
+  role: Classified,
+  address: string
+): void {
+  if (!role.gaKey) return;
+  const existing = ga[role.gaKey];
+  if (existing === undefined) {
+    ga[role.gaKey] = address;
+    return;
+  }
+  // Collision on the same key: keep lower address as command, higher as status.
+  if (
+    role.gaKey === "switch" ||
+    role.gaKey === "dim_value" ||
+    role.gaKey === "setpoint"
+  ) {
+    const statusKey =
+      role.gaKey === "switch"
+        ? "switch_status"
+        : role.gaKey === "dim_value"
+          ? "dim_status"
+          : "setpoint_status";
+    if (ga[statusKey] !== undefined) return;
+    if (addressSortKey(address) < addressSortKey(existing)) {
+      ga[statusKey] = existing;
+      ga[role.gaKey] = address;
+    } else {
+      ga[statusKey] = address;
+    }
+  }
 }
 
 /** Drop leading tokens of a device core that repeat the room name. */
@@ -694,10 +840,6 @@ export function parseKnxExport(xml: string): KnxImportResult {
       continue;
     }
     const p = parseLeaf(l);
-    if (!p) {
-      skipped.push({ address: l.address, name: l.name, reason: "geen verdieping.ruimte in naam" });
-      continue;
-    }
     if (!p.classified) {
       skipped.push({ address: l.address, name: l.name, reason: "objecttype niet herkend" });
       review.unclassified.push({
@@ -708,6 +850,14 @@ export function parseKnxExport(xml: string): KnxImportResult {
       continue;
     }
     parsed.push(p);
+  }
+
+  // Harvest room labels from synthetic GroupRange rooms (no Archie prefix).
+  for (const p of parsed) {
+    if (!p.roomCode.startsWith("g:")) continue;
+    if (roomNameByCode.has(p.roomCode)) continue;
+    const label = p.middleGroup.trim() || p.mainGroup.trim();
+    if (label) roomNameByCode.set(p.roomCode, titleCase(label));
   }
 
   // 3b. Fallback room names via common device-core prefix (rooms not labelled
@@ -765,10 +915,12 @@ export function parseKnxExport(xml: string): KnxImportResult {
     }
     if (!p.classified) return;
     g.cats.add(p.classified.cat);
-    // gaKey "" only signals the category (e.g. relative dim), stores no address.
-    if (p.classified.gaKey && g.ga[p.classified.gaKey] === undefined) {
-      g.ga[p.classified.gaKey] = p.address;
+    // Prefer a longer/more specific core name if a later leaf has one.
+    if (p.coreNoCode.join(" ").length > g.coreNoCode.join(" ").length) {
+      g.coreNoCode = p.coreNoCode;
     }
+    if (!g.switchCode && p.switchCode) g.switchCode = p.switchCode;
+    assignGaRole(g.ga, p.classified, p.address);
   };
 
   // 4a. RGB(W): color channels of one fixture live on SEPARATE actuator
@@ -787,12 +939,13 @@ export function parseKnxExport(xml: string): KnxImportResult {
   // 4b. Non-color lighting/shading: group by the physical actuator channel
   //     (Description). This merges on/off + dim + value + status of one output,
   //     and — crucially — keeps two identically-named outputs apart. Falls back
-  //     to name+code when no Description is present.
+  //     to name-stem within the same room (set + status share the stem).
   const groups = new Map<string, DevGroup>();
   for (const p of nonColor) {
+    const stem = p.coreNoCode.join(" ").toLowerCase().trim();
     const key = p.description
       ? `desc|${p.description.toLowerCase()}`
-      : `name|${p.roomCode}|${p.coreTokens.join(" ").toLowerCase()}`;
+      : `name|${p.roomCode}|${stem || p.coreTokens.join(" ").toLowerCase()}`;
     addToGroup(groups, key, p);
   }
 
@@ -954,9 +1107,10 @@ export function parseKnxExport(xml: string): KnxImportResult {
         else if (dpt?.main === 1) role = { gaKey: isStatus ? "switch_status" : "switch", cat: "switch" };
         if (!role) continue;
         p.classified = role;
+        const stem = p.coreNoCode.join(" ").toLowerCase().trim();
         const key = p.description
           ? `desc|${p.description.toLowerCase()}`
-          : `name|${p.roomCode}|${p.coreTokens.join(" ").toLowerCase()}`;
+          : `name|${p.roomCode}|${stem || p.coreTokens.join(" ").toLowerCase()}`;
         const map = new Map<string, DevGroup>();
         addToGroup(map, key, p);
         for (const g of map.values()) {
@@ -983,17 +1137,31 @@ export function parseKnxExport(xml: string): KnxImportResult {
   >();
   for (const l of climateLeaves) {
     const m = l.name.match(FLOOR_ROOM_RE);
-    if (!m) continue;
-    const rest = l.name.slice(m[0].length).trim();
+    let roomCode: string;
+    let floor: number;
+    let room: number;
+    let rest: string;
+    if (m) {
+      roomCode = roomCodeFromMatch(m);
+      floor = parseInt(m[1]!, 10);
+      room = parseInt(m[2]!, 10);
+      rest = l.name.slice(m[0].length).trim();
+    } else {
+      const label = l.middleGroup.trim() || l.mainGroup.trim() || "Overig";
+      roomCode = `g:${slugRoom(label)}`;
+      floor = 0;
+      room = 0;
+      rest = l.name.trim();
+      if (!roomNameByCode.has(roomCode)) roomNameByCode.set(roomCode, titleCase(label));
+    }
     const key = classifyClimate(rest);
     if (!key) continue;
-    const roomCode = roomCodeFromMatch(m);
     let e = climateByRoom.get(roomCode);
     if (!e) {
-      e = { floor: parseInt(m[1]!, 10), room: parseInt(m[2]!, 10), roomCode, ga: {} };
+      e = { floor, room, roomCode, ga: {} };
       climateByRoom.set(roomCode, e);
     }
-    if (e.ga[key] === undefined) e.ga[key] = l.address;
+    assignGaRole(e.ga, { gaKey: key, cat: "climate" }, l.address);
   }
   for (const e of climateByRoom.values()) {
     // A thermostat needs both the measured and the desired temperature to be
@@ -1034,9 +1202,23 @@ export function parseKnxExport(xml: string): KnxImportResult {
   const acByRoom = new Map<string, AcAccum>();
   for (const l of acLeaves) {
     const m = l.name.match(FLOOR_ROOM_RE);
-    if (!m) continue;
-    const roomCode = roomCodeFromMatch(m);
-    const rest = l.name.slice(m[0].length).trim().toLowerCase();
+    let roomCode: string;
+    let floor: number;
+    let room: number;
+    let rest: string;
+    if (m) {
+      roomCode = roomCodeFromMatch(m);
+      floor = parseInt(m[1]!, 10);
+      room = parseInt(m[2]!, 10);
+      rest = l.name.slice(m[0].length).trim().toLowerCase();
+    } else {
+      const label = l.middleGroup.trim() || l.mainGroup.trim() || "Overig";
+      roomCode = `g:${slugRoom(label)}`;
+      floor = 0;
+      room = 0;
+      rest = l.name.trim().toLowerCase();
+      if (!roomNameByCode.has(roomCode)) roomNameByCode.set(roomCode, titleCase(label));
+    }
     // Skip objects the `ac` type has no slot for / that are not room controls.
     // DPT 1.100 cool/heat toggle: NL "koelen/verwarmen" | EN | DE.
     if (/(koelen\s*\/\s*verwarmen|cool(ing)?\s*\/\s*heat(ing)?|k[uü]hlen\s*\/\s*heizen)/.test(rest))
@@ -1048,8 +1230,8 @@ export function parseKnxExport(xml: string): KnxImportResult {
     let e = acByRoom.get(roomCode);
     if (!e) {
       e = {
-        floor: parseInt(m[1]!, 10),
-        room: parseInt(m[2]!, 10),
+        floor,
+        room,
         roomCode,
         onOff: {},
         setpoint: {},
@@ -1160,6 +1342,15 @@ export function persistGaCatalog(catalog: GaCatalogEntry[]): void {
   const tmp = `${catalogPath}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ catalog }, null, 2), "utf-8");
   fs.renameSync(tmp, catalogPath);
+}
+
+/** Wis ETS/GA-catalogus (blijft buiten house.json). */
+export function clearGaCatalog(): void {
+  try {
+    if (fs.existsSync(catalogPath)) fs.unlinkSync(catalogPath);
+  } catch {
+    /* ignore */
+  }
 }
 
 export function loadGaCatalog(): GaCatalogEntry[] {
