@@ -479,7 +479,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
           });
           if (!ok) {
             return 'Voor “tijdschema uitzetten” moet de start '
-                '“Wordt uitgeschakeld” (alarm) zijn — niet inschakelen/uitloop.';
+                '“Alarm gaat uit” zijn.';
           }
         }
         return null;
@@ -892,11 +892,11 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
             label: 'Status',
             value: '${trigger['state'] ?? 'armed'}',
             options: const {
-              'armed': 'Wordt ingeschakeld (ingesloten)',
-              'exit': 'Uitloop start',
-              'entry': 'Inloop start',
-              'disarmed': 'Wordt uitgeschakeld',
-              'alarm': 'Inbraakalarm start',
+              'armed': 'Alarm gaat aan',
+              'exit': 'Uitloop begint',
+              'entry': 'Inloop begint',
+              'disarmed': 'Alarm gaat uit',
+              'alarm': 'Inbraakalarm',
             },
             onChanged: (v) => setState(() => trigger['state'] = v),
           ),
@@ -1413,11 +1413,11 @@ class _ConditionCard extends StatelessWidget {
               label: 'Moet zijn',
               value: '${condition['state'] ?? 'armed'}',
               options: const {
-                'armed': 'Is ingeschakeld (ingesloten)',
-                'exit': 'Is in uitloop',
-                'entry': 'Is in inloop',
-                'disarmed': 'Is uitgeschakeld',
-                'alarm': 'Is in alarm',
+                'armed': 'Alarm staat aan',
+                'exit': 'In uitloop',
+                'entry': 'In inloop',
+                'disarmed': 'Alarm staat uit',
+                'alarm': 'In alarm',
               },
               onChanged: (v) {
                 condition['state'] = v;
@@ -1801,11 +1801,11 @@ class _StepCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 step['enabled'] == true
-                    ? 'Zet het schema aan. Met “inhalen” in het schema '
-                        'draait de actie meteen als je in het venster zit.\n'
-                        'Maak een tweede regel voor uitzetten bij alarm uit.'
-                    : 'Zet het schema uit. Start van deze regel wordt '
-                        '“Wordt uitgeschakeld” (alarm).',
+                    ? 'Zet het schema aan (met “inhalen” desnoods meteen). '
+                        'Uitzetten regel je zelf in een aparte logica '
+                        '(bijv. start “Alarm gaat uit” → Uitzetten).'
+                    : 'Zet het schema uit. Start hoort bijv. “Alarm gaat uit” '
+                        'te zijn (niet “Alarm gaat aan”).',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: LuxeColors.inkSoft,
                     ),
@@ -2298,11 +2298,11 @@ String _describeTrigger(Map<String, dynamic> t, Map<String, dynamic> house) {
     case 'alarm':
       final st = '${t['state'] ?? 'armed'}';
       final verb = switch (st) {
-        'disarmed' => 'uitschakelt',
+        'disarmed' => 'uit gaat',
         'alarm' => 'in alarm gaat',
-        'exit' => 'in uitlooptijd gaat',
-        'entry' => 'in inlooptijd gaat',
-        _ => 'inschakelt (ingesloten)',
+        'exit' => 'uitloop begint',
+        'entry' => 'inloop begint',
+        _ => 'aan gaat',
       };
       return 'Als het alarm $verb';
     case 'intercom':
@@ -2338,10 +2338,10 @@ String _describeCondition(Map<String, dynamic> c) {
   switch ('${c['kind']}') {
     case 'alarm':
       final st = '${c['state'] ?? 'armed'}';
-      if (st == 'disarmed') return 'het alarm uit staat';
-      if (st == 'alarm') return 'het alarm in alarm staat';
-      if (st == 'exit') return 'het alarm in uitlooptijd is';
-      if (st == 'entry') return 'het alarm in inlooptijd is';
+      if (st == 'disarmed') return 'het alarm uit is';
+      if (st == 'alarm') return 'het alarm in alarm is';
+      if (st == 'exit') return 'het alarm in uitloop is';
+      if (st == 'entry') return 'het alarm in inloop is';
       final bits = <String>[];
       final arm = c['armMode'];
       if (arm is int || (arm is num)) {
@@ -2349,8 +2349,8 @@ String _describeCondition(Map<String, dynamic> c) {
       }
       final knx = '${c['knxMode'] ?? ''}'.trim();
       if (knx.isNotEmpty) bits.add('KNX $knx');
-      if (bits.isEmpty) return 'het alarm aan (ingesloten) staat';
-      return 'het alarm aan (ingesloten) staat (${bits.join(', ')})';
+      if (bits.isEmpty) return 'het alarm aan is';
+      return 'het alarm aan is (${bits.join(', ')})';
     case 'astro':
       final off = c['offsetMin'];
       final o = off is num ? off.toInt() : 0;
@@ -2419,7 +2419,7 @@ String _describeSteps(
           .map((e) => e.name)
           .cast<String?>()
           .firstWhere((_) => true, orElse: () => id);
-      final on = s['enabled'] != false;
+      final on = s['enabled'] == true;
       parts.add(
         '$delay${on ? 'zet tijdschema aan' : 'zet tijdschema uit'} ($name)',
       );

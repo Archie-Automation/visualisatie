@@ -55,14 +55,14 @@ function describeTrigger(t: LogicTrigger, cfg: HouseConfig): string {
           : "";
       const st =
         t.state === "disarmed"
-          ? "uitschakelt"
+          ? "uit gaat"
           : t.state === "alarm"
             ? "in alarm gaat"
             : t.state === "exit"
-              ? "in uitlooptijd gaat"
+              ? "uitloop begint"
               : t.state === "entry"
-                ? "in inlooptijd gaat"
-                : "inschakelt (ingesloten)";
+                ? "inloop begint"
+                : "aan gaat";
       return `Als ${src}${part} ${st}`;
     }
     case "intercom": {
@@ -105,16 +105,16 @@ function describeCondition(c: LogicCondition, cfg: HouseConfig): string {
         c.partition != null
           ? ` partitie ${partitionName(cfg, c.partition)}`
           : "";
-      if (c.state === "disarmed") return `${src}${part} uit staat`;
-      if (c.state === "alarm") return `${src}${part} in alarm staat`;
-      if (c.state === "exit") return `${src}${part} in uitlooptijd is`;
-      if (c.state === "entry") return `${src}${part} in inlooptijd is`;
+      if (c.state === "disarmed") return `${src}${part} uit is`;
+      if (c.state === "alarm") return `${src}${part} in alarm is`;
+      if (c.state === "exit") return `${src}${part} in uitloop is`;
+      if (c.state === "entry") return `${src}${part} in inloop is`;
       const modeBits: string[] = [];
       if (c.armMode != null) modeBits.push(satelArmModeNl(c.armMode));
       if (c.knxMode != null) modeBits.push(`KNX ${c.knxMode}`);
       const mode =
         modeBits.length > 0 ? ` (${modeBits.join(", ")})` : "";
-      return `${src}${part} aan staat${mode}`;
+      return `${src}${part} aan is${mode}`;
     }
     case "timeWindow":
       return `het tussen ${c.from} en ${c.to} is`;
