@@ -377,6 +377,17 @@ export function compareVersion(a: AppVersionInfo, b: AppVersionInfo): number {
   return ab > bb ? 1 : -1;
 }
 
+/** Drop cached GitHub stands (e.g. right after switching stable ↔ beta). */
+export function clearGithubLatestCache(channel?: UpdateChannel): void {
+  if (channel) {
+    caches.delete(channel);
+    inflights.delete(channel);
+    return;
+  }
+  caches.clear();
+  inflights.clear();
+}
+
 export async function getGithubLatest(
   force = false,
   channel: UpdateChannel = "stable"

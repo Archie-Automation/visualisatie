@@ -27,6 +27,8 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
   String? _error;
   bool _togglingAutoUpdate = false;
   bool _togglingBeta = false;
+  /// Until /api/version refetch finishes after a channel switch.
+  String? _optimisticChannel;
 
   Future<void> _confirmAndUpdate() async {
     final ok = await showDialog<bool>(
@@ -128,7 +130,12 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
   Future<void> _toggleBeta(bool enabled) async {
     final token = ref.read(authProvider).token;
     if (token == null) return;
-    setState(() => _togglingBeta = true);
+    final next = enabled ? 'beta' : 'stable';
+    setState(() {
+      _togglingBeta = true;
+      _optimisticChannel = next;
+      _error = null;
+    });
     try {
       final res = await http
           .put(
@@ -137,21 +144,30 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
               'authorization': 'Bearer $token',
               'content-type': 'application/json',
             },
-            body: jsonEncode({'channel': enabled ? 'beta' : 'stable'}),
+            body: jsonEncode({'channel': next}),
           )
           .timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) {
         throw StateError('Instelling opslaan mislukt (${res.statusCode})');
       }
+      // Wacht op een verse GitHub-check op het nieuwe kanaal — anders blijft
+      // de kaart “laatste normale versie” tonen tot een latere poll.
       ref.invalidate(softwareVersionStatusProvider);
+      await ref.read(softwareVersionStatusProvider.future);
     } catch (e) {
       if (mounted) {
         setState(() {
+          _optimisticChannel = null;
           _error = e.toString().replaceFirst('Bad state: ', '');
         });
       }
     } finally {
-      if (mounted) setState(() => _togglingBeta = false);
+      if (mounted) {
+        setState(() {
+          _togglingBeta = false;
+          _optimisticChannel = null;
+        });
+      }
     }
   }
 
@@ -164,7 +180,8 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
     final latest = status?.latest?.tag ?? status?.latest?.version;
     final running = status?.running.version;
     final autoUpdate = status?.autoUpdateEnabled ?? true;
-    final beta = status?.updateChannel == 'beta';
+    final channel = _optimisticChannel ?? status?.updateChannel ?? 'stable';
+    final beta = channel == 'beta';
     final latestInfo = status?.latest;
     final ahead = status != null &&
         latestInfo != null &&

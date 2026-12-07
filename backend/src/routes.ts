@@ -76,6 +76,7 @@ import type {
 } from "./types";
 import { appVersionInfo } from "./version";
 import {
+  clearGithubLatestCache,
   getGithubLatest,
   isUpdateAvailableOnGithub,
   normalizeUpdateChannel
@@ -1463,6 +1464,9 @@ export function buildRouter(
     updateConfig((draft) => {
       draft.updateChannel = channel;
     });
+    // Volgende /api/version?refresh=1 moet meteen het nieuwe kanaal checken,
+    // niet de 15s force-cache van stable/beta hergebruiken.
+    clearGithubLatestCache();
     res.json({ ok: true, updateChannel: channel });
   });
 
