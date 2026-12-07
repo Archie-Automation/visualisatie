@@ -1555,12 +1555,11 @@ export function buildRouter(
       res.status(500).json({ error: "leeg huisbestand is ongeldig" });
       return;
     }
-    const users = getConfig().users ?? [];
-    if (users.length === 0) {
-      res.status(409).json({ error: "geen inlogaccounts om te bewaren" });
-      return;
+    // Gebruikers uit house.empty.json (admin + fabriekshash → admin/admin).
+    // Sessies van alle vorige accounts intrekken.
+    for (const u of getConfig().users ?? []) {
+      revokeAllForUser(u.id);
     }
-    (raw as { users: unknown }).users = structuredClone(users);
     await replaceHouse(raw, res, "factory-reset");
   });
 

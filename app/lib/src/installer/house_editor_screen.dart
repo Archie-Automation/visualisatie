@@ -4941,8 +4941,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          'Wist kamers, apparaten, camera\'s en koppelingen. '
-          'Inlogaccounts blijven staan, anders kunt u daarna niet meer inloggen.',
+          'Wist kamers, apparaten, camera\'s, koppelingen én alle '
+          'gebruikersaccounts. Daarna geldt weer admin / admin; u wordt '
+          'uitgelogd en moet opnieuw inloggen (en het wachtwoord wijzigen).',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
                 height: 1.35,
@@ -5095,9 +5096,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     if (token == null) return;
     final ok = await _confirmReplace(
       'Terug naar fabrieksinstellingen',
-      'Weet u het zeker? Alle kamers, apparaten, camera\'s en koppelingen '
-      'worden gewist. Uw inlogaccounts blijven staan. '
-      'Niet-opgeslagen wijzigingen gaan verloren. '
+      'Weet u het zeker? Alle kamers, apparaten, camera\'s, koppelingen én '
+      'gebruikersaccounts worden gewist. Inloggen wordt weer admin / admin. '
+      'U wordt daarna uitgelogd. Niet-opgeslagen wijzigingen gaan verloren. '
       'Download eerst een backup als u dit huis wilt bewaren.',
       'Wissen',
       destructive: true,
@@ -5107,7 +5108,11 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     try {
       await factoryResetInstallerHouse(token);
       if (!mounted) return;
-      await _reloadReplacedHouse('Huis teruggezet naar fabrieksinstellingen.');
+      // Sessies zijn server-side ingetrokken; lokale tokens wissen.
+      await ref.read(authProvider.notifier).logout();
+      await ref.read(installerAuthProvider.notifier).logout();
+      if (!mounted) return;
+      context.go('/login');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

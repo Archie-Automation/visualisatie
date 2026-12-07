@@ -81,7 +81,7 @@ Future<void> restoreInstallerHouse(
   }
 }
 
-/// Empty install, keeping the current login accounts.
+/// Lege installatie + fabrieksinlog (admin/admin tot wachtwoordwijziging).
 Future<void> factoryResetInstallerHouse(String token) async {
   final res = await http.post(
     Uri.parse('$apiBase/api/installer/house/factory-reset'),
