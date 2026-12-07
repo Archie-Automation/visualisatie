@@ -30,6 +30,10 @@ export 'device_label.dart' show deviceLabel;
 /// Gezet vanuit [registerDemoHooks]. De bus zelf blijft vrij van media/alarm.
 typedef DemoSessionHook = void Function(Ref ref, {required bool active});
 
+/// Na WS `config_changed` — gezet vanuit app-start (Satel providers e.d.).
+typedef HouseConfigChangedHook = void Function(Ref ref);
+HouseConfigChangedHook? onHouseConfigChanged;
+
 /// Lezen en schrijven gaan via de notifier zelf. `ref.read(busProvider)`
 /// vanuit een bus-commando is een afhankelijkheid op zichzelf en gooit.
 typedef DemoBusRead = Map<String, dynamic> Function();
@@ -1175,6 +1179,8 @@ class BusController extends Notifier<BusState> {
                   );
             case 'config_changed':
               ref.invalidate(configProvider);
+              // Extra invalidaties (Satel e.d.) zonder circulaire import.
+              onHouseConfigChanged?.call(ref);
               ref.invalidate(schedulesProvider);
             case 'scene.heard':
               final p = msg['payload'] as Map<String, dynamic>;

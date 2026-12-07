@@ -862,6 +862,8 @@ export function buildRouter(
           });
       }
     });
+    // Tablets/Android horen de AAN-tegel pas na config_changed.
+    ws.broadcastConfigChanged(getConfigVersion());
     return res.status(204).end();
   });
 

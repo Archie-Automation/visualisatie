@@ -457,16 +457,17 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
               ),
       );
     }
+    // Geen "ghost" partities van de centrale die niet in de installer-config
+    // staan — behalve bij lopend alarm/vertraging.
     for (final p in status.partitions) {
       if (!seen.add(p.number)) continue;
-      final c = cfgByNum[p.number];
       final urgent = p.isEntryDelay ||
           p.isExitDelay ||
           p.isAlarm ||
           p.isFireAlarm;
-      if (c != null &&
-          !urgent &&
-          !satelPartitionVisibleInBuilding(c, scope)) {
+      if (!urgent) continue;
+      final c = cfgByNum[p.number];
+      if (c != null && !satelPartitionVisibleInBuilding(c, scope)) {
         continue;
       }
       out.add(p);

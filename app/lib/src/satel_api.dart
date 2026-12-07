@@ -30,6 +30,15 @@ final satelSessionTokenProvider = Provider<String?>((ref) {
   return null;
 });
 
+/// Wire from [main] so WS `config_changed` refreshes Satel on all devices.
+void registerSatelConfigHooks() {
+  onHouseConfigChanged = (ref) {
+    ref.invalidate(satelEnabledProvider);
+    ref.invalidate(satelMainConfigProvider);
+    ref.invalidate(satelServiceConfigProvider);
+  };
+}
+
 /// Live ETHM host/port from the connection editors (for header Opslaan).
 class SatelConnectionDraft {
   const SatelConnectionDraft({required this.host, required this.port});
@@ -1040,7 +1049,8 @@ class SatelEnabledNotifier extends AsyncNotifier<bool> {
     return false;
   }
 
-  Future<void> setEnabled(bool value) async {
+  /// Returns false when house.json write failed (caller should revert UI).
+  Future<bool> setEnabled(bool value) async {
     // Optimistic update — UI reacts instantly.
     state = AsyncValue.data(value);
     // Persist to backend and refresh the shared config cache.
@@ -1049,10 +1059,11 @@ class SatelEnabledNotifier extends AsyncNotifier<bool> {
     if (!result.ok) {
       // Revert optimistic flip when house.json write failed.
       state = AsyncValue.data(!value);
-      return;
+      return false;
     }
     ref.invalidate(satelMainConfigProvider);
     // Keep optimistic state — do NOT call invalidateSelf() to avoid reset.
+    return true;
   }
 }
 

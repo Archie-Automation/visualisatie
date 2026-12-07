@@ -862,6 +862,21 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     }
   }
 
+  void _syncHouseSatelEnabled(bool enabled) {
+    final house = _house;
+    if (house == null) return;
+    final prev = house['satel'];
+    final satel = <String, dynamic>{
+      if (prev is Map) ...Map<String, dynamic>.from(prev),
+      'enabled': enabled,
+    };
+    if (enabled) {
+      final alarm = house['knxAlarm'];
+      if (alarm is Map) alarm['enabled'] = false;
+    }
+    setState(() => house['satel'] = satel);
+  }
+
   void _syncHouseSatelPartitions(List<SatelPartitionConfig> partitions) {
     final house = _house;
     if (house == null) return;
@@ -904,6 +919,10 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
 
       // Satel-editors zitten buiten _house: flush host/knoppen/zones mee, anders
       // zegt header "opgeslagen" zonder ETHM-IP of Nacht-modus e.d.
+      // enabled moet hier ook in _house staan — anders wist PUT de toggle
+      // die al via POST /satel-config stond.
+      final satelOn = ref.read(satelEnabledProvider).value;
+      if (satelOn != null) _syncHouseSatelEnabled(satelOn);
       final satelConn = ref.read(satelConnectionDraftProvider);
       if (satelConn != null && satelConn.host.trim().isNotEmpty) {
         final connResult = await saveSatelConnection(
@@ -5400,11 +5419,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         );
       case _FocusKind.satel:
         return _SatelInstallerPanel(
-          onEnable: () {
-            final alarm = _house?['knxAlarm'];
-            if (alarm is Map) alarm['enabled'] = false;
-            setState(() {});
-          },
+          onEnabledChanged: _syncHouseSatelEnabled,
           onPartitionsSaved: _syncHouseSatelPartitions,
         );
       case _FocusKind.knxAlarm:
@@ -5417,6 +5432,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             final knxOn = alarm is Map && alarm['enabled'] == true;
             final satelOn = ref.read(satelEnabledProvider).value ?? false;
             if (knxOn && satelOn) {
+              _syncHouseSatelEnabled(false);
               ref.read(satelEnabledProvider.notifier).setEnabled(false);
             }
             setState(() {});
@@ -10431,11 +10447,11 @@ class _IntegrationBadge extends StatelessWidget {
 
 class _SatelInstallerPanel extends ConsumerWidget {
   const _SatelInstallerPanel({
-    this.onEnable,
+    this.onEnabledChanged,
     this.onPartitionsSaved,
   });
 
-  final VoidCallback? onEnable;
+  final ValueChanged<bool>? onEnabledChanged;
   final ValueChanged<List<SatelPartitionConfig>>? onPartitionsSaved;
 
   @override
@@ -10479,9 +10495,27 @@ class _SatelInstallerPanel extends ConsumerWidget {
                   title: 'Integratie',
                   subtitle: 'Aanzetten schakelt het KNX-alarm uit.',
                   value: enabled,
-                  onChanged: (v) {
-                    if (v) onEnable?.call();
-                    ref.read(satelEnabledProvider.notifier).setEnabled(v);
+                  onChanged: (v) async {
+                    // Eerst in _house — anders blijft AAN-badge uit en wist
+                    // header-Opslaan enabled weer uit house.json.
+                    onEnabledChanged?.call(v);
+                    final ok = await ref
+                        .read(satelEnabledProvider.notifier)
+                        .setEnabled(v);
+                    if (!context.mounted) return;
+                    if (!ok) {
+                      onEnabledChanged?.call(!v);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            v
+                                ? 'Satel aanzetten mislukt — opnieuw proberen.'
+                                : 'Satel uitzetten mislukt — opnieuw proberen.',
+                          ),
+                          backgroundColor: Colors.red.shade800,
+                        ),
+                      );
+                    }
                   },
                 ),
               if (enabled) ...[
