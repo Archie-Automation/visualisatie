@@ -4485,142 +4485,106 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     );
   }
 
-  Widget _houseSystemsEditorCard(BuildContext context) {
+  Widget _houseSystemTileCard(BuildContext context, int i) {
     final tiles = _houseSystemsList();
-    final visibleTiles = <int>[
-      for (var i = 0; i < tiles.length; i++)
-        if (_onActiveBuilding(tiles[i])) i,
-    ];
+    final tile = tiles[i];
     final iconKeys = kUniversalIconMap.keys.toList()..sort();
+    final title = _namedOr(tile, 'Systeemtegel');
     return LuxeListCard(
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 8, 4),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
             child: LuxeSectionTitle(
               icon: Icons.dashboard_outlined,
-              title: 'Custom systeemtegels',
-              trailing: LuxeInfoIconButton(
-                title: 'Custom systeemtegels',
-                body:
-                    'Deze tegels komen onder Systemen op het startscherm. '
-                    'Voeg met + elk apparaat toe (ook universeel, ook uit een kamer). '
-                    'Het apparaat blijft op de oude plek staan.',
+              title: title,
+              trailing: IconButton(
+                tooltip: 'Tegel verwijderen',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _deleteHouseSystemTile(i),
               ),
             ),
           ),
-          if (visibleTiles.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-              child: Text(
-                _activeVizBuildingId == null
-                    ? 'Nog geen extra tegel. Vaste tegels (verlichting, ventilatie, …) '
-                        'verschijnen vanzelf als er apparaten van dat type zijn.'
-                    : 'Nog geen tegel in dit gebouw.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+            child: DropdownButtonFormField<String>(
+              key: ValueKey('sys-icon-${tile['id']}'),
+              initialValue: iconKeys.contains(tile['icon'])
+                  ? tile['icon'] as String
+                  : 'grid',
+              isExpanded: true,
+              decoration: luxeFilledDecoration(hint: 'Icoon'),
+              selectedItemBuilder: (context) => [
+                for (final key in iconKeys)
+                  _systemTileIconRow(key, expanded: true),
+              ],
+              items: [
+                for (final key in iconKeys)
+                  DropdownMenuItem(
+                    value: key,
+                    child: _systemTileIconRow(key),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                tile['icon'] = v;
+                setState(() {});
+              },
             ),
-          for (final i in visibleTiles) ...[
-            if (i != visibleTiles.first)
-              Divider(height: 1, color: LuxeColors.lineSoft),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: ValueKey('sys-icon-${tiles[i]['id']}'),
-                      initialValue: iconKeys.contains(tiles[i]['icon'])
-                          ? tiles[i]['icon'] as String
-                          : 'grid',
-                      isExpanded: true,
-                      decoration: luxeFilledDecoration(),
-                      selectedItemBuilder: (context) => [
-                        for (final key in iconKeys)
-                          _systemTileIconRow(key, expanded: true),
-                      ],
-                      items: [
-                        for (final key in iconKeys)
-                          DropdownMenuItem(
-                            value: key,
-                            child: _systemTileIconRow(key),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v == null) return;
-                        tiles[i]['icon'] = v;
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+            child: _BoundStrField(
+              'name',
+              tile,
+              () => setState(() {}),
+              key: ValueKey('sys-name-${tile['id']}'),
+              labelOverride: 'Naam',
+            ),
+          ),
+          for (final rawId in List<dynamic>.from(_tileDeviceIds(tile)))
+            Builder(
+              builder: (context) {
+                final id = rawId.toString();
+                final info = _catalogDevice(id);
+                final deviceTitle = info?.name ?? id;
+                final sub = info == null
+                    ? 'Apparaat ontbreekt'
+                    : [
+                        _deviceTypeLabel(
+                          info.type,
+                          info.control == 'lutron'
+                              ? DeviceBusCategory.lutron
+                              : DeviceBusCategory.knx,
+                        ),
+                        info.where,
+                      ].where((s) => s.isNotEmpty).join(' · ');
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.only(left: 8, right: 0),
+                    title: Text(deviceTitle),
+                    subtitle: Text(sub),
+                    trailing: IconButton(
+                      tooltip: 'Van tegel halen',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () {
+                        _tileDeviceIds(tile).remove(rawId);
                         setState(() {});
                       },
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Tegel verwijderen',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _deleteHouseSystemTile(i),
-                  ),
-                ],
-              ),
+                );
+              },
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
-              child: _BoundStrField(
-                'name',
-                tiles[i],
-                () => setState(() {}),
-                key: ValueKey('sys-name-${tiles[i]['id']}'),
-                labelOverride: 'Naam',
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: LuxeAddRow(
+              label: 'Apparaat toevoegen',
+              onTap: () => _pickDeviceForSystemTile(i),
             ),
-            for (final rawId in List<dynamic>.from(_tileDeviceIds(tiles[i])))
-              Builder(
-                builder: (context) {
-                  final id = rawId.toString();
-                  final info = _catalogDevice(id);
-                  final title = info?.name ?? id;
-                  final sub = info == null
-                      ? 'Apparaat ontbreekt'
-                      : [
-                          _deviceTypeLabel(
-                            info.type,
-                            info.control == 'lutron'
-                                ? DeviceBusCategory.lutron
-                                : DeviceBusCategory.knx,
-                          ),
-                          info.where,
-                        ].where((s) => s.isNotEmpty).join(' · ');
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: const EdgeInsets.only(left: 8, right: 0),
-                      title: Text(title),
-                      subtitle: Text(sub),
-                      trailing: IconButton(
-                        tooltip: 'Van tegel halen',
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () {
-                          _tileDeviceIds(tiles[i]).remove(rawId);
-                          setState(() {});
-                        },
-                      ),
-                    ),
-                  );
-                },
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: LuxeAddRow(
-                label: 'Apparaat toevoegen',
-                onTap: () => _pickDeviceForSystemTile(i),
-              ),
-            ),
-          ],
-          if (visibleTiles.isNotEmpty)
-            Divider(height: 1, color: LuxeColors.lineSoft),
-          LuxeAddRow(
-            label: 'Tegel toevoegen',
-            onTap: _addHouseSystemTile,
           ),
         ],
       ),
@@ -4628,10 +4592,62 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
   }
 
   Widget _houseSystemsInstallerPanel(BuildContext context) {
+    final tiles = _houseSystemsList();
+    final visibleTiles = <int>[
+      for (var i = 0; i < tiles.length; i++)
+        if (_onActiveBuilding(tiles[i])) i,
+    ];
     return ListView(
       padding: const EdgeInsets.only(bottom: 36),
       children: [
-        _houseSystemsEditorCard(context),
+        LuxeListCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 8, 4),
+                child: LuxeSectionTitle(
+                  icon: Icons.dashboard_outlined,
+                  title: 'Custom systeemtegels',
+                  trailing: LuxeInfoIconButton(
+                    title: 'Custom systeemtegels',
+                    body:
+                        'Deze tegels komen onder Systemen op het startscherm. '
+                        'Elke tegel hieronder is apart. Voeg met + apparaten toe '
+                        '(ook universeel, ook uit een kamer). '
+                        'Het apparaat blijft op de oude plek staan.',
+                  ),
+                ),
+              ),
+              if (visibleTiles.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                  child: Text(
+                    _activeVizBuildingId == null
+                        ? 'Nog geen extra tegel. Vaste tegels (verlichting, ventilatie, …) '
+                            'verschijnen vanzelf als er apparaten van dat type zijn.'
+                        : 'Nog geen tegel in dit gebouw.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                )
+              else
+                const SizedBox(height: 8),
+            ],
+          ),
+        ),
+        for (final i in visibleTiles) ...[
+          const SizedBox(height: 12),
+          _houseSystemTileCard(context, i),
+        ],
+        const SizedBox(height: 12),
+        LuxeListCard(
+          padding: EdgeInsets.zero,
+          child: LuxeAddRow(
+            label: 'Tegel toevoegen',
+            onTap: _addHouseSystemTile,
+          ),
+        ),
       ],
     );
   }

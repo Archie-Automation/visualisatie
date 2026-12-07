@@ -3440,8 +3440,7 @@ class RgbwWwInstallerSection extends StatelessWidget {
             ],
             optionLabels: const {
               'ww_cw': 'Aparte WW + CW kanalen',
-              'cct_percent':
-                  'Helderheid % + CCT % (zoals dimmer, o.a. Zennio)',
+              'cct_percent': 'Helderheid % + CCT %',
               'kelvin': 'Helderheid + Kelvin (DPT 9.001)',
               'kelvin_u16': 'Helderheid % + Kelvin (DPT 7.600)',
             },

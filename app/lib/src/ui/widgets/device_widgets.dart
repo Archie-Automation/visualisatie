@@ -5878,37 +5878,47 @@ class _MeldingAlertRow extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        MeldingTile._urgencyLabel(urgency),
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: activeColor,
-                        ),
-                      ),
-                      if (isUrgent)
-                        IconButton(
-                          tooltip: silenced
-                              ? 'Geluid aanzetten'
-                              : 'Geluid uitzetten',
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: BoxConstraints.tightFor(
-                            width: glyph + 18,
-                            height: glyph + 18,
-                          ),
-                          onPressed: () => ref
-                              .read(meldingAlertSilenceProvider.notifier)
-                              .toggle(soundKey),
-                          icon: Icon(
-                            silenced
-                                ? Icons.volume_off_rounded
-                                : Icons.volume_up_rounded,
-                            size: glyph,
+                      SizedBox(
+                        width: 78,
+                        child: Text(
+                          MeldingTile._urgencyLabel(urgency),
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
                             color: activeColor,
                           ),
                         ),
+                      ),
+                      // Altijd dezelfde breedte als de mute-knop (alleen bij urgent).
+                      SizedBox(
+                        width: glyph + 18,
+                        height: glyph + 18,
+                        child: isUrgent
+                            ? IconButton(
+                                tooltip: silenced
+                                    ? 'Geluid aanzetten'
+                                    : 'Geluid uitzetten',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: BoxConstraints.tightFor(
+                                  width: glyph + 18,
+                                  height: glyph + 18,
+                                ),
+                                onPressed: () => ref
+                                    .read(meldingAlertSilenceProvider.notifier)
+                                    .toggle(soundKey),
+                                icon: Icon(
+                                  silenced
+                                      ? Icons.volume_off_rounded
+                                      : Icons.volume_up_rounded,
+                                  size: glyph,
+                                  color: activeColor,
+                                ),
+                              )
+                            : null,
+                      ),
                       if (canReset)
                         TextButton(
                           onPressed: () {
@@ -5976,17 +5986,20 @@ class _MeldingAlertRow extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        MeldingTile._urgencyLabel(urgency),
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.6,
-                          color: quietMeta,
+                      SizedBox(
+                        width: 78,
+                        child: Text(
+                          MeldingTile._urgencyLabel(urgency),
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.6,
+                            color: quietMeta,
+                          ),
                         ),
                       ),
-                      if (isUrgent)
-                        SizedBox(width: glyph + 18),
+                      SizedBox(width: glyph + 18),
                     ],
                   ),
                 ),
