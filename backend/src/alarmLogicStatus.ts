@@ -236,8 +236,12 @@ async function pollSatel(): Promise<void> {
   }
 }
 
-function mapSatelState(raw: string | undefined): LogicAlarmState {
+/** Map Satel partition state string → logic alarm state. Exported for unit tests. */
+export function mapSatelState(raw: string | undefined): LogicAlarmState {
   const s = (raw ?? "").toLowerCase().replace(/-/g, "_");
+  // Exacte Satel-labels eerst. Let op: "disarmed".includes("armed") === true,
+  // dus nooit alleen op substring "armed" matchen vóór disarmed.
+  if (s === "disarmed" || s.includes("disarm")) return "disarmed";
   if (s.includes("fire") && s.includes("alarm")) return "alarm";
   if (s === "alarm" || (s.includes("alarm") && !s.includes("delay"))) {
     return "alarm";
@@ -246,7 +250,9 @@ function mapSatelState(raw: string | undefined): LogicAlarmState {
   if (s === "entry_delay" || s === "entry" || s.includes("entry")) {
     return "entry";
   }
-  if (s === "armed" || s.includes("armed")) return "armed";
+  if (s === "armed" || /(^|_)armed$/.test(s) || s.startsWith("armed_")) {
+    return "armed";
+  }
   return "disarmed";
 }
 
