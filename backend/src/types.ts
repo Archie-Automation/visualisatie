@@ -1680,6 +1680,11 @@ export interface HouseEnergyConfig {
 }
 
 export interface HouseConfig {
+  /**
+   * Interne migratieversie (`houseMigrate.ts`). Ontbreekt = 0; bij load/save
+   * naar actuele versie gebracht. Geen semver / app-release.
+   */
+  houseFormatVersion?: number;
   project: {
     id: string;
     name: string;

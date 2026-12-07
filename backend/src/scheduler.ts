@@ -49,8 +49,9 @@ export function scheduleReschedule(opts?: RescheduleOpts): void {
 export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandle {
   /** Map from schedule id → its outstanding timeout handle. */
   const timers = new Map<string, NodeJS.Timeout>();
-  /** Last known enabled flag — catch-up only on false→true, not reboot. */
+  /** Last known enabled flag — catch-up on false→true; boot handled apart. */
   const wasEnabled = new Map<string, boolean>();
+  let bootCatchUpDone = false;
   let stopped = false;
 
   function clearTimers() {
@@ -95,48 +96,92 @@ export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandl
     );
   }
 
-  async function maybeCatchUp(s: Schedule): Promise<void> {
-    if (!s.catchUpOnEnable || !s.activeUntil) {
+  /**
+   * Inhalen als we nu in het actieve venster zitten.
+   * - Met catchUpOnEnable+activeUntil: dat venster.
+   * - Bij force/boot zonder config: impliciet [trigger vandaag → volgende fire).
+   * - boot: skip als lastRun al in dit venster (geen dubbele fire na reboot).
+   * - force (logica-aan): altijd inhalen, ook na eerdere run dezelfde avond.
+   */
+  async function maybeCatchUp(
+    s: Schedule,
+    reason: "edge" | "force" | "boot"
+  ): Promise<void> {
+    const cfg = getConfig();
+    const now = new Date();
+    let win: { start: Date; end: Date } | null = null;
+
+    if (s.catchUpOnEnable && s.activeUntil) {
+      win = activeWindowAround(s, cfg, now);
+      if (!win || now < win.start || now >= win.end) {
+        logger.info(
+          {
+            id: s.id,
+            reason,
+            now: now.toISOString(),
+            start: win?.start.toISOString(),
+            end: win?.end.toISOString()
+          },
+          "schedule catch-up skipped: outside configured window"
+        );
+        return;
+      }
+    } else if (reason === "force" || reason === "boot") {
+      const tz = cfg.project.timezone ?? "Europe/Amsterdam";
+      const day0 = startOfLocalDay(now, tz);
+      const start = fireTimeOnDay(s.trigger, day0, cfg);
+      if (!start || now < start) {
+        logger.info(
+          { id: s.id, reason },
+          "schedule catch-up skipped: before today's trigger"
+        );
+        return;
+      }
+      const next = nextFireTime(s.trigger, cfg, now);
+      const end =
+        next ?? new Date(day0.getTime() + 36 * 60 * 60 * 1000);
+      win = { start, end };
+      if (now >= end) {
+        logger.info(
+          { id: s.id, reason },
+          "schedule catch-up skipped: past implicit window"
+        );
+        return;
+      }
+    } else {
       logger.info(
-        {
-          id: s.id,
-          catchUpOnEnable: !!s.catchUpOnEnable,
-          hasActiveUntil: !!s.activeUntil
-        },
+        { id: s.id, reason },
         "schedule catch-up skipped: not configured"
       );
       return;
     }
-    const cfg = getConfig();
-    const now = new Date();
-    const win = activeWindowAround(s, cfg, now);
-    if (!win) {
-      logger.info({ id: s.id }, "schedule catch-up skipped: no window");
-      return;
+
+    if (reason === "boot" && s.lastRun) {
+      const last = Date.parse(s.lastRun);
+      if (Number.isFinite(last) && last >= win.start.getTime()) {
+        logger.info(
+          { id: s.id },
+          "schedule catch-up skipped: already ran this window (boot)"
+        );
+        return;
+      }
     }
-    if (now < win.start || now >= win.end) {
-      logger.info(
-        {
-          id: s.id,
-          now: now.toISOString(),
-          start: win.start.toISOString(),
-          end: win.end.toISOString()
-        },
-        "schedule catch-up skipped: outside window"
-      );
-      return;
-    }
-    // Geen lastRun-blokkade: opnieuw aanzetten (alarm uit→aan) mag inhalen,
-    // ook als het schema eerder deze avond al gedraaid heeft.
+
     if (!scheduleConditionsMet(s, bus, cfg)) {
       logger.info(
-        { id: s.id, name: s.name },
+        { id: s.id, name: s.name, reason },
         "schedule catch-up skipped: condition not met"
       );
       return;
     }
     logger.info(
-      { id: s.id, name: s.name, start: win.start.toISOString(), end: win.end.toISOString() },
+      {
+        id: s.id,
+        name: s.name,
+        reason,
+        start: win.start.toISOString(),
+        end: win.end.toISOString()
+      },
       "schedule catch-up fire (enabled mid-window)"
     );
     await fire(s, bus, media);
@@ -147,16 +192,27 @@ export function startScheduler(bus: KnxBus, media: MediaManager): SchedulerHandl
     clearTimers();
     const cfg = getConfig();
     const force = new Set(opts?.forceCatchUpIds ?? []);
-    const catchUps: Schedule[] = [];
+    const doBoot = !bootCatchUpDone;
+    const catchUps: { s: Schedule; reason: "edge" | "force" | "boot" }[] =
+      [];
     for (const s of cfg.schedules ?? []) {
       const prev = wasEnabled.get(s.id);
       const on = s.enabled === true;
       wasEnabled.set(s.id, on);
-      if (on && (prev === false || force.has(s.id))) catchUps.push(s);
+      if (on) {
+        if (force.has(s.id)) {
+          catchUps.push({ s, reason: "force" });
+        } else if (prev === false) {
+          catchUps.push({ s, reason: "edge" });
+        } else if (doBoot && prev === undefined) {
+          catchUps.push({ s, reason: "boot" });
+        }
+      }
       scheduleOne(s);
     }
-    for (const s of catchUps) {
-      void maybeCatchUp(s).catch((err) =>
+    bootCatchUpDone = true;
+    for (const { s, reason } of catchUps) {
+      void maybeCatchUp(s, reason).catch((err) =>
         logger.warn({ err, id: s.id }, "schedule catch-up failed")
       );
     }

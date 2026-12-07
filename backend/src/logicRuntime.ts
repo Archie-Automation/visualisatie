@@ -22,6 +22,7 @@ import type {
   HouseConfig,
   LogicCondition,
   LogicRule,
+  LogicAlarmState,
   LogicStep,
   LogicTrigger,
   Scene,
@@ -187,8 +188,17 @@ export function startLogicRuntime(
     const cool = (live.cooldownSec ?? DEFAULT_COOLDOWN_SEC) * 1000;
     const last = lastFire.get(live.id) ?? 0;
     if (Date.now() - last < cool) return;
-    if (live.conditionsEnabled !== false) {
-      if (!conditionsMet(live.conditions ?? [], bus, getConfig())) return;
+    // Alleen-als: expliciet aan, of legacy (veld ontbreekt) mét voorwaarden.
+    const conds = live.conditions ?? [];
+    const useConds =
+      live.conditionsEnabled === true ||
+      (live.conditionsEnabled !== false && conds.length > 0);
+    if (useConds && !conditionsMet(conds, bus, getConfig())) {
+      logger.info(
+        { id: live.id, reason, conds: conds.length },
+        "logic skipped: conditions not met"
+      );
+      return;
     }
 
     running.add(live.id);
@@ -273,6 +283,18 @@ function knxTriggerMatches(
   return valuesEqual(value, tr.value);
 }
 
+/** Satel-only overall — negeert KNX, anders blijft “armed” hangen na Satel-uit. */
+function satelOverall(
+  parts: Map<number, LogicAlarmState>
+): LogicAlarmState | "unknown" {
+  if (parts.size === 0) return "unknown";
+  for (const st of parts.values()) if (st === "alarm") return "alarm";
+  for (const st of parts.values()) if (st === "entry") return "entry";
+  for (const st of parts.values()) if (st === "exit") return "exit";
+  for (const st of parts.values()) if (st === "armed") return "armed";
+  return "disarmed";
+}
+
 function alarmEdge(
   tr: Extract<LogicTrigger, { kind: "alarm" }>,
   prev: AlarmSnapshot,
@@ -286,10 +308,7 @@ function alarmEdge(
   }
 
   // Geen Satel-partities (uit of nog geen poll) → KNX voor source any.
-  if (
-    source === "any" &&
-    (!satelOn || next.satelPartitions.size === 0)
-  ) {
+  if (source === "any" && (!satelOn || next.satelPartitions.size === 0)) {
     return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
   }
 
@@ -299,18 +318,21 @@ function alarmEdge(
     return n === tr.state && p !== tr.state;
   }
 
-  // Huis-niveau: merged state (armed/exit/entry/disarmed/alarm).
-  // Betrouwbaarder voor “alarm uit” dan alleen per-partitie flips.
-  if (
-    prev.state !== "unknown" &&
-    next.state !== "unknown" &&
-    next.state === tr.state &&
-    prev.state !== tr.state
-  ) {
-    return true;
+  // Satel huisstatus (zonder KNX-merge) — betrouwbaar voor aan/uit.
+  if (satelOn && next.satelPartitions.size > 0) {
+    const prevO = satelOverall(prev.satelPartitions);
+    const nextO = satelOverall(next.satelPartitions);
+    if (
+      prevO !== "unknown" &&
+      nextO !== "unknown" &&
+      nextO === tr.state &&
+      prevO !== tr.state
+    ) {
+      return true;
+    }
   }
 
-  // Één partitie die de doellstatus nieuw bereikt (deel-inschakeling).
+  // Één partitie die de doelstatus nieuw bereikt.
   for (const [num, st] of next.satelPartitions) {
     if (st !== tr.state) continue;
     if (prev.satelPartitions.get(num) !== tr.state) return true;
@@ -457,6 +479,7 @@ export async function runLogicSteps(
       }
       if (step.kind === "schedule") {
         const scheduleId = String(step.scheduleId ?? "").trim();
+        // Strict: alleen true zet aan; false/ontbrekend/andere waarde = uit.
         const enabled = step.enabled === true;
         let found = false;
         let prevEnabled: boolean | undefined;
@@ -466,15 +489,21 @@ export async function runLogicSteps(
           found = true;
           prevEnabled = s.enabled === true;
           s.enabled = enabled;
-          // Bij uitzetten: lastRun wissen zodat een later aanzetten weer
-          // mag inhalen in hetzelfde avondvenster.
           if (!enabled) delete s.lastRun;
         });
         if (!found) {
-          logger.warn({ scheduleId }, "logic: schedule missing");
+          logger.warn(
+            { scheduleId, stepEnabled: step.enabled },
+            "logic: schedule missing"
+          );
         } else {
           logger.info(
-            { scheduleId, enabled, prevEnabled },
+            {
+              scheduleId,
+              enabled,
+              prevEnabled,
+              stepEnabled: step.enabled
+            },
             "logic: schedule enabled flag set"
           );
           scheduleReschedule(

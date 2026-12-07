@@ -4,6 +4,11 @@
   "type": "object",
   "required": ["project", "floors"],
   "properties": {
+    "houseFormatVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Interne house.json-migratieversie. Wordt bij load/save bijgewerkt; geen app-semver."
+    },
     "project": {
       "type": "object",
       "required": ["id", "name"],

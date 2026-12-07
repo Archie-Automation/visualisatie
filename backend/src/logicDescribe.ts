@@ -17,11 +17,11 @@ export function describeLogic(rule: LogicRule, cfg: HouseConfig): string {
       ? describeTrigger(starts[0]!, cfg)
       : starts.map((t) => describeTrigger(t, cfg)).join(", of ");
   const onlyIf =
-    rule.conditionsEnabled === false
-      ? []
-      : (rule.conditions ?? [])
+    rule.conditionsEnabled === true
+      ? (rule.conditions ?? [])
           .map((c) => describeCondition(c, cfg))
-          .filter(Boolean);
+          .filter(Boolean)
+      : [];
   const then = describeSteps(rule.steps, cfg);
   if (onlyIf.length) {
     return `${when}, alleen als ${onlyIf.join(" en ")}, ${then}`;

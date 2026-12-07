@@ -4,6 +4,7 @@ import path from "node:path";
 import { normalizeHouseCameras } from "./houseCameras";
 import { normalizeHouseIntercoms } from "./houseIntercoms";
 import { effectiveIntercomReleaseMode } from "./intercomReleaseMode";
+import { migrateHouse } from "./houseMigrate";
 import { logger } from "./logger";
 import { climateBusRole } from "./climateSetpoint";
 import type { Device, HouseConfig, GA, LutronButtonToKnxMapping } from "./types";
@@ -18,14 +19,28 @@ const configPath = path.resolve(
   process.env.CONFIG_PATH ?? path.join(__dirname, "..", "..", "config", "house.json")
 );
 
+function writeConfigFile(cfg: HouseConfig): void {
+  const tmp = `${configPath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2), "utf-8");
+  fs.renameSync(tmp, configPath);
+}
+
 export function loadConfig(): HouseConfig {
   const raw = fs.readFileSync(configPath, "utf-8");
   const parsed = JSON.parse(raw) as HouseConfig;
   normalizeHouseCameras(parsed);
   normalizeHouseIntercoms(parsed);
   normalizeVoip(parsed);
+  const migrated = migrateHouse(parsed);
   cached = parsed;
   configVersion++;
+  if (migrated) {
+    writeConfigFile(parsed);
+    logger.info(
+      { file: configPath, houseFormatVersion: parsed.houseFormatVersion },
+      "House configuration normalized on load"
+    );
+  }
   logger.info(
     { file: configPath, floors: parsed.floors.length, version: configVersion },
     "House configuration loaded"
@@ -63,9 +78,8 @@ export function persistConfig(next: HouseConfig): void {
   normalizeHouseCameras(next);
   normalizeHouseIntercoms(next);
   normalizeVoip(next);
-  const tmp = `${configPath}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), "utf-8");
-  fs.renameSync(tmp, configPath);
+  migrateHouse(next);
+  writeConfigFile(next);
   cached = next;
   configVersion++;
   logger.info(

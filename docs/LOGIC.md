@@ -21,6 +21,12 @@ kritieke bediening te vervangen.
 `house.json` → top-level `logics[]` (los van WTW-`logics` en van
 `schedules`).
 
+Bij elke load/save draait `houseMigrate.ts`: zet o.a. `conditionsEnabled`
+expliciet, dwing `enabled` op schedule-stappen af, en **herbouwt**
+`description` vanuit de huidige generator — zodat oude UI-tekst in JSON
+geen ghost-bugs meer geeft. `houseFormatVersion` telt structurele
+migraties.
+
 Elke regel heeft:
 
 - `trigger` — primaire start (legacy); installer spiegelt `triggers[0]`

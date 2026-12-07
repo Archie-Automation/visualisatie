@@ -26,6 +26,16 @@ class LogicInstallerSection extends StatefulWidget {
 }
 
 class _LogicInstallerSectionState extends State<LogicInstallerSection> {
+  @override
+  void initState() {
+    super.initState();
+    // Oude opgeslagen “ingesloten”-teksten e.d. herschrijven + doorgeven.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_refreshDescriptions()) widget.onChanged();
+    });
+  }
+
   List<Map<String, dynamic>> get _logics {
     final raw = widget.house['logics'];
     if (raw is! List) {
@@ -46,11 +56,22 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
   }
 
   void _touch() {
-    for (final r in _logics) {
-      r['description'] = describeHouseLogic(r, widget.house);
-    }
+    _refreshDescriptions();
     widget.onChanged();
     setState(() {});
+  }
+
+  /// Verse NL-tekst. Returns true als er iets wijzigde.
+  bool _refreshDescriptions() {
+    var changed = false;
+    for (final r in _logics) {
+      final next = describeHouseLogic(r, widget.house);
+      if (r['description'] != next) {
+        r['description'] = next;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   Future<void> _openSheet(Map<String, dynamic> logic, {required bool isNew}) async {
@@ -144,6 +165,7 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
       for (var i = 0; i < logics.length; i++)
         _LogicSummaryCard(
           logic: logics[i],
+          house: widget.house,
           onTap: () => _openSheet(logics[i], isNew: false),
           onToggle: (v) {
             logics[i]['enabled'] = v;
@@ -171,12 +193,14 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
 class _LogicSummaryCard extends StatelessWidget {
   const _LogicSummaryCard({
     required this.logic,
+    required this.house,
     required this.onTap,
     required this.onToggle,
     required this.onDelete,
   });
 
   final Map<String, dynamic> logic;
+  final Map<String, dynamic> house;
   final VoidCallback onTap;
   final ValueChanged<bool> onToggle;
   final VoidCallback onDelete;
@@ -186,7 +210,7 @@ class _LogicSummaryCard extends StatelessWidget {
     final enabled = logic['enabled'] != false;
     final label = ('${logic['label'] ?? ''}').trim();
     final title = label.isEmpty ? 'Naamloze logica' : label;
-    final desc = ('${logic['description'] ?? ''}').trim();
+    final desc = describeHouseLogic(logic, house).trim();
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Opacity(
@@ -378,7 +402,8 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
     }
   }
 
-  bool get conditionsEnabled => _draft['conditionsEnabled'] != false;
+  /// Alleen-als staat standaard uit (false/ontbreekt).
+  bool get conditionsEnabled => _draft['conditionsEnabled'] == true;
 
   void _setConditionsEnabled(bool on) {
     setState(() => _draft['conditionsEnabled'] = on);
@@ -2260,7 +2285,7 @@ String describeHouseLogic(
           ? _describeTrigger(starts.first, house)
           : starts.map((t) => _describeTrigger(t, house)).join(', of ');
   final conds = <String>[];
-  if (rule['conditionsEnabled'] != false) {
+  if (rule['conditionsEnabled'] == true) {
     final rawConds = rule['conditions'];
     if (rawConds is List) {
       for (final c in rawConds) {

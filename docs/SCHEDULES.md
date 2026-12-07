@@ -10,6 +10,11 @@ de editor toont catch-up / actief venster (voor schema’s die logica aan-
 zet). Installers zien onder Automatisering ook een **Geavanceerd**-schakelaar
 voor huisbrede logica.
 
+**Inhalen:** bij aanzetten (logica of handmatig false→true) en bij
+**serverstart** als het schema al `enabled` is en je nu in het venster zit
+(`catchUpOnEnable`+`activeUntil`, of impliciet na de starttijd van vandaag
+bij force/boot).
+
 Er zijn twee soorten triggers: **tijd** en **astro**.
 
 ## Tijd-trigger
