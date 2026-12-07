@@ -3308,157 +3308,212 @@ class RgbwWwInstallerSection extends StatelessWidget {
       );
     }
 
+    void setGa(String key, String v) {
+      if (v.trim().isEmpty) {
+        ga.remove(key);
+      } else {
+        ga[key] = v.trim();
+      }
+      onChanged();
+    }
+
+    Widget gaField(String key, String label) => _InstallerStrField(
+          key: ValueKey('ga-${device['id']}-$key'),
+          label: label,
+          value: ga[key] as String? ?? '',
+          onChanged: (v) => setGa(key, v),
+        );
+
+    final channelScale = (cfg['channelScale'] as String?) == 'percent'
+        ? 'percent'
+        : 'byte';
+    final twControl = () {
+      final raw = cfg['twControl'] as String?;
+      const allowed = {'ww_cw', 'cct_percent', 'kelvin', 'kelvin_u16'};
+      if (raw != null && allowed.contains(raw)) return raw;
+      if (ga['cct'] != null) return 'cct_percent';
+      if (ga['kelvin_u16'] != null) return 'kelvin_u16';
+      if (ga['kelvin'] != null) return 'kelvin';
+      return 'ww_cw';
+    }();
+    final safeMode = const {
+      'channels',
+      'rgb232',
+      'rgbw251',
+      'hsv',
+      'tunable_white',
+      'composite',
+    }.contains(mode)
+        ? mode
+        : 'channels';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _InstallerStrField(
-          key: ValueKey('ga-${device['id']}-on'),
-          label: 'GA Aan/Uit schakelaar (DPT 1.001, optioneel)',
-          value: ga['on'] as String? ?? '',
+        gaField('on', 'GA Aan/Uit (DPT 1.001, optioneel)'),
+        gaField('on_status', 'GA Aan/Uit status (DPT 1.001, optioneel)'),
+        _InstallerDropdown(
+          label: 'Modus',
+          value: safeMode,
+          options: const [
+            'channels',
+            'rgb232',
+            'rgbw251',
+            'hsv',
+            'tunable_white',
+            'composite',
+          ],
+          optionLabels: const {
+            'channels': 'Losse kanalen (R/G/B/W/WW/CW)',
+            'rgb232': 'DPT 232.600 — RGB op één GA',
+            'rgbw251': 'DPT 251.600 — RGBW op één GA',
+            'hsv': 'HSV — hue + sat + helderheid',
+            'tunable_white': 'Tunable white / CW-WW',
+            'composite': 'Composite — ruwe bytes',
+          },
           onChanged: (v) {
-            if (v.trim().isEmpty) {
-              ga.remove('on');
-            } else {
-              ga['on'] = v.trim();
+            cfg['mode'] = v;
+            if (v == 'tunable_white' && cfg['twControl'] == null) {
+              cfg['twControl'] = 'cct_percent';
             }
             onChanged();
           },
         ),
-        _InstallerDropdown(
-          label: 'Modus',
-          value: mode,
-          options: const ['channels', 'rgb232', 'tunable_white', 'composite'],
-          optionLabels: const {
-            'channels':       'Losse kanalen (r / g / b / w / ww / cw)',
-            'rgb232':         'DPT 232.600 — RGB op één GA',
-            'tunable_white':  'Tunable White — CCT via ww+cw of kelvin+bright',
-            'composite':      'Composite — ruwe bytes (fabrikant-specifiek)',
-          },
-          onChanged: (v) {
-            cfg['mode'] = v;
-            onChanged();
-          },
-        ),
 
-        // ── channels ──────────────────────────────────────────────────────
-        if (mode == 'channels') ...[
-          Text('Groepsadressen (laat leeg als kanaal niet aanwezig is)',
+        if (safeMode == 'channels') ...[
+          _InstallerDropdown(
+            label: 'Kanaal-DPT',
+            value: channelScale,
+            options: const ['byte', 'percent'],
+            optionLabels: const {
+              'byte': 'DPT 5.010 — 0…255 (byte)',
+              'percent': 'DPT 5.001 — 0…100 %',
+            },
+            onChanged: (v) {
+              cfg['channelScale'] = v;
+              onChanged();
+            },
+          ),
+          Text('Groepsadressen (leeg = kanaal niet aanwezig)',
               style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(height: 6),
-          for (final entry in const {
-            'r':  'Rood (DPT 5.010)',
-            'g':  'Groen (DPT 5.010)',
-            'b':  'Blauw (DPT 5.010)',
-            'w':  'Wit (DPT 5.010) — onafhankelijk',
-            'ww': 'Warm Wit (DPT 5.010)',
-            'cw': 'Koud Wit (DPT 5.010)',
-          }.entries)
-            _InstallerStrField(
-              key: ValueKey('ga-${device['id']}-${entry.key}'),
-              label: 'GA ${entry.key} — ${entry.value}',
-              value: ga[entry.key] as String? ?? '',
-              onChanged: (v) {
-                if (v.trim().isEmpty) {
-                  ga.remove(entry.key);
-                } else {
-                  ga[entry.key] = v;
-                }
-                onChanged();
-              },
-            ),
+          for (final e in const [
+            ('r', 'Rood'),
+            ('g', 'Groen'),
+            ('b', 'Blauw'),
+            ('w', 'Wit'),
+            ('ww', 'Warm wit'),
+            ('cw', 'Koud wit'),
+          ])
+            gaField(e.$1, 'GA ${e.$1} — ${e.$2}'),
         ],
 
-        // ── rgb232 ────────────────────────────────────────────────────────
-        if (mode == 'rgb232')
-          _InstallerStrField(
-            label: 'GA rgb232 (DPT 232.600)',
-            value: ga['rgb232'] as String? ?? '',
-            onChanged: (v) {
-              ga['rgb232'] = v.trim().isEmpty ? null : v;
-              if (v.trim().isEmpty) ga.remove('rgb232');
-              onChanged();
-            },
-          ),
-
-        // ── tunable_white ─────────────────────────────────────────────────
-        if (mode == 'tunable_white') ...[
-          Text('Optie A — ww + cw kanalen',
-              style: Theme.of(context).textTheme.labelMedium),
-          const SizedBox(height: 6),
-          _InstallerStrField(
-            label: 'GA ww (Warm Wit, DPT 5.010)',
-            value: ga['ww'] as String? ?? '',
-            onChanged: (v) {
-              if (v.trim().isEmpty) ga.remove('ww'); else ga['ww'] = v;
-              onChanged();
-            },
-          ),
-          _InstallerStrField(
-            label: 'GA cw (Koud Wit, DPT 5.010)',
-            value: ga['cw'] as String? ?? '',
-            onChanged: (v) {
-              if (v.trim().isEmpty) ga.remove('cw'); else ga['cw'] = v;
-              onChanged();
-            },
-          ),
-          const SizedBox(height: 8),
-          Text('Optie B — helderheid + Kelvin GA',
-              style: Theme.of(context).textTheme.labelMedium),
-          const SizedBox(height: 6),
-          _InstallerStrField(
-            label: 'GA bright — helderheid (DPT 5.010)',
-            value: ga['bright'] as String? ?? '',
-            onChanged: (v) {
-              if (v.trim().isEmpty) ga.remove('bright'); else ga['bright'] = v;
-              onChanged();
-            },
-          ),
-          _InstallerStrField(
-            label: 'GA kelvin — kleurtemperatuur (DPT 9.001)',
-            value: ga['kelvin'] as String? ?? '',
-            onChanged: (v) {
-              if (v.trim().isEmpty) ga.remove('kelvin'); else ga['kelvin'] = v;
-              onChanged();
-            },
-          ),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: _InstallerStrField(
-                label: 'Min Kelvin (bijv. 2200)',
-                value: '${_kelvinMinSetting(cfg['kelvinMin'])}',
-                number: true,
-                onChanged: (v) {
-                  cfg['kelvinMin'] = _kelvinMinSetting(v);
-                  onChanged();
-                },
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _InstallerStrField(
-                label: 'Max Kelvin (bijv. 6500)',
-                value: '${cfg['kelvinMax'] ?? 6500}',
-                number: true,
-                onChanged: (v) {
-                  cfg['kelvinMax'] = int.tryParse(v) ?? 6500;
-                  onChanged();
-                },
-              ),
-            ),
-          ]),
+        if (safeMode == 'rgb232') ...[
+          gaField('rgb232', 'GA RGB (DPT 232.600)'),
+          gaField('rgb232_status', 'GA RGB status (optioneel)'),
         ],
 
-        // ── composite ─────────────────────────────────────────────────────
-        if (mode == 'composite') ...[
-          _InstallerStrField(
-            label: 'GA composite',
-            value: ga['composite'] as String? ?? '',
+        if (safeMode == 'rgbw251') ...[
+          gaField('rgbw251', 'GA RGBW (DPT 251.600)'),
+          gaField('rgbw251_status', 'GA RGBW status (optioneel)'),
+        ],
+
+        if (safeMode == 'hsv') ...[
+          gaField('hue', 'GA hue (DPT 5.003, 0…360°)'),
+          gaField('hue_status', 'GA hue status (optioneel)'),
+          gaField('sat', 'GA saturatie (DPT 5.001 %)'),
+          gaField('sat_status', 'GA saturatie status (optioneel)'),
+          gaField('bright', 'GA helderheid (DPT 5.001 %)'),
+          gaField('bright_status', 'GA helderheid status (optioneel)'),
+          gaField('w', 'GA wit (optioneel)'),
+        ],
+
+        if (safeMode == 'tunable_white') ...[
+          _InstallerDropdown(
+            label: 'CW/WW-sturing',
+            value: twControl,
+            options: const [
+              'ww_cw',
+              'cct_percent',
+              'kelvin',
+              'kelvin_u16',
+            ],
+            optionLabels: const {
+              'ww_cw': 'Aparte WW + CW kanalen',
+              'cct_percent':
+                  'Helderheid % + CCT % (zoals dimmer, o.a. Zennio)',
+              'kelvin': 'Helderheid + Kelvin (DPT 9.001)',
+              'kelvin_u16': 'Helderheid % + Kelvin (DPT 7.600)',
+            },
             onChanged: (v) {
-              if (v.trim().isEmpty) ga.remove('composite'); else ga['composite'] = v;
+              cfg['twControl'] = v;
               onChanged();
             },
           ),
+          if (twControl == 'ww_cw') ...[
+            gaField('ww', 'GA warm wit (WW)'),
+            gaField('cw', 'GA koud wit (CW)'),
+          ],
+          if (twControl == 'cct_percent') ...[
+            gaField('bright', 'GA helderheid (DPT 5.001 %)'),
+            gaField(
+              'bright_status',
+              'GA helderheid status (DPT 5.001 %, optioneel)',
+            ),
+            gaField(
+              'cct',
+              'GA kleurtemperatuur % (DPT 5.001, 0%=warm … 100%=koud)',
+            ),
+            gaField(
+              'cct_status',
+              'GA kleurtemperatuur status (optioneel)',
+            ),
+          ],
+          if (twControl == 'kelvin') ...[
+            gaField('bright', 'GA helderheid (DPT 5.010 byte)'),
+            gaField('kelvin', 'GA Kelvin (DPT 9.001)'),
+            gaField('kelvin_status', 'GA Kelvin status (optioneel)'),
+          ],
+          if (twControl == 'kelvin_u16') ...[
+            gaField('bright', 'GA helderheid (DPT 5.001 %)'),
+            gaField('kelvin_u16', 'GA Kelvin (DPT 7.600)'),
+            gaField(
+              'kelvin_u16_status',
+              'GA Kelvin status (DPT 7.600, optioneel)',
+            ),
+          ],
+          if (twControl == 'kelvin' || twControl == 'kelvin_u16') ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: _InstallerStrField(
+                  label: 'Min Kelvin (bijv. 2200)',
+                  value: '${_kelvinMinSetting(cfg['kelvinMin'])}',
+                  number: true,
+                  onChanged: (v) {
+                    cfg['kelvinMin'] = _kelvinMinSetting(v);
+                    onChanged();
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _InstallerStrField(
+                  label: 'Max Kelvin (bijv. 6500)',
+                  value: '${cfg['kelvinMax'] ?? 6500}',
+                  number: true,
+                  onChanged: (v) {
+                    cfg['kelvinMax'] = int.tryParse(v) ?? 6500;
+                    onChanged();
+                  },
+                ),
+              ),
+            ]),
+          ],
+        ],
+
+        if (safeMode == 'composite') ...[
+          gaField('composite', 'GA composite'),
           _InstallerStrField(
             label: 'Aantal bytes (1–14, standaard 14)',
             value: '${cfg['payloadBytes'] ?? 14}',

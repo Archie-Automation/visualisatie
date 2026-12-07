@@ -73,16 +73,34 @@ export const ROLE_DPT: Record<string, string> = {
   ac_mode_status: "DPT20.105",
   fan_speed: "DPT5.001",
 
-  // RGBW/WW per-kanaal (zelfde DPT als universeel byte).
+  // RGBW/WW — default kanaal-DPT is 5.010; percent-schaal schrijft via role `percent`.
   r: "DPT5.010",
   g: "DPT5.010",
   b: "DPT5.010",
   w: "DPT5.010",
   ww: "DPT5.010",
   cw: "DPT5.010",
+  on: "DPT1.001",
+  on_status: "DPT1.001",
+  bright: "DPT5.001",
+  bright_status: "DPT5.001",
+  cct: "DPT5.001",
+  cct_status: "DPT5.001",
+  hue: "DPT5.003",
+  hue_status: "DPT5.003",
+  sat: "DPT5.001",
+  sat_status: "DPT5.001",
+  kelvin: "DPT9.001",
+  kelvin_status: "DPT9.001",
+  kelvin_u16: "DPT7.600",
+  kelvin_u16_status: "DPT7.600",
   /** Status/decode: 14-byte string DPT — schrijven gaat via writeRaw. */
   composite: "DPT16.000",
   rgb232: "DPT232.600",
+  rgb232_status: "DPT232.600",
+  /** Decode-hint; schrijven via writeRaw (6 bytes). */
+  rgbw251: "DPT16.000",
+  rgbw251_status: "DPT16.000",
   raw_bytes: "DPT16.000"
 };
 

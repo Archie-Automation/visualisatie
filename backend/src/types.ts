@@ -170,53 +170,90 @@ export interface Rgb232Triplet {
 }
 
 /**
- * RGB / warmwit / koudwit driver.
+ * RGB / warmwit / koudwit driver (KNX).
  *
  * Modes:
- * - `channels`       : aparte GA per kanaal (r/g/b/w/ww/cw), DPT 5.010 (0–255).
- * - `composite`      : één GA, ruwe APDU (`writeRaw`), standaard 14 bytes.
- * - `rgb232`         : één GA, DPT 232.600 (3 bytes R·G·B, elk 0–255).
- * - `tunable_white`  : kleurtemperatuur via twee GA's: `ww` (warm) + `cw` (koud),
- *                      én/of `bright` (helderheid) + `kelvin` (DPT 9.001, bijv. 2200–6500 K).
+ * - `channels`       : aparte GA per kanaal (r/g/b/w/ww/cw).
+ *                      `channelScale`: `byte` = DPT 5.010 (0–255, default),
+ *                      `percent` = DPT 5.001 (0–100 %).
+ * - `rgb232`         : één GA, DPT 232.600 (RGB).
+ * - `rgbw251`        : één GA, DPT 251.600 (RGBW, 6 bytes via writeRaw).
+ * - `hsv`            : hue (DPT 5.003) + sat (DPT 5.001) + bright (DPT 5.001)
+ *                      + optioneel `w`.
+ * - `tunable_white`  : zie `twControl`.
+ * - `composite`      : één GA, ruwe APDU (`writeRaw`), 1–14 bytes.
  *
- * Kanaal-detectie in `channels`-modus:
- * - r+g+b aanwezig  → kleurenwiel + helderheidsschuif
- * - r+g+b+w         → kleurenwiel + witte kanaalschuif
- * - r+g+b+ww/cw     → kleurenwiel + CCT-schuif
- * - alleen ww/cw    → CCT-picker
+ * `twControl` (alleen `tunable_white`):
+ * - `ww_cw`        : aparte warm/koud kanalen
+ * - `cct_percent`  : helderheid % + CCT % (0%=warm…100%=koud), dimmer-achtig
+ * - `kelvin`       : helderheid + absolute Kelvin (DPT 9.001)
+ * - `kelvin_u16`   : helderheid % + absolute Kelvin (DPT 7.600)
  */
 export interface RgbwWwGA {
-  /** Aan/uit schakelaar (DPT 1.001, optioneel). */
+  /** Aan/uit (DPT 1.001, optioneel). */
   on?: GA;
+  on_status?: GA;
   r?: GA;
   g?: GA;
   b?: GA;
-  /** Onafhankelijk wit kanaal (DPT 5.010). */
+  /** Onafhankelijk witkanaal. */
   w?: GA;
-  /** Warmwit kanaal (DPT 5.010). */
+  /** Warmwit / koudwit. */
   ww?: GA;
-  /** Koudwit kanaal (DPT 5.010). */
   cw?: GA;
-  /** `mode: "composite"` */
   composite?: GA;
-  /** `mode: "rgb232"` — DPT 232.600 */
+  /** DPT 232.600 */
   rgb232?: GA;
-  /** `mode: "tunable_white"` — helderheid GA (DPT 5.010, 0–255). */
-  bright?: GA;
+  rgb232_status?: GA;
+  /** DPT 251.600 */
+  rgbw251?: GA;
+  rgbw251_status?: GA;
+  /** HSV: hue 0–360° (DPT 5.003). */
+  hue?: GA;
+  hue_status?: GA;
+  /** HSV: saturatie 0–100 % (DPT 5.001). */
+  sat?: GA;
+  sat_status?: GA;
   /**
-   * `mode: "tunable_white"` — kleurtemperatuur GA (DPT 9.001, Kelvin).
-   * Typisch 2200–6500 K.
+   * Helderheid. Bij `cct_percent` / `kelvin_u16` / `hsv`: DPT 5.001 %.
+   * Bij `kelvin` (9.001): vaak DPT 5.010 byte.
    */
+  bright?: GA;
+  bright_status?: GA;
+  dim_value?: GA;
+  dim_status?: GA;
+  /** Absolute Kelvin, DPT 9.001. */
   kelvin?: GA;
+  kelvin_status?: GA;
+  /** Absolute Kelvin, DPT 7.600. */
+  kelvin_u16?: GA;
+  kelvin_u16_status?: GA;
+  /** Relatieve CCT %, DPT 5.001 (0%=warm … 100%=koud). */
+  cct?: GA;
+  cct_status?: GA;
 }
 
+export type RgbwWwMode =
+  | "channels"
+  | "composite"
+  | "rgb232"
+  | "rgbw251"
+  | "hsv"
+  | "tunable_white";
+
+export type RgbwWwTwControl = "ww_cw" | "cct_percent" | "kelvin" | "kelvin_u16";
+
 export interface RgbwWwConfig {
-  mode: "channels" | "composite" | "rgb232" | "tunable_white";
+  mode: RgbwWwMode;
+  /** Alleen `channels`: `byte` (5.010) of `percent` (5.001). Default `byte`. */
+  channelScale?: "byte" | "percent";
+  /** Alleen `tunable_white`. Ontbreekt → afleiden uit gevulde GA's. */
+  twControl?: RgbwWwTwControl;
   /** Telegramlengte voor `composite` (1–14, standaard 14). */
   payloadBytes?: number;
-  /** `tunable_white`: minimale Kelvin-waarde (standaard 2200). */
+  /** Minimale Kelvin (standaard 2200). */
   kelvinMin?: number;
-  /** `tunable_white`: maximale Kelvin-waarde (standaard 6500). */
+  /** Maximale Kelvin (standaard 6500). */
   kelvinMax?: number;
 }
 

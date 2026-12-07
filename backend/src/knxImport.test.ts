@@ -111,8 +111,9 @@ test("Lumento WHITE [W]/[C] Precise dimming → rgbw_ww tunable_white", () => {
   const ga = cct!["ga"] as Record<string, string>;
   assert.equal(ga["ww"], "3/1/10");
   assert.equal(ga["cw"], "3/1/11");
-  const cfg = cct!["rgbwWw"] as { mode: string };
+  const cfg = cct!["rgbwWw"] as { mode: string; twControl?: string };
   assert.equal(cfg.mode, "tunable_white");
+  assert.equal(cfg.twControl, "ww_cw");
   assert.ok(
     r.review.rgbwGroups.some((x) => /ww\/cw|cw\/ww/i.test(x.reason) || x.reason.includes("ww")),
     `expected rgbw review entry, got ${JSON.stringify(r.review.rgbwGroups)}`

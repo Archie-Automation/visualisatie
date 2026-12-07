@@ -741,7 +741,9 @@ function buildDevice(
         id,
         name,
         type,
-        rgbwWw: { mode: cctOnly ? "tunable_white" : "channels" },
+        rgbwWw: cctOnly
+          ? { mode: "tunable_white", twControl: "ww_cw" }
+          : { mode: "channels" },
         ga,
       };
     }

@@ -445,6 +445,8 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
   bool _hasW(Device d)  => d.ga['w']  != null;
   bool _hasWw(Device d) => d.ga['ww'] != null;
   bool _hasCw(Device d) => d.ga['cw'] != null;
+  bool _hasCctPercent(Device d) =>
+      d.ga['cct'] != null || d.ga['cct_status'] != null;
 
   Color get _currentColor =>
       HSVColor.fromAHSV(1.0, _hue, _sat, _val).toColor();
@@ -492,14 +494,33 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
           }
         }
       }
-    } else if (_mode == 'tunable_white' || (!_hasRgb(d) && (_hasWw(d) || _hasCw(d)))) {
-      final wwv = pick('ww') ?? 0;
-      final cwv = pick('cw') ?? 0;
-      final total = wwv + cwv;
-      if (total > 0) {
-        _val = (total / 510).clamp(0.0, 1.0);
-        _warmCool = (cwv / total).clamp(0.0, 1.0);
-        _synced = true;
+    } else if (_mode == 'tunable_white' ||
+        (!_hasRgb(d) && (_hasWw(d) || _hasCw(d) || _hasCctPercent(d)))) {
+      // Optie C: helderheid % + CCT % (DPT 5.001).
+      if (_hasCctPercent(d) && !_hasWw(d) && !_hasCw(d)) {
+        final bright = pick('bright') ??
+            pick('bright_status') ??
+            pick('dim_value') ??
+            pick('dim_status');
+        final cct = pick('cct') ?? pick('cct_status');
+        if (bright != null) {
+          final b = bright.toDouble();
+          _val = (b > 1.0 ? b / 100.0 : b).clamp(0.0, 1.0);
+        }
+        if (cct != null) {
+          final c = cct.toDouble();
+          _warmCool = (c > 1.0 ? c / 100.0 : c).clamp(0.0, 1.0);
+        }
+        if (bright != null || cct != null) _synced = true;
+      } else {
+        final wwv = pick('ww') ?? 0;
+        final cwv = pick('cw') ?? 0;
+        final total = wwv + cwv;
+        if (total > 0) {
+          _val = (total / 510).clamp(0.0, 1.0);
+          _warmCool = (cwv / total).clamp(0.0, 1.0);
+          _synced = true;
+        }
       }
     }
   }
@@ -508,7 +529,10 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
 
   bool _isOn(BusState bus, Device d) {
     if (d.isLutronBusControl) return _val > 0.01;
-    final ga = d.ga['on'] ?? d.ga['switch_status'] ?? d.ga['switch'];
+    final ga = d.ga['on_status'] ??
+        d.ga['on'] ??
+        d.ga['switch_status'] ??
+        d.ga['switch'];
     if (ga == null) return _val > 0.01;
     final v = bus.values[ga];
     return v == true || v == 1;
@@ -655,6 +679,28 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
         'red': byte(c.r),
         'green': byte(c.g),
         'blue': byte(c.b),
+      });
+      return;
+    }
+    if (_mode == 'rgbw251') {
+      n.send({
+        'kind': 'rgbw_ww.rgbw251',
+        'deviceId': d.id,
+        'red': byte(c.r),
+        'green': byte(c.g),
+        'blue': byte(c.b),
+        'white': _white.round().clamp(0, 255),
+      });
+      return;
+    }
+    if (_mode == 'hsv') {
+      n.send({
+        'kind': 'rgbw_ww.hsv',
+        'deviceId': d.id,
+        'hue': _hue,
+        'saturation': (_sat * 100).round().clamp(0, 100),
+        'brightness': (_val * 100).round().clamp(0, 100),
+        if (_hasW(d)) 'white': _white.round().clamp(0, 255),
       });
       return;
     }
@@ -828,7 +874,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
     if (mode == 'tunable_white') return _buildCctTile(context, d);
 
     if (mode == 'channels') {
-      if (!_hasRgb(d) && (_hasWw(d) || _hasCw(d))) {
+      if (!_hasRgb(d) && (_hasWw(d) || _hasCw(d) || _hasCctPercent(d))) {
         return _buildCctTile(context, d);
       }
       if (_hasRgb(d) && (_hasWw(d) || _hasCw(d))) {
@@ -840,6 +886,12 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
     }
 
     if (mode == 'rgb232') return _buildColorWheelTile(context, d);
+    if (mode == 'rgbw251') {
+      return _buildColorWheelTile(context, d, hasWhite: true);
+    }
+    if (mode == 'hsv') {
+      return _buildColorWheelTile(context, d, hasWhite: _hasW(d));
+    }
 
     return _Placeholder(name: d.name, hint: 'Modus: $mode');
   }

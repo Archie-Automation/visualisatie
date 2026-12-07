@@ -354,6 +354,51 @@ export function validateRgbwWwSemantics(cfg: HouseConfig): string[] {
           `Apparaat "${d.name}" (${d.id}): rgbw_ww rgb232-modus vereist ga.rgb232.`
         );
       }
+    } else if (mode === "rgbw251") {
+      if (!ga.rgbw251?.trim()) {
+        issues.push(
+          `Apparaat "${d.name}" (${d.id}): rgbw_ww rgbw251-modus vereist ga.rgbw251 (DPT 251.600).`
+        );
+      }
+    } else if (mode === "hsv") {
+      if (!ga.hue?.trim() || !ga.sat?.trim() || !(ga.bright?.trim() || ga.dim_value?.trim())) {
+        issues.push(
+          `Apparaat "${d.name}" (${d.id}): rgbw_ww hsv-modus vereist ga.hue, ga.sat en ga.bright.`
+        );
+      }
+    } else if (mode === "tunable_white") {
+      const tw =
+        d.rgbwWw.twControl ??
+        (ga.ww || ga.cw
+          ? "ww_cw"
+          : ga.cct
+            ? "cct_percent"
+            : ga.kelvin_u16
+              ? "kelvin_u16"
+              : ga.kelvin
+                ? "kelvin"
+                : null);
+      if (tw === "ww_cw" && !(ga.ww || ga.cw)) {
+        issues.push(
+          `Apparaat "${d.name}" (${d.id}): tunable_white ww_cw vereist ga.ww en/of ga.cw.`
+        );
+      } else if (tw === "cct_percent" && !ga.cct?.trim()) {
+        issues.push(
+          `Apparaat "${d.name}" (${d.id}): tunable_white cct_percent vereist ga.cct (DPT 5.001).`
+        );
+      } else if (tw === "kelvin" && !ga.kelvin?.trim()) {
+        issues.push(
+          `Apparaat "${d.name}" (${d.id}): tunable_white kelvin vereist ga.kelvin (DPT 9.001).`
+        );
+      } else if (tw === "kelvin_u16" && !ga.kelvin_u16?.trim()) {
+        issues.push(
+          `Apparaat "${d.name}" (${d.id}): tunable_white kelvin_u16 vereist ga.kelvin_u16 (DPT 7.600).`
+        );
+      } else if (!tw) {
+        issues.push(
+          `Apparaat "${d.name}" (${d.id}): tunable_white vereist twControl of bijbehorende GA's.`
+        );
+      }
     }
   });
   return issues;

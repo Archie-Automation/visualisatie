@@ -97,6 +97,26 @@ export const CommandSchema = z.discriminatedUnion("kind", [
     blue: z.number().int().min(0).max(255)
   }),
   z.object({
+    kind: z.literal("rgbw_ww.rgbw251"),
+    deviceId: z.string(),
+    red: z.number().int().min(0).max(255),
+    green: z.number().int().min(0).max(255),
+    blue: z.number().int().min(0).max(255),
+    white: z.number().int().min(0).max(255).default(0)
+  }),
+  z.object({
+    kind: z.literal("rgbw_ww.hsv"),
+    deviceId: z.string(),
+    /** 0–360° (DPT 5.003) */
+    hue: z.number().min(0).max(360),
+    /** 0–100 % (DPT 5.001) */
+    saturation: z.number().min(0).max(100),
+    /** 0–100 % helderheid (DPT 5.001) */
+    brightness: z.number().min(0).max(100),
+    /** Optioneel witkanaal 0–255 */
+    white: z.number().int().min(0).max(255).optional()
+  }),
+  z.object({
     kind: z.literal("rgbw_ww.spectrum"),
     deviceId: z.string(),
     /** 0–360 */
@@ -113,7 +133,7 @@ export const CommandSchema = z.discriminatedUnion("kind", [
     brightness: z.number().int().min(0).max(255),
     /**
      * 0.0 = volledig warm (kelvinMin), 1.0 = volledig koud (kelvinMax).
-     * De backend berekent de juiste ww/cw of kelvin-waarden.
+     * De backend berekent de juiste ww/cw / cct / kelvin-waarden.
      */
     warmCoolRatio: z.number().min(0).max(1)
   }),
@@ -391,7 +411,12 @@ export async function dispatch(
       }
       const ga = device.ga[cmd.channel];
       if (!ga) throw new Error(`no GA for channel ${cmd.channel}`);
-      await bus.write(ga, cmd.channel, cmd.value);
+      if (device.rgbwWw.channelScale === "percent") {
+        const pct = Math.round((cmd.value / 255) * 100);
+        await bus.write(ga, "percent", pct);
+      } else {
+        await bus.write(ga, cmd.channel, cmd.value);
+      }
       return;
     }
     case "rgbw_ww.composite": {
@@ -423,6 +448,40 @@ export async function dispatch(
       await bus.write(ga, "rgb232", triplet);
       return;
     }
+    case "rgbw_ww.rgbw251": {
+      if (device.type !== "rgbw_ww") throw new Error("not an rgbw_ww device");
+      if (device.rgbwWw.mode !== "rgbw251") {
+        throw new Error("rgbw_ww is not in rgbw251 mode");
+      }
+      const ga = device.ga.rgbw251;
+      if (!ga) throw new Error("no rgbw251 GA configured");
+      // DPT 251.600 correct: R,G,B,W, reserved, validity nibble (mR|mG|mB|mW).
+      const bytes = Buffer.from([
+        cmd.red & 0xff,
+        cmd.green & 0xff,
+        cmd.blue & 0xff,
+        cmd.white & 0xff,
+        0x00,
+        0x0f
+      ]);
+      await bus.writeRaw(ga, bytes, 48);
+      return;
+    }
+    case "rgbw_ww.hsv": {
+      if (device.type !== "rgbw_ww") throw new Error("not an rgbw_ww device");
+      if (device.rgbwWw.mode !== "hsv") {
+        throw new Error("rgbw_ww is not in hsv mode");
+      }
+      const gaMap = device.ga;
+      if (gaMap.hue) await bus.write(gaMap.hue, "hue", cmd.hue);
+      if (gaMap.sat) await bus.write(gaMap.sat, "sat", cmd.saturation);
+      const brightGa = gaMap.bright ?? gaMap.dim_value;
+      if (brightGa) await bus.write(brightGa, "percent", cmd.brightness);
+      if (cmd.white !== undefined && gaMap.w) {
+        await bus.write(gaMap.w, "w", cmd.white);
+      }
+      return;
+    }
     case "rgbw_ww.spectrum": {
       if (device.type !== "rgbw_ww") throw new Error("not an rgbw_ww device");
       const lut = resolveLutronLoadOutput(device);
@@ -449,9 +508,17 @@ export async function dispatch(
         return;
       }
       const gaMap = device.ga;
+      const tw =
+        cfg.twControl ??
+        (gaMap.ww || gaMap.cw
+          ? "ww_cw"
+          : gaMap.cct
+            ? "cct_percent"
+            : gaMap.kelvin_u16
+              ? "kelvin_u16"
+              : "kelvin");
 
-      // Option A: ww + cw channels
-      if (gaMap.ww || gaMap.cw) {
+      if (tw === "ww_cw") {
         const warm = Math.round(brightness * (1 - warmCoolRatio));
         const cool = Math.round(brightness * warmCoolRatio);
         if (gaMap.ww) await bus.write(gaMap.ww, "ww", warm);
@@ -459,7 +526,28 @@ export async function dispatch(
         return;
       }
 
-      // Option B: bright + kelvin GAs
+      if (tw === "cct_percent") {
+        const levelPct = Math.round((brightness / 255) * 100);
+        const cctPct = Math.round(warmCoolRatio * 100);
+        const brightGa = gaMap.dim_value ?? gaMap.bright;
+        if (brightGa) await bus.write(brightGa, "percent", levelPct);
+        if (!gaMap.cct) throw new Error("no cct GA configured");
+        await bus.write(gaMap.cct, "percent", cctPct);
+        return;
+      }
+
+      if (tw === "kelvin_u16") {
+        const levelPct = Math.round((brightness / 255) * 100);
+        const brightGa = gaMap.dim_value ?? gaMap.bright;
+        if (brightGa) await bus.write(brightGa, "percent", levelPct);
+        if (!gaMap.kelvin_u16) throw new Error("no kelvin_u16 GA configured");
+        const { min: kMin, max: kMax } = kelvinEnds(cfg);
+        const kelvinVal = Math.round(kMin + warmCoolRatio * (kMax - kMin));
+        await bus.write(gaMap.kelvin_u16, "kelvin_u16", kelvinVal);
+        return;
+      }
+
+      // kelvin (DPT 9.001)
       if (gaMap.bright) {
         await bus.write(gaMap.bright, "r", brightness); // DPT 5.010
       }

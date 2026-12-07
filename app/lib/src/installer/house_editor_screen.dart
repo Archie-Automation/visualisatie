@@ -2751,7 +2751,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'id': id,
           'name': 'Lamp',
           'type': 'light_switch',
-          'ga': {'switch': '1/1/1'},
+          'ga': <String, dynamic>{},
         };
       case 'switch_actuator':
         return {
@@ -2759,7 +2759,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'name': 'Schakelaar',
           'type': 'switch_actuator',
           'icon': kSwitchActuatorDefaultIcon,
-          'ga': {'switch': '1/1/1'},
+          'ga': <String, dynamic>{},
         };
       case 'light_dimmer':
         if (lutronLoad) {
@@ -2773,10 +2773,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'id': id,
           'name': 'Dimmer',
           'type': 'light_dimmer',
-          'ga': {
-            'switch': '1/1/1',
-            'dim_value': '1/1/2',
-          },
+          'ga': <String, dynamic>{},
         };
       case 'rgbw_ww':
         if (lutronLoad) {
@@ -2798,13 +2795,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'name': 'RGBWW',
           'type': 'rgbw_ww',
           'rgbwWw': {'mode': 'channels'},
-          'ga': {
-            'r': '1/3/1',
-            'g': '1/3/2',
-            'b': '1/3/3',
-            'w': '1/3/4',
-            'ww': '1/3/5',
-          },
+          'ga': <String, dynamic>{},
         };
       case 'shading':
         if (lutronLoad) {
@@ -2820,34 +2811,21 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'name': 'Zonwering',
           'type': 'shading',
           'subtype': 'blind',
-          'ga': {
-            'up_down': '2/1/1',
-            'stop_step': '2/1/2',
-            'position': '2/1/3',
-            'position_status': '2/1/4',
-          },
+          'ga': <String, dynamic>{},
         };
       case 'position_actuator':
         return {
           'id': id,
           'name': 'Raam',
           'type': 'position_actuator',
-          'ga': {
-            'up_down': '2/2/1',
-            'stop_step': '2/2/2',
-            'position': '2/2/3',
-            'position_status': '2/2/4',
-          },
+          'ga': <String, dynamic>{},
         };
       case 'climate':
         return {
           'id': id,
           'name': 'Thermostaat',
           'type': 'climate',
-          'ga': {
-            'actual_temp': '3/1/1',
-            'setpoint': '3/1/2',
-          },
+          'ga': <String, dynamic>{},
           'climate': {
             'canHeat': true,
             'canCool': false,
@@ -2909,9 +2887,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           },
           'fireplace': {
             'controlMode': 'analog',
-            'onOff': {'ga': '1/1/1', 'statusGa': '1/1/2'},
+            'onOff': {'ga': '', 'statusGa': ''},
             'flame': {
-              'ga': '1/2/1',
+              'ga': '',
               'levelDisplay': 'percent',
             },
           },
@@ -2922,10 +2900,10 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           'name': 'Airco',
           'type': 'ac',
           'ac': {
-            'onOff': {'ga': '1/1/1'},
-            'setpoint': {'ga': '1/1/2', 'min': 16, 'max': 30},
+            'onOff': {'ga': ''},
+            'setpoint': {'ga': '', 'min': 16, 'max': 30},
             'mode': {
-              'ga': '1/1/4',
+              'ga': '',
               'options': defaultAcModeOptions
                   .map((e) => Map<String, dynamic>.from(e))
                   .toList(),
@@ -2993,7 +2971,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                 'componentNumber': 1,
                 'actionNumber': 3,
                 'knx': <String, dynamic>{
-                  'ga': '1/1/1',
+                  'ga': '',
                   'role': 'bit',
                   'send': 'value',
                   'value': true,
