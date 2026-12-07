@@ -39,6 +39,8 @@ import '../satel_api.dart'
         mergeImportedSatelZones,
         satelArmModeDefaultName,
         satelArmModeDefaultQuietExit,
+        SatelConnectionDraft,
+        satelConnectionDraftProvider,
         satelDeviceTypes,
         satelDeviceTypeLabel,
         satelDiscoverImportProvider,
@@ -48,6 +50,7 @@ import '../satel_api.dart'
         satelPartitionsArePlaceholder,
         satelSanitizedPartitionName,
         satelServiceConfigProvider,
+        satelSessionTokenProvider,
         satelStatusProvider,
         satelZonesSaveRequestProvider,
         satelFullSaveRequestProvider,
@@ -899,8 +902,29 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       _normalizeHouseIntercoms();
       _normalizeKnxAlarm();
 
-      // Satel-editors zitten buiten _house: flush knoppen/zones mee, anders
-      // zegt header "opgeslagen" zonder Nacht-modus e.d.
+      // Satel-editors zitten buiten _house: flush host/knoppen/zones mee, anders
+      // zegt header "opgeslagen" zonder ETHM-IP of Nacht-modus e.d.
+      final satelConn = ref.read(satelConnectionDraftProvider);
+      if (satelConn != null && satelConn.host.trim().isNotEmpty) {
+        final connResult = await saveSatelConnection(
+          host: satelConn.host,
+          port: satelConn.port,
+          token: token,
+        );
+        if (!connResult.ok) {
+          if (!mounted) return;
+          setState(() => _saving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                connResult.error ?? 'Satel-verbinding opslaan mislukt.',
+              ),
+              backgroundColor: Colors.red.shade800,
+            ),
+          );
+          return;
+        }
+      }
       final satelParts = ref.read(satelPartitionsDraftProvider);
       String? satelWarn;
       if (satelParts != null) {
@@ -10540,11 +10564,19 @@ class _SatelConnectionCardState extends ConsumerState<_SatelConnectionCard> {
     super.dispose();
   }
 
+  void _publishDraft() {
+    final port = int.tryParse(_portCtrl.text.trim()) ?? 7094;
+    ref.read(satelConnectionDraftProvider.notifier).set(
+          SatelConnectionDraft(host: _hostCtrl.text.trim(), port: port),
+        );
+  }
+
   void _fillFrom(SatelServiceConfig? cfg) {
     if (_loaded) return;
     _hostCtrl.text = cfg?.host ?? '';
     _portCtrl.text = '${cfg?.port ?? 7094}';
     _loaded = true;
+    _publishDraft();
   }
 
   Future<void> _save() async {
@@ -10569,10 +10601,11 @@ class _SatelConnectionCardState extends ConsumerState<_SatelConnectionCard> {
       _error = null;
       _success = null;
     });
+    _publishDraft();
     final result = await saveSatelConnection(
       host: host,
       port: port,
-      token: ref.read(authProvider).token,
+      token: ref.read(satelSessionTokenProvider),
     );
     if (!mounted) return;
     setState(() {
@@ -10618,6 +10651,7 @@ class _SatelConnectionCardState extends ConsumerState<_SatelConnectionCard> {
                     controller: _hostCtrl,
                     keyboardType: TextInputType.url,
                     decoration: luxeFilledDecoration(),
+                    onChanged: (_) => _publishDraft(),
                   ),
                 ],
               ),
@@ -10636,6 +10670,7 @@ class _SatelConnectionCardState extends ConsumerState<_SatelConnectionCard> {
                       FilteringTextInputFormatter.digitsOnly,
                     ],
                     decoration: luxeFilledDecoration(),
+                    onChanged: (_) => _publishDraft(),
                   ),
                 ],
               ),
@@ -10688,7 +10723,7 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
       _ok = null;
     });
     final result =
-        await discoverSatelPanel(token: ref.read(authProvider).token);
+        await discoverSatelPanel(token: ref.read(satelSessionTokenProvider));
     if (!mounted) return;
     if (!result.ok || result.data == null) {
       setState(() {
@@ -10940,7 +10975,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
       _error = null;
       _info = null;
     });
-    final token = ref.read(authProvider).token;
+    final token = ref.read(satelSessionTokenProvider);
     // Flush TextFields first — knoptekst must not be what gets persisted as name.
     final snapshot = _flushEditors();
     setState(() => _local = snapshot);
@@ -11630,7 +11665,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
     _publishDraft();
     final result = await saveSatelZones(
       _local!,
-      token: ref.read(authProvider).token,
+      token: ref.read(satelSessionTokenProvider),
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -11938,7 +11973,7 @@ class _SatelEncryptionCardState extends ConsumerState<_SatelEncryptionCard> {
     setState(() { _saving = true; _error = null; _success = null; });
     final result = await saveSatelEncryptionKey(
       key,
-      token: ref.read(authProvider).token,
+      token: ref.read(satelSessionTokenProvider),
     );
     if (!mounted) return;
     setState(() {

@@ -17,6 +17,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart'; // authProvider, apiBase
 import 'demo/demo_session.dart';
+import 'installer/installer_auth.dart';
+
+/// Customer JWT if present, else installer-app JWT.
+/// Satel UI lives in both the customer “Technische configuratie” and the
+/// standalone installer — using only [authProvider] silently fails saves there.
+final satelSessionTokenProvider = Provider<String?>((ref) {
+  final customer = ref.watch(authProvider).token;
+  if (customer != null && customer.isNotEmpty) return customer;
+  final installer = ref.watch(installerAuthProvider).token;
+  if (installer != null && installer.isNotEmpty) return installer;
+  return null;
+});
+
+/// Live ETHM host/port from the connection editors (for header Opslaan).
+class SatelConnectionDraft {
+  const SatelConnectionDraft({required this.host, required this.port});
+  final String host;
+  final int port;
+}
+
+class _SatelConnectionDraftNotifier extends Notifier<SatelConnectionDraft?> {
+  @override
+  SatelConnectionDraft? build() => null;
+
+  void set(SatelConnectionDraft? value) => state = value;
+}
+
+final satelConnectionDraftProvider =
+    NotifierProvider<_SatelConnectionDraftNotifier, SatelConnectionDraft?>(
+  _SatelConnectionDraftNotifier.new,
+);
 
 // ---------------------------------------------------------------------------
 // Base URL
@@ -930,7 +961,7 @@ class _SatelMainConfig {
 /// Failures throw (do not invent empty partitions) so Herladen can surface
 /// a real error instead of silently wiping the editor.
 final satelMainConfigProvider = FutureProvider<_SatelMainConfig>((ref) async {
-  final token = ref.watch(authProvider).token;
+  final token = ref.watch(satelSessionTokenProvider);
   if (token == null || token.isEmpty) {
     return const _SatelMainConfig(enabled: false, partitions: []);
   }
@@ -991,7 +1022,7 @@ final satelEnabledProvider =
 class SatelEnabledNotifier extends AsyncNotifier<bool> {
   @override
   Future<bool> build() async {
-    final token = ref.watch(authProvider).token;
+    final token = ref.watch(satelSessionTokenProvider);
     if (token == null) return false;
     if (isDemoToken(token)) return true;
     try {
@@ -1014,7 +1045,7 @@ class SatelEnabledNotifier extends AsyncNotifier<bool> {
     state = AsyncValue.data(value);
     // Persist to backend and refresh the shared config cache.
     final result = await _patchSatelMainConfig(
-        enabled: value, token: ref.read(authProvider).token);
+        enabled: value, token: ref.read(satelSessionTokenProvider));
     if (!result.ok) {
       // Revert optimistic flip when house.json write failed.
       state = AsyncValue.data(!value);
@@ -1090,7 +1121,7 @@ class _SatelStatusNotifier extends Notifier<SatelStatus> {
   @override
   SatelStatus build() {
     final enabled = ref.watch(satelEnabledProvider).value ?? false;
-    final token   = ref.watch(authProvider).token;
+    final token   = ref.watch(satelSessionTokenProvider);
 
     // Cancel any running poll immediately (before deciding whether to restart).
     _pollTimer?.cancel();
@@ -1129,7 +1160,7 @@ class _SatelStatusNotifier extends Notifier<SatelStatus> {
   }
 
   /// Force one status fetch (e.g. right after arm/disarm).
-  Future<void> refresh() => _poll(ref.read(authProvider).token);
+  Future<void> refresh() => _poll(ref.read(satelSessionTokenProvider));
 
   Future<void> _poll(String? token) async {
     try {
@@ -1267,7 +1298,7 @@ const _kCachedPartitionsKey = 'satel_partitions_v1';
 /// Priority: (1) Satel Python service  (2) main backend house.json  (3) local cache.
 final satelServiceConfigProvider =
     FutureProvider<SatelServiceConfig?>((ref) async {
-  final token = ref.watch(authProvider).token;
+  final token = ref.watch(satelSessionTokenProvider);
   if (isDemoToken(token)) {
     return const SatelServiceConfig(
       host: '',
