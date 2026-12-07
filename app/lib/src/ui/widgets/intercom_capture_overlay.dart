@@ -159,6 +159,11 @@ class _CaptureGallerySheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final captures = ref.watch(intercomCapturesProvider(intercomId));
+    // Zelfde verhouding als het live intercombeeld — geen vaste 4:3-crop.
+    final aspect = ref.watch(intercomInfoProvider(intercomId)).maybeWhen(
+          data: (i) => i.aspectRatio,
+          orElse: () => 16 / 9,
+        );
     final fmt = DateFormat('d MMM yyyy  HH:mm:ss');
 
     return DraggableScrollableSheet(
@@ -250,7 +255,7 @@ class _CaptureGallerySheet extends ConsumerWidget {
                             ClipRRect(
                               borderRadius: BorderRadius.circular(14),
                               child: AspectRatio(
-                                aspectRatio: 4 / 3,
+                                aspectRatio: aspect,
                                 child: ColoredBox(
                                   color: Colors.black,
                                   child: _AuthJpeg(

@@ -7,7 +7,7 @@ from pathlib import Path
 DART = Path("app/lib/src/demo/demo_house_json.dart")
 LIGHT_TYPES = {"light_dimmer", "light_switch", "rgbw_ww", "rgbw", "light"}
 OUTDOOR_HINTS = ("tuin", "terras", "buiten")
-WELCOME_ROOMS = {"woonkamer", "hal", "woonruimte"}
+WELCOME_ROOMS = {"woonkamer", "hal", "woonruimte", "keuken"}
 
 
 def is_outdoor(room_name: str) -> bool:
@@ -61,7 +61,7 @@ def collect_lights(cfg: dict):
                             {
                                 "ga": dim,
                                 "role": "dim_value",
-                                "value": 40,
+                                "value": 35,
                                 "delayMs": 150,
                             }
                         )
@@ -150,15 +150,14 @@ def main():
         else:
             leave_deduped.append(a)
 
+    kitchen_sonos = "dev-4b797c10-5a6b-4d19-b64f-99bbdf756c5a"
     media_play = [
         {"deviceId": "dev-living-sonos", "kind": "volume", "value": 18},
         {"deviceId": "dev-living-sonos", "kind": "mute", "muted": False},
         {"deviceId": "dev-living-sonos", "kind": "transport", "action": "play"},
-        {
-            "deviceId": "dev-4b797c10-5a6b-4d19-b64f-99bbdf756c5a",
-            "kind": "transport",
-            "action": "stop",
-        },
+        {"deviceId": kitchen_sonos, "kind": "volume", "value": 14},
+        {"deviceId": kitchen_sonos, "kind": "mute", "muted": False},
+        {"deviceId": kitchen_sonos, "kind": "transport", "action": "play"},
     ]
     media_stop = [
         {"deviceId": "dev-living-sonos", "kind": "transport", "action": "stop"},
