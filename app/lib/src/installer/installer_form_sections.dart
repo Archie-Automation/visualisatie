@@ -2824,9 +2824,8 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
           const SizedBox(height: 8),
           for (var i = 0; i < modeOptions.length; i++)
             _AcModeOptionEditor(
-              key: ValueKey(
-                'ac-${widget.device['id']}-mode-$i-${modeOptions[i]['value']}',
-              ),
+              // Geen value in de key — anders verdwijnt focus na elke toets.
+              key: ValueKey('ac-${widget.device['id']}-mode-$i'),
               option: modeOptions[i],
               index: i,
               visible: acModeVisible(
@@ -2931,9 +2930,8 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
                   const SizedBox(height: 8),
                   for (var i = 0; i < fanOptions.length; i++)
                     _AcFanOptionEditor(
-                      key: ValueKey(
-                        'ac-${widget.device['id']}-fan-$i-${fanOptions[i]['value']}',
-                      ),
+                      // Geen value in de key — anders verdwijnt focus na elke toets.
+                      key: ValueKey('ac-${widget.device['id']}-fan-$i'),
                       option: fanOptions[i],
                       index: i,
                       onChanged: _notify,

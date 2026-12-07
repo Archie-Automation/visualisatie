@@ -280,7 +280,7 @@ const STATUS_RE =
 
 /** Known trailing object-name tokens (single token forms), for stripping. */
 const OBJECT_TOKEN_RE =
-  /^(aan\/uit|aan|uit|schakelen|schakeling|dimmen|dim|dimwaarde|dimwaarden|waarde|helderheid|absoluut|status|terugmelding|melding|feedback|op\/neer|op|neer|omhoog|omlaag|omhoog\/omlaag|jaloezie|jalouzie|rolluik|zonwering|screen|stop|step|stap|stop\/step|positie|positiewaarde|hoogte|pos|lamel|lamellen|lamelstand|slat|kanteling|setpoint|gewenst|gewenste|streeftemperatuur|soll|gemeten|actueel|actuele|temperatuur|ist|rood|groen|blauw|wit|warmwit|koudwit|kleur|r|g|b|w|ww|cw|on\/off|on|off|switch|value|brightness|dimming|position|height|up|down|tilt|red|green|blue|white|warmwhite|coolwhite|colour|color|desired|target|temperature|mode|measured|actual|current|state|ein|aus|ein\/aus|schalten|wert|helligkeit|h[oö]he|hoch|runter|stopp|schritt|lamelle|wende|rot|gr[uü]n|blau|wei[sß]|warmwei[sß]|kaltwei[sß]|modus|wunsch|raumtemperatur)$/i;
+  /^(aan\/uit|aan|uit|schakelen|schakeling|dimmen|dim|dimwaarde|dimwaarden|waarde|helderheid|absoluut|precise|luminosity|status|terugmelding|melding|feedback|op\/neer|op|neer|omhoog|omlaag|omhoog\/omlaag|jaloezie|jalouzie|rolluik|zonwering|screen|stop|step|stap|stop\/step|positie|positiewaarde|hoogte|pos|lamel|lamellen|lamelstand|slat|kanteling|setpoint|gewenst|gewenste|streeftemperatuur|soll|gemeten|actueel|actuele|temperatuur|ist|rood|groen|blauw|wit|warmwit|koudwit|kleur|r|g|b|w|ww|cw|\[w\]|\[c\]|on\/off|on|off|switch|value|brightness|dimming|position|height|up|down|tilt|red|green|blue|white|warmwhite|coolwhite|colour|color|desired|target|temperature|mode|measured|actual|current|state|ein|aus|ein\/aus|schalten|wert|helligkeit|h[oö]he|hoch|runter|stopp|schritt|lamelle|wende|rot|gr[uü]n|blau|wei[sß]|warmwei[sß]|kaltwei[sß]|modus|wunsch|raumtemperatur)$/i;
 
 /** A switch/output code. Two real-world shapes:
  *   - digit-first (Archie lighting):  1b, 4ab, 1e2, 6am1, 8bu4, 2s1, 3aa
@@ -325,9 +325,19 @@ interface Classified {
 }
 
 function matchRgbChannel(t: string): string | null {
-  if (/(warmwit|warm wit|warmwhite|warm white|warmwei[sß]|\bww\b)/i.test(t))
+  // Zennio Lumento WHITE uses "[W] Precise dimming" / "[C] Precise dimming"
+  // (Warm / Cool). Match bracket tags before bare \bw\b (plain white).
+  if (
+    /(\[w\]|warmwit|warm[\s_-]?wit|warmwhite|warm[\s_-]?white|warmwei[sß]|\bww\b)/i.test(
+      t
+    )
+  )
     return "ww";
-  if (/(koudwit|koud wit|coolwhite|cool white|kaltwei[sß]|\bcw\b)/i.test(t))
+  if (
+    /(\[c\]|koudwit|koud[\s_-]?wit|coolwhite|cool[\s_-]?white|kaltwei[sß]|\bcw\b)/i.test(
+      t
+    )
+  )
     return "cw";
   if (/(\brood\b|\bred\b|\brot\b|\br\b)/i.test(t)) return "r";
   if (/(\bgroen\b|\bgreen\b|\bgr[uü]n\b|\bg\b)/i.test(t)) return "g";
@@ -353,7 +363,7 @@ function classify(
   // Relative dimming (DPT 3.007): marks dimmer, no stored GA slot.
   if (dpt?.main === 3) return { gaKey: "", cat: "dim" };
 
-  // Absolute 8-bit value: dim brightness or shade position — text decides.
+  // Absolute 8-bit value: RGB/CCT channel, shade position, or dim — text decides.
   if (dpt?.main === 5) {
     if (/(lamel|slat|kantel|tilt|lamelle|wende)/.test(t))
       return { gaKey: isStatus ? "slat_status" : "slat", cat: "shade" };
@@ -361,6 +371,10 @@ function classify(
       return { gaKey: isStatus ? "position_status" : "position", cat: "shade" };
     if (/(stop|step|stap|stopp|schritt)/.test(t) && !/(waarde|value|wert)/.test(t))
       return { gaKey: "stop_step", cat: "shade" };
+    // Colour / tunable-white channels (e.g. Lumento [W]/[C] Precise dimming)
+    // before falling back to a plain dimmer brightness slot.
+    const rgb = matchRgbChannel(t);
+    if (rgb) return { gaKey: rgb, cat: "rgb" };
     return { gaKey: isStatus ? "dim_status" : "dim_value", cat: "dim" };
   }
 
@@ -721,8 +735,16 @@ function buildDevice(
       return { id, name, type, ga };
     case "light_dimmer":
       return { id, name, type, ga };
-    case "rgbw_ww":
-      return { id, name, type, rgbwWw: { mode: "channels" }, ga };
+    case "rgbw_ww": {
+      const cctOnly = !!(ga["ww"] && ga["cw"] && !ga["r"] && !ga["g"] && !ga["b"]);
+      return {
+        id,
+        name,
+        type,
+        rgbwWw: { mode: cctOnly ? "tunable_white" : "channels" },
+        ga,
+      };
+    }
     case "shading":
       return { id, name, type, subtype: subtype ?? "blind", ga };
     case "climate":

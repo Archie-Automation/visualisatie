@@ -90,3 +90,52 @@ test("two DPT1 without status keyword: lower address = set, higher = status", ()
   assert.equal(ga["switch"], "2/0/5");
   assert.equal(ga["switch_status"], "2/0/6");
 });
+
+test("Lumento WHITE [W]/[C] Precise dimming → rgbw_ww tunable_white", () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<GroupAddress-Export>
+  <GroupRange Name="Verlichting">
+    <GroupRange Name="Slaapkamer">
+      <GroupAddress Name="Koof [W] Precise Dimming" Address="3/1/10" DPTs="DPST-5-1" />
+      <GroupAddress Name="Koof [C] Precise Dimming" Address="3/1/11" DPTs="DPST-5-1" />
+      <GroupAddress Name="Koof On/Off" Address="3/1/12" DPTs="DPST-1-1" />
+    </GroupRange>
+  </GroupRange>
+</GroupAddress-Export>`;
+  const r = parseKnxExport(xml);
+  const rooms = r.floors.flatMap((f) => f.rooms);
+  const room = rooms.find((x) => /slaapkamer/i.test(x.name));
+  assert.ok(room, "slaapkamer room");
+  const cct = room!.devices.find((d) => d["type"] === "rgbw_ww");
+  assert.ok(cct, "expected rgbw_ww from WW/CW channels");
+  const ga = cct!["ga"] as Record<string, string>;
+  assert.equal(ga["ww"], "3/1/10");
+  assert.equal(ga["cw"], "3/1/11");
+  const cfg = cct!["rgbwWw"] as { mode: string };
+  assert.equal(cfg.mode, "tunable_white");
+  assert.ok(
+    r.review.rgbwGroups.some((x) => /ww\/cw|cw\/ww/i.test(x.reason) || x.reason.includes("ww")),
+    `expected rgbw review entry, got ${JSON.stringify(r.review.rgbwGroups)}`
+  );
+});
+
+test("warmwit/koudwit DPT5 still clusters as tunable_white", () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<GroupAddress-Export>
+  <GroupRange Name="Verlichting">
+    <GroupRange Name="Badkamer">
+      <GroupAddress Name="Spiegel warmwit" Address="4/2/1" DPTs="DPST-5-1" />
+      <GroupAddress Name="Spiegel koudwit" Address="4/2/2" DPTs="DPST-5-1" />
+    </GroupRange>
+  </GroupRange>
+</GroupAddress-Export>`;
+  const r = parseKnxExport(xml);
+  const room = r.floors.flatMap((f) => f.rooms).find((x) => /badkamer/i.test(x.name));
+  assert.ok(room);
+  const cct = room!.devices.find((d) => d["type"] === "rgbw_ww");
+  assert.ok(cct);
+  const ga = cct!["ga"] as Record<string, string>;
+  assert.equal(ga["ww"], "4/2/1");
+  assert.equal(ga["cw"], "4/2/2");
+  assert.equal((cct!["rgbwWw"] as { mode: string }).mode, "tunable_white");
+});
