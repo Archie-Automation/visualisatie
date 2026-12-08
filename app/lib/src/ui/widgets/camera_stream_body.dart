@@ -133,8 +133,8 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
       live = const SizedBox.shrink();
     }
 
-    // Still meteen (en die zet de stage-aspect), live eroverheen zonder
-    // de maat opnieuw te wijzigen zodra WebRTC/HLS pixels heeft.
+    // Still één keer als poster (geen 10s-poll: dat trekt mee aan de RTSP-
+    // sessie en voelt als lage FPS). Live WebRTC/HLS eroverheen.
     final picture = Stack(
       fit: StackFit.expand,
       children: [
@@ -146,6 +146,7 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
           showLiveBadge: false,
           radius: 0,
           kind: widget.snapshotKind,
+          refresh: const Duration(days: 365),
           onIntrinsicAspect: widget.onIntrinsicAspect,
         ),
         live,

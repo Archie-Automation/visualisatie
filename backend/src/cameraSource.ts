@@ -55,7 +55,9 @@ export function resolveCameraLiveOptions(
     profile,
     videoOnly,
     useFfmpeg,
-    transcodeH264: forceH264 || useFfmpeg
+    // Alleen écht hercoderen bij H.265. NVR via ffmpeg met `#video=copy`
+    // demuxt zonder libx264 — anders daalt de FPS onder load.
+    transcodeH264: forceH264
   };
 }
 
