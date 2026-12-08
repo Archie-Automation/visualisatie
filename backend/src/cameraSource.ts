@@ -40,8 +40,12 @@ export function resolveCameraLiveOptions(
 
   let useFfmpeg: boolean;
   if (forceH264) useFfmpeg = true;
-  else if (cam.go2rtcFfmpeg === true) useFfmpeg = true;
   else if (cam.go2rtcFfmpeg === false) useFfmpeg = false;
+  else if (cam.go2rtcFfmpeg === true) {
+    // NVR: ffmpeg-demux helpt. Synology/direct: native is sneller; "forceer
+    // FFmpeg" bleef vaak per ongeluk aan na een oude Synology-URL.
+    useFfmpeg = profile === "nvr_recorder";
+  }
   // Synology SS already serves H.264; native passthrough is faster and avoids
   // ffmpeg choking on high-res streams (e.g. 2560x1920 @ 30 fps on Sms=8).
   else useFfmpeg = profile === "nvr_recorder";

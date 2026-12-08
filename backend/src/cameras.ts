@@ -436,9 +436,13 @@ export function decorateCameraRtspUrl(raw: string, cam: CameraConfig): string {
   const opts = resolveCameraLiveOptions(cam, u);
 
   if (!opts.useFfmpeg) {
+    // Native passthrough: Synology én directe IP-camera's. Timeout voorkomt
+    // dat go2rtc een dode RTSP-sessie vasthoudt na netwerk-/camera-hiccups.
     const frags: string[] = [];
     if (opts.videoOnly) frags.push("media=video");
-    if (detectCameraSourceProfile(u) === "synology_ss") frags.push("timeout=30");
+    frags.push("timeout=30");
+    // Directe camera's: TCP is betrouwbaarder over WiFi/switches dan UDP.
+    if (detectCameraSourceProfile(u) === "direct_camera") frags.push("rtsp=tcp");
     if (cam.go2rtcBackchannel0 === true) frags.push("backchannel=0");
     return appendGo2rtcFragments(u, frags);
   }

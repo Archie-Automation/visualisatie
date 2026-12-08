@@ -9197,7 +9197,19 @@ class _CameraInstallerSectionState extends ConsumerState<_CameraInstallerSection
         _BoundStrField(
           'rtsp',
           m,
-          widget.onChanged,
+          () {
+            // Directe camera-URL: oude "Forceer FFmpeg" (vaak van Synology)
+            // uitzetten, anders blijft ffmpeg: op de stream hangen.
+            final url = '${m['rtsp'] ?? ''}'.trim().toLowerCase();
+            final syno = url.contains('syno:') && url.contains('/sms=');
+            final nvr = url.contains('/streaming/channels/') ||
+                url.contains('/cam/realmonitor') ||
+                url.contains('/streaming/tracks/');
+            if (!syno && !nvr && m['codec'] != 'h265') {
+              m.remove('go2rtcFfmpeg');
+            }
+            widget.onChanged();
+          },
           labelOverride: 'Stream-URL',
           maxLines: 3,
           hintText: 'rtsp://gebruiker:wachtwoord@192.168.1.10:554/stream',
@@ -9399,8 +9411,8 @@ class _RtspDeviceExtra extends StatelessWidget {
               children: [
                 LuxeSwitchRow(
           title: 'Forceer FFmpeg voor live',
-          subtitle: 
-                      'Transcodeert naar H.264 met korte GOP — vloeiender op tablets',
+          subtitle:
+              'Alleen nuttig bij NVR-URL’s. Directe camera’s en Synology gaan native (sneller).',
           value: m['go2rtcFfmpeg'] == true,
           onChanged: (v) {
                     if (v) {
