@@ -1306,9 +1306,45 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
   bool get _hasWw => device.ga['ww'] != null;
   bool get _hasCw => device.ga['cw'] != null;
   bool get _hasTw =>
-      entry.mode == 'tunable_white' || _hasWw || _hasCw;
+      entry.mode == 'tunable_white' ||
+      _hasWw ||
+      _hasCw ||
+      device.ga['cct'] != null ||
+      device.ga['kelvin'] != null ||
+      device.ga['kelvin_u16'] != null;
   bool get _compositeAsRgb =>
       entry.mode == 'composite' && entry.composite.length >= 3;
+
+  String get _twControl {
+    final raw = device.raw['rgbwWw'];
+    if (raw is Map && raw['twControl'] is String) {
+      final tw = raw['twControl'] as String;
+      if (tw == 'ww_cw' ||
+          tw == 'cct_percent' ||
+          tw == 'kelvin' ||
+          tw == 'kelvin_u16') {
+        return tw;
+      }
+    }
+    if (_hasWw || _hasCw) return 'ww_cw';
+    if (device.ga['cct'] != null) return 'cct_percent';
+    if (device.ga['kelvin_u16'] != null) return 'kelvin_u16';
+    return 'kelvin';
+  }
+
+  (int, int) get _kelvinEnds {
+    final raw = device.raw['rgbwWw'];
+    var min = 2200;
+    var max = 6500;
+    if (raw is Map) {
+      final stored = raw['kelvinMin'];
+      if (stored is num && stored.toInt() != 2700) min = stored.toInt();
+      final mx = raw['kelvinMax'];
+      if (mx is num) max = mx.toInt();
+    }
+    if (max <= min) max = min + 1;
+    return (min, max);
+  }
 
   @override
   void initState() {
@@ -1332,18 +1368,48 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
 
     int ch(String k) => entry.channels[k] ?? 0;
     int r = 0, g = 0, b = 0;
-    if (entry.mode == 'channels') {
+    if (entry.mode == 'channels' || entry.mode == 'tunable_white') {
       r = ch('r');
       g = ch('g');
       b = ch('b');
       _white = ch('w').toDouble();
-      final ww = ch('ww');
-      final cw = ch('cw');
-      final sum = ww + cw;
-      if (sum > 0) {
-        _warmCool = cw / sum;
-        _val = (sum / 255).clamp(0.0, 1.0);
-        if (!_hasRgb) _rgbMode = false;
+      if (entry.mode == 'tunable_white') {
+        _rgbMode = false;
+        final tw = _twControl;
+        if (tw == 'ww_cw') {
+          final ww = ch('ww');
+          final cw = ch('cw');
+          final sum = ww + cw;
+          if (sum > 0) {
+            _warmCool = cw / sum;
+            _val = (sum / 255).clamp(0.0, 1.0);
+          } else {
+            _val = 0.7;
+          }
+        } else if (tw == 'cct_percent') {
+          final bright = ch('bright');
+          _val = (bright > 100 ? bright / 255.0 : bright / 100.0).clamp(0.0, 1.0);
+          _warmCool = (ch('cct') / 100.0).clamp(0.0, 1.0);
+        } else {
+          final bright = ch('bright');
+          _val = (bright / 255.0).clamp(0.0, 1.0);
+          if (_val <= 0) _val = 0.7;
+          final ends = _kelvinEnds;
+          final k = ch(tw == 'kelvin_u16' ? 'kelvin_u16' : 'kelvin');
+          if (k > 0) {
+            _warmCool =
+                ((k - ends.$1) / (ends.$2 - ends.$1)).clamp(0.0, 1.0);
+          }
+        }
+      } else {
+        final ww = ch('ww');
+        final cw = ch('cw');
+        final sum = ww + cw;
+        if (sum > 0) {
+          _warmCool = cw / sum;
+          _val = (sum / 255).clamp(0.0, 1.0);
+          if (!_hasRgb) _rgbMode = false;
+        }
       }
     } else if (entry.mode == 'composite' && entry.composite.length >= 3) {
       r = entry.composite[0];
@@ -1355,16 +1421,20 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
       b = entry.blue;
     }
 
-    if (r > 0 || g > 0 || b > 0) {
-      final hsv = HSVColor.fromColor(Color.fromARGB(255, r, g, b));
-      _hue = hsv.hue;
-      _sat = hsv.saturation;
-      _val = hsv.value.clamp(0.05, 1.0);
-      _rgbMode = true;
-    } else if (_rgbMode) {
-      _hue = 30;
-      _sat = 0.85;
-      _val = 0.7;
+    if (entry.mode != 'tunable_white') {
+      if (r > 0 || g > 0 || b > 0) {
+        final hsv = HSVColor.fromColor(Color.fromARGB(255, r, g, b));
+        _hue = hsv.hue;
+        _sat = hsv.saturation;
+        _val = hsv.value.clamp(0.05, 1.0);
+        _rgbMode = true;
+      } else if (_rgbMode) {
+        _hue = 30;
+        _sat = 0.85;
+        _val = 0.7;
+      } else if (_val <= 0) {
+        _val = 0.7;
+      }
     } else if (_val <= 0) {
       _val = 0.7;
     }
@@ -1427,10 +1497,27 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
     final warm = (bright - cool).clamp(0, 255);
     if (entry.mode == 'channels' || entry.mode == 'tunable_white') {
       final next = Map<String, int>.from(entry.channels);
-      if (device.ga['ww'] != null) next['ww'] = warm;
-      if (device.ga['cw'] != null) next['cw'] = cool;
-      if (device.ga['w'] != null && !_hasWw && !_hasCw) {
-        next['w'] = bright;
+      final tw =
+          entry.mode == 'tunable_white' ? _twControl : 'ww_cw';
+      if (tw == 'ww_cw') {
+        if (device.ga['ww'] != null) next['ww'] = warm;
+        if (device.ga['cw'] != null) next['cw'] = cool;
+        if (device.ga['w'] != null && !_hasWw && !_hasCw) {
+          next['w'] = bright;
+        }
+      } else if (tw == 'cct_percent') {
+        next['bright'] = bright;
+        next['cct'] = (_warmCool * 100).round().clamp(0, 100);
+      } else if (tw == 'kelvin_u16') {
+        final ends = _kelvinEnds;
+        next['bright'] = bright;
+        next['kelvin_u16'] =
+            (ends.$1 + _warmCool * (ends.$2 - ends.$1)).round();
+      } else {
+        final ends = _kelvinEnds;
+        next['bright'] = bright;
+        next['kelvin'] =
+            (ends.$1 + _warmCool * (ends.$2 - ends.$1)).round();
       }
       // Geen RGB in TW-modus: kanalen op 0 houden als ze bestaan.
       if (device.ga['r'] != null) next['r'] = 0;

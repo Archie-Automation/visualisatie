@@ -216,6 +216,9 @@ function coerceValue(a: SceneAction, cfg: HouseConfig): number | boolean {
     return clamp(Math.round(v), 0, 255);
   }
   if (a.role === "temperature") {
+    // Climate setpoints are °C (≈5–35). Tunable-white Kelvin GAs reuse
+    // the same DPT9 role with values like 2200–6500.
+    if (typeof v === "number" && v > 100) return clamp(Math.round(v), 1000, 20000);
     return clamp(v, 5, 35);
   }
   if (a.role === "setpoint") {

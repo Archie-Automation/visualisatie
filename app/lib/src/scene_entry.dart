@@ -126,12 +126,83 @@ String _rgbwWwMode(Device d) {
   return 'channels';
 }
 
+/// Matches backend `rgbw_ww.tunable_white` twControl inference.
+String _rgbwTwControl(Device d) {
+  final raw = d.raw['rgbwWw'];
+  if (raw is Map && raw['twControl'] is String) {
+    final tw = raw['twControl'] as String;
+    if (tw == 'ww_cw' ||
+        tw == 'cct_percent' ||
+        tw == 'kelvin' ||
+        tw == 'kelvin_u16') {
+      return tw;
+    }
+  }
+  final ga = d.ga;
+  if (ga['ww'] != null || ga['cw'] != null) return 'ww_cw';
+  if (ga['cct'] != null) return 'cct_percent';
+  if (ga['kelvin_u16'] != null) return 'kelvin_u16';
+  return 'kelvin';
+}
+
+({int min, int max}) _rgbwKelvinEnds(Device d) {
+  final raw = d.raw['rgbwWw'];
+  int min = 2200;
+  int max = 6500;
+  if (raw is Map) {
+    final stored = raw['kelvinMin'];
+    if (stored is num && stored.toInt() != 2700) {
+      min = stored.toInt();
+    }
+    final mx = raw['kelvinMax'];
+    if (mx is num) max = mx.toInt();
+  }
+  if (max <= min) max = min + 1;
+  return (min: min, max: max);
+}
+
+bool _rgbwChannelScalePercent(Device d) {
+  final raw = d.raw['rgbwWw'];
+  return raw is Map && raw['channelScale'] == 'percent';
+}
+
 int _rgbwWwPayloadBytes(Device d) {
   final raw = d.raw['rgbwWw'];
   if (raw is Map && raw['payloadBytes'] is num) {
     return (raw['payloadBytes'] as num).toInt().clamp(1, 14);
   }
   return 14;
+}
+
+Map<String, int> _rgbwDefaultTwChannels(Device d) {
+  final tw = _rgbwTwControl(d);
+  final ends = _rgbwKelvinEnds(d);
+  final midK = ((ends.min + ends.max) / 2).round();
+  switch (tw) {
+    case 'ww_cw':
+      return {
+        if (d.ga['ww'] != null) 'ww': 128,
+        if (d.ga['cw'] != null) 'cw': 64,
+        if (d.ga['w'] != null && d.ga['ww'] == null && d.ga['cw'] == null)
+          'w': 180,
+      };
+    case 'cct_percent':
+      return {
+        'bright': 180,
+        'cct': 35,
+      };
+    case 'kelvin_u16':
+      return {
+        'bright': 180,
+        'kelvin_u16': midK,
+      };
+    case 'kelvin':
+    default:
+      return {
+        'bright': 180,
+        'kelvin': midK,
+      };
+  }
 }
 
 /// Friendly per-device configuration inside a scene draft.
@@ -758,11 +829,102 @@ class RgbwWwEntry extends SceneEntry {
   List<SceneAction> toActions() {
     final out = <SceneAction>[];
     if (mode == 'channels') {
+      final asPercent = _rgbwChannelScalePercent(device);
       for (final k in _rgbwSceneChannelOrder) {
         final ga = device.ga[k];
         if (ga == null) continue;
         final v = channels[k] ?? 0;
-        out.add(SceneAction(ga: ga, role: SceneRole.byte, value: v.clamp(0, 255)));
+        if (asPercent) {
+          final pct = v > 100 ? ((v / 255) * 100).round() : v;
+          out.add(SceneAction(
+            ga: ga,
+            role: SceneRole.percent,
+            value: pct.clamp(0, 100),
+          ));
+        } else {
+          out.add(SceneAction(
+            ga: ga,
+            role: SceneRole.byte,
+            value: v.clamp(0, 255),
+          ));
+        }
+      }
+      return applyEntryDelay(out, delayMs);
+    }
+    if (mode == 'tunable_white') {
+      final tw = _rgbwTwControl(device);
+      if (tw == 'ww_cw') {
+        for (final k in const ['ww', 'cw', 'w']) {
+          final ga = device.ga[k];
+          if (ga == null) continue;
+          final v = channels[k] ?? 0;
+          out.add(SceneAction(
+            ga: ga,
+            role: SceneRole.byte,
+            value: v.clamp(0, 255),
+          ));
+        }
+      } else if (tw == 'cct_percent') {
+        final brightGa = device.ga['dim_value'] ?? device.ga['bright'];
+        if (brightGa != null) {
+          final b = channels['bright'] ?? channels['dim_value'] ?? 0;
+          final pct = b > 100 ? ((b / 255) * 100).round() : b;
+          out.add(SceneAction(
+            ga: brightGa,
+            role: SceneRole.percent,
+            value: pct.clamp(0, 100),
+          ));
+        }
+        final cctGa = device.ga['cct'];
+        if (cctGa != null) {
+          final c = channels['cct'] ?? 0;
+          final pct = c > 100 ? ((c / 255) * 100).round() : c;
+          out.add(SceneAction(
+            ga: cctGa,
+            role: SceneRole.percent,
+            value: pct.clamp(0, 100),
+          ));
+        }
+      } else if (tw == 'kelvin_u16') {
+        final brightGa = device.ga['dim_value'] ?? device.ga['bright'];
+        if (brightGa != null) {
+          final b = channels['bright'] ?? 0;
+          final pct = b > 100 ? ((b / 255) * 100).round() : b;
+          out.add(SceneAction(
+            ga: brightGa,
+            role: SceneRole.percent,
+            value: pct.clamp(0, 100),
+          ));
+        }
+        final kGa = device.ga['kelvin_u16'];
+        if (kGa != null) {
+          final k = (channels['kelvin_u16'] ?? channels['kelvin'] ?? 4000)
+              .clamp(1000, 20000);
+          // DPT 7.600: 2-byte big-endian Kelvin.
+          out.add(SceneAction(
+            ga: kGa,
+            role: SceneRole.rawBytes,
+            value: [(k >> 8) & 0xff, k & 0xff],
+          ));
+        }
+      } else {
+        // kelvin (DPT 9.001) — bright as 0–255 via byte, kelvin as temperature.
+        final brightGa = device.ga['bright'];
+        if (brightGa != null) {
+          out.add(SceneAction(
+            ga: brightGa,
+            role: SceneRole.byte,
+            value: (channels['bright'] ?? 0).clamp(0, 255),
+          ));
+        }
+        final kGa = device.ga['kelvin'];
+        if (kGa != null) {
+          out.add(SceneAction(
+            ga: kGa,
+            role: SceneRole.temperature,
+            value: (channels['kelvin'] ?? 4000).clamp(1000, 20000),
+          ));
+        }
       }
       return applyEntryDelay(out, delayMs);
     }
@@ -800,6 +962,42 @@ class RgbwWwEntry extends SceneEntry {
       }
       return RgbwWwEntry(device: device, mode: m, channels: ch, delayMs: delayMs);
     }
+    if (m == 'tunable_white') {
+      final tw = _rgbwTwControl(device);
+      final ch = Map<String, int>.from(_rgbwDefaultTwChannels(device));
+      int? read(String? ga) {
+        if (ga == null) return null;
+        final v = bus.values[ga];
+        return v is num ? v.toInt() : null;
+      }
+
+      if (tw == 'ww_cw') {
+        for (final k in const ['ww', 'cw', 'w']) {
+          final v = read(device.ga[k]);
+          if (v != null) ch[k] = v.clamp(0, 255);
+        }
+      } else if (tw == 'cct_percent') {
+        final b = read(device.ga['dim_value'] ?? device.ga['bright']);
+        if (b != null) {
+          ch['bright'] = b <= 100 ? ((b / 100) * 255).round() : b.clamp(0, 255);
+        }
+        final c = read(device.ga['cct']);
+        if (c != null) ch['cct'] = c.clamp(0, 100);
+      } else if (tw == 'kelvin_u16') {
+        final b = read(device.ga['dim_value'] ?? device.ga['bright']);
+        if (b != null) {
+          ch['bright'] = b <= 100 ? ((b / 100) * 255).round() : b.clamp(0, 255);
+        }
+        final k = read(device.ga['kelvin_u16']);
+        if (k != null) ch['kelvin_u16'] = k.clamp(1000, 20000);
+      } else {
+        final b = read(device.ga['bright']);
+        if (b != null) ch['bright'] = b.clamp(0, 255);
+        final k = read(device.ga['kelvin']);
+        if (k != null) ch['kelvin'] = k.round().clamp(1000, 20000);
+      }
+      return RgbwWwEntry(device: device, mode: m, channels: ch, delayMs: delayMs);
+    }
     if (m == 'composite') {
       final n = _rgbwWwPayloadBytes(device);
       return RgbwWwEntry(
@@ -829,9 +1027,27 @@ class RgbwWwEntry extends SceneEntry {
   @override
   String summary() {
     String base;
-    if (mode == 'channels') {
+    if (mode == 'channels' || mode == 'tunable_white') {
       if (channels.isEmpty) {
         base = '—';
+      } else if (mode == 'tunable_white') {
+        final tw = _rgbwTwControl(device);
+        if (tw == 'ww_cw') {
+          base =
+              'WW ${channels['ww'] ?? 0} · CW ${channels['cw'] ?? 0}';
+        } else if (tw == 'cct_percent') {
+          final b = channels['bright'] ?? 0;
+          final pct = b > 100 ? ((b / 255) * 100).round() : b;
+          base = '$pct% · CCT ${channels['cct'] ?? 0}%';
+        } else if (tw == 'kelvin_u16') {
+          final b = channels['bright'] ?? 0;
+          final pct = b > 100 ? ((b / 255) * 100).round() : b;
+          base = '$pct% · ${channels['kelvin_u16'] ?? channels['kelvin'] ?? '—'} K';
+        } else {
+          final b = channels['bright'] ?? 0;
+          final pct = ((b / 255) * 100).round();
+          base = '$pct% · ${channels['kelvin'] ?? '—'} K';
+        }
       } else {
         base = channels.entries
             .map((e) => '${e.key.toUpperCase()}:${e.value}')
@@ -1069,6 +1285,13 @@ extension SceneEntryFactory on Device {
           }
           return RgbwWwEntry(device: this, mode: mode, channels: ch);
         }
+        if (mode == 'tunable_white') {
+          return RgbwWwEntry(
+            device: this,
+            mode: mode,
+            channels: _rgbwDefaultTwChannels(this),
+          );
+        }
         if (mode == 'composite') {
           final n = _rgbwWwPayloadBytes(this);
           return RgbwWwEntry(
@@ -1223,24 +1446,106 @@ SceneEntry? tryParseEntry(Device device, List<SceneAction> actions) {
       );
     case DeviceType.rgbwWw:
       final mode = _rgbwWwMode(device);
-      SceneAction? pickByte(String? ga_) {
+      SceneAction? pickRole(String? ga_, Set<SceneRole> roles) {
         if (ga_ == null) return null;
         for (final a in actions) {
-          if (a.ga == ga_ && a.role == SceneRole.byte) return a;
+          if (a.ga == ga_ && roles.contains(a.role)) return a;
         }
         return null;
       }
 
+      SceneAction? pickByte(String? ga_) =>
+          pickRole(ga_, {SceneRole.byte, SceneRole.percent});
+
       if (mode == 'channels') {
         final ch = <String, int>{};
         var any = false;
+        final asPercent = _rgbwChannelScalePercent(device);
         for (final k in _rgbwSceneChannelOrder) {
           final ga = device.ga[k];
           final a = pickByte(ga);
           if (a != null) {
             any = true;
             final v = a.value;
-            ch[k] = v is num ? v.toInt().clamp(0, 255) : 0;
+            final n = v is num ? v.toInt() : 0;
+            if (asPercent || a.role == SceneRole.percent) {
+              ch[k] = n <= 100 ? ((n / 100) * 255).round().clamp(0, 255) : n.clamp(0, 255);
+            } else {
+              ch[k] = n.clamp(0, 255);
+            }
+          }
+        }
+        if (!any) return null;
+        return RgbwWwEntry(device: device, mode: mode, channels: ch);
+      }
+      if (mode == 'tunable_white') {
+        final tw = _rgbwTwControl(device);
+        final ch = <String, int>{};
+        var any = false;
+        if (tw == 'ww_cw') {
+          for (final k in const ['ww', 'cw', 'w']) {
+            final a = pickByte(device.ga[k]);
+            if (a != null) {
+              any = true;
+              final v = a.value;
+              ch[k] = v is num ? v.toInt().clamp(0, 255) : 0;
+            }
+          }
+        } else if (tw == 'cct_percent') {
+          final brightGa = device.ga['dim_value'] ?? device.ga['bright'];
+          final bA = pickRole(brightGa, {SceneRole.percent, SceneRole.dimValue, SceneRole.byte});
+          final cA = pickRole(device.ga['cct'], {SceneRole.percent, SceneRole.byte});
+          if (bA != null) {
+            any = true;
+            final n = (bA.value is num) ? (bA.value as num).toInt() : 0;
+            ch['bright'] =
+                n <= 100 ? ((n / 100) * 255).round().clamp(0, 255) : n.clamp(0, 255);
+          }
+          if (cA != null) {
+            any = true;
+            final n = (cA.value is num) ? (cA.value as num).toInt() : 0;
+            ch['cct'] = n.clamp(0, 100);
+          }
+        } else if (tw == 'kelvin_u16') {
+          final brightGa = device.ga['dim_value'] ?? device.ga['bright'];
+          final bA = pickRole(brightGa, {SceneRole.percent, SceneRole.dimValue, SceneRole.byte});
+          if (bA != null) {
+            any = true;
+            final n = (bA.value is num) ? (bA.value as num).toInt() : 0;
+            ch['bright'] =
+                n <= 100 ? ((n / 100) * 255).round().clamp(0, 255) : n.clamp(0, 255);
+          }
+          final kGa = device.ga['kelvin_u16'];
+          if (kGa != null) {
+            for (final a in actions) {
+              if (a.ga != kGa) continue;
+              if (a.role == SceneRole.rawBytes && a.value is List) {
+                final bytes = (a.value as List)
+                    .map((e) => (e as num).toInt().clamp(0, 255))
+                    .toList();
+                if (bytes.length >= 2) {
+                  any = true;
+                  ch['kelvin_u16'] =
+                      ((bytes[0] << 8) | bytes[1]).clamp(1000, 20000);
+                }
+              } else if (a.value is num) {
+                any = true;
+                ch['kelvin_u16'] = (a.value as num).toInt().clamp(1000, 20000);
+              }
+            }
+          }
+        } else {
+          final bA = pickByte(device.ga['bright']);
+          final kA = pickRole(device.ga['kelvin'], {SceneRole.temperature, SceneRole.byte});
+          if (bA != null) {
+            any = true;
+            final n = (bA.value is num) ? (bA.value as num).toInt() : 0;
+            ch['bright'] = n.clamp(0, 255);
+          }
+          if (kA != null) {
+            any = true;
+            final n = (kA.value is num) ? (kA.value as num).toInt() : 4000;
+            ch['kelvin'] = n.clamp(1000, 20000);
           }
         }
         if (!any) return null;

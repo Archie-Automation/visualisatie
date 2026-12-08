@@ -219,6 +219,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     context.go('/');
   }
 
+  Future<void> _removeHouse(SavedHouse house) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Woning verwijderen'),
+        content: Text(
+          '${house.label} verdwijnt van dit apparaat. '
+          'Het huis zelf blijft op de server staan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuleren'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: LuxeColors.danger),
+            child: const Text('Verwijderen'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await HouseStore.remove(house.key);
+    if (!mounted) return;
+    await _loadHouses();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -449,9 +477,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   _err = null;
                 }),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           child: Row(
             children: [
+              const SizedBox(width: 8),
               Icon(
                 selected ? Icons.home_rounded : Icons.home_outlined,
                 size: 20,
@@ -475,6 +504,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: TextStyle(fontSize: 12, color: LuxeColors.inkSoft),
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Woning verwijderen',
+                onPressed: _busy ? null : () => _removeHouse(house),
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 20,
+                  color: LuxeColors.inkSoft,
                 ),
               ),
             ],
