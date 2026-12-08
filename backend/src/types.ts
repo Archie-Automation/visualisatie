@@ -620,6 +620,18 @@ export interface IntercomHttpRelease {
   insecureTls?: boolean;
 }
 
+/** Icoon + opschrift voor een deuropener (intercom of DoorBird-relais). */
+export type IntercomReleaseGlyph = "door" | "gate" | "garage";
+
+/** Eén DoorBird-relais (`open-door.cgi?r=`). */
+export interface IntercomDoorbirdRelay {
+  /** Query `r` — meestal `"1"` of `"2"`. */
+  id: string;
+  /** Label in de app, bijv. "Voordeur" of "Garage". */
+  name: string;
+  glyph?: IntercomReleaseGlyph;
+}
+
 /** DoorBird LAN-API (open-door.cgi); credentials blijven op de server in house.json. */
 export interface IntercomDoorbirdConfig {
   host: string;
@@ -630,8 +642,13 @@ export interface IntercomDoorbirdConfig {
   insecureTls?: boolean;
   username: string;
   password: string;
-  /** Query-parameter `r` voor open-door (bijv. "1", "2"). Standaard "1". */
+  /**
+   * Legacy: enkel relais-id. Gebruik `relays` voor namen/iconen.
+   * Query-parameter `r` voor open-door (bijv. "1", "2"). Standaard "1".
+   */
   relay?: string;
+  /** Benoemde relais (1 of 2). Leeg/absent → legacy `relay` of `"1"`. */
+  relays?: IntercomDoorbirdRelay[];
 }
 
 export interface IntercomConfig {
@@ -668,7 +685,7 @@ export interface IntercomConfig {
   /** Enkele DTMF-toets tijdens het gesprek om het slot te openen. Standaard `#`. */
   dtmfDigit?: string;
   /** Icoon en opschrift van de open-knop in de app. Standaard deur. */
-  releaseGlyph?: "door" | "gate";
+  releaseGlyph?: IntercomReleaseGlyph;
   /**
    * Toon deze deurbelcamera ook op de Camera's-pagina (alleen beeld, geen microfoon).
    */

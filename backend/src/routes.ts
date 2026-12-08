@@ -1930,9 +1930,17 @@ export function buildRouter(
                 : "Vul IP, gebruikersnaam en wachtwoord van de DoorBird in.";
         return res.status(400).json({ error: hint, mode });
       }
+      const relayRaw = req.body?.relay;
+      const relay =
+        typeof relayRaw === "string" && relayRaw.trim().length > 0
+          ? relayRaw.trim()
+          : undefined;
       try {
-        await releaseDoor(ic, bus);
-        logger.info({ by: req.user?.username, id: ic.id, mode }, "installer test-release");
+        await releaseDoor(ic, bus, relay ? { relay } : undefined);
+        logger.info(
+          { by: req.user?.username, id: ic.id, mode, relay: relay ?? null },
+          "installer test-release"
+        );
         res.json({ ok: true, mode });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -2432,10 +2440,17 @@ export function buildRouter(
       (i) => i.id === req.params.id
     );
     if (!ic) return res.status(404).json({ error: "unknown intercom" });
+    const relayRaw = req.body?.relay;
+    const relay =
+      typeof relayRaw === "string" && relayRaw.trim().length > 0
+        ? relayRaw.trim()
+        : typeof relayRaw === "number"
+          ? String(relayRaw)
+          : undefined;
     try {
-      await releaseDoor(ic, bus);
+      await releaseDoor(ic, bus, relay ? { relay } : undefined);
       logger.info(
-        { user: req.user?.username, id: ic.id },
+        { user: req.user?.username, id: ic.id, relay: relay ?? null },
         "door released"
       );
       res.json({ ok: true });

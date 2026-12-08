@@ -297,7 +297,24 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
     final device = cfg?.deviceById(i.id);
     final prompt = device?.confirm?.actions['release'];
     final ok = await maybeConfirm(context, prompt);
-    if (!ok) return;
+    if (!ok || !mounted) return;
+
+    final rawMap = device?.raw['intercom'];
+    final intercomRaw = rawMap is Map
+        ? Map<String, dynamic>.from(rawMap)
+        : null;
+    final relays = doorbirdRelaysFromIntercom(intercomRaw);
+    String? relayId;
+    if (relays.length >= 2) {
+      final chosen = await pickDoorbirdRelay(
+        context: context,
+        relays: relays,
+      );
+      if (chosen == null || !mounted) return;
+      relayId = chosen.id;
+    } else if (relays.length == 1) {
+      relayId = relays.first.id;
+    }
 
     setState(() => _releasing = true);
     try {
@@ -314,7 +331,11 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
       final viaSip = sip.sendDtmf(digit);
       try {
         final auth = ref.read(authProvider);
-        await releaseIntercomDoor(intercomId: i.id, token: auth.token);
+        await releaseIntercomDoor(
+          intercomId: i.id,
+          token: auth.token,
+          relay: relayId,
+        );
       } catch (e) {
         if (!viaSip) rethrow;
       }
@@ -443,12 +464,20 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
             // go2rtc alleen beeld. Anders claimt de UI "spreken" zonder mic.
             final sipLive = sip.phase == IntercomSipPhase.ringing ||
                 sip.phase == IntercomSipPhase.inCall;
-            final releaseIsGate =
-                !_opened && intercomReleaseIsGate(intercomRaw);
+            final relays = doorbirdRelaysFromIntercom(intercomRaw);
+            final primaryGlyph = relays.length == 1
+                ? relays.first.glyph
+                : intercomReleaseGlyph(intercomRaw);
+            final releaseIsGate = !_opened && primaryGlyph == 'gate';
+            final releaseIsGarage = !_opened && primaryGlyph == 'garage';
             final releaseIcon = _opened
                 ? Icons.check_rounded
-                : Icons.door_front_door_outlined;
-            final releaseLabel = intercomReleaseActionLabel(intercomRaw);
+                : (releaseIsGarage
+                    ? Icons.garage_outlined
+                    : Icons.door_front_door_outlined);
+            final releaseLabel = relays.length >= 2
+                ? 'OPENEN'
+                : intercomReleaseActionLabel(intercomRaw);
             final hPad = phone ? 12.0 : 16.0;
             final stagePad = EdgeInsets.fromLTRB(hPad, 4, hPad, 8);
             return IntercomCaptureScope(
@@ -641,7 +670,13 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                                 size: size,
                                                 color: color,
                                               )
-                                          : null,
+                                          : releaseIsGarage
+                                              ? (size, color) => Icon(
+                                                    Icons.garage_outlined,
+                                                    size: size,
+                                                    color: color,
+                                                  )
+                                              : null,
                                       label: releaseLabel,
                                       color: _kCallDoor,
                                       diameter: diameter,

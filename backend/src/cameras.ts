@@ -2,7 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { walkDevices } from "./config";
-import { intercomSupportsRelease } from "./intercomReleaseMode";
+import {
+  intercomSupportsRelease,
+  isDoorbirdIntercom
+} from "./intercomReleaseMode";
 import { logger } from "./logger";
 import { extraGo2rtcCandidates } from "./remoteAccess";
 import type {
@@ -193,7 +196,7 @@ export function publicIntercom(
 export function intercomPublicAspect(ic: IntercomDevice): string {
   const set = ic.intercom.aspect?.trim();
   if (set) return set;
-  if (ic.intercom.kind === "doorbird") return "16:9";
+  if (isDoorbirdIntercom(ic)) return "16:9";
   return "4:3";
 }
 
@@ -203,6 +206,9 @@ export function intercomPublicAspect(ic: IntercomDevice): string {
  * en een sleutelframe, en dat is het trage beeld. `#media=video` laat het
  * beeld door zonder backchannel: die backchannel maakte breedbeeld zwart.
  * Praten gaat via SIP. Andere merken houden de ONVIF-backchannel.
+ *
+ * Detectie via `isDoorbirdIntercom` (kind óf RTSP `/mpeg/media.amp`), niet
+ * alleen `kind === "doorbird"` — de wizard-default is vaak `other`.
  */
 export function intercomGo2rtcSources(
   ic: IntercomDevice,
@@ -210,7 +216,7 @@ export function intercomGo2rtcSources(
 ): string[] {
   const raw = ic.intercom.rtsp.trim();
   const extra = ic.intercom.sources ?? [];
-  if (ic.intercom.kind === "doorbird") {
+  if (isDoorbirdIntercom(ic)) {
     const base = raw.split("#")[0] ?? raw;
     return [`${base}#media=video`, ...extra];
   }

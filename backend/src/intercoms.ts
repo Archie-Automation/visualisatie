@@ -10,11 +10,12 @@ import { releaseDoorViaHttp } from "./voip/httpRelease";
 /** KNX-puls, DoorBird LAN, HTTP, of DTMF tijdens het SIP-gesprek. */
 export async function releaseDoor(
   ic: IntercomDevice,
-  bus: KnxBus
+  bus: KnxBus,
+  opts?: { relay?: string }
 ): Promise<void> {
   const mode = effectiveIntercomReleaseMode(ic);
   if (mode === "doorbird") {
-    await releaseDoorViaDoorbird(ic);
+    await releaseDoorViaDoorbird(ic, opts?.relay);
     return;
   }
   if (mode === "http") {

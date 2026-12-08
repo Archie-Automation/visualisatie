@@ -36,6 +36,16 @@ describe("intercomGo2rtcSources", () => {
       "rtsp://192.168.1.50/stream#backchannel=1"
     ]);
   });
+
+  it("detects DoorBird via /mpeg/media.amp even when kind is other", () => {
+    const d = ic({
+      kind: "other",
+      rtsp: "rtsp://user:pass@192.168.0.10:8557/mpeg/media.amp"
+    });
+    assert.deepEqual(intercomGo2rtcSources(d, null), [
+      "rtsp://user:pass@192.168.0.10:8557/mpeg/media.amp#media=video"
+    ]);
+  });
 });
 
 describe("intercomPublicAspect", () => {

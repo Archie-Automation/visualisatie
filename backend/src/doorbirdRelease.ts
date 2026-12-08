@@ -8,13 +8,23 @@ import type { IntercomDevice } from "./types";
  * Triggers DoorBird `open-door.cgi` (LAN API). Uses `http-user` / `http-password`
  * query parameters as documented for third-party integrations (DoorBird LAN API).
  */
-export async function releaseDoorViaDoorbird(ic: IntercomDevice): Promise<void> {
+export async function releaseDoorViaDoorbird(
+  ic: IntercomDevice,
+  relayOverride?: string
+): Promise<void> {
   const db = resolvedDoorbird(ic);
   if (!db) throw new Error("DoorBird: host, gebruiker of wachtwoord ontbreekt");
 
   const useTls = db.useTls === true;
   const port = db.port ?? (useTls ? 443 : 80);
-  const relay = (db.relay?.trim() && db.relay.trim().length > 0) ? db.relay.trim() : "1";
+  const fromOverride = (relayOverride ?? "").trim();
+  const fromLegacy = (db.relay ?? "").trim();
+  const relay =
+    fromOverride.length > 0
+      ? fromOverride
+      : fromLegacy.length > 0
+        ? fromLegacy
+        : "1";
   const host = db.host.trim();
 
   const qs = new URLSearchParams({

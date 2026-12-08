@@ -9671,8 +9671,17 @@ class _IntercomKnxExtras extends StatelessWidget {
                 o['releaseMode'] = 'doorbird';
               }
             }
+            applyDoorbirdRtspHints(o);
             onChanged();
           },
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'RTSP met /mpeg/media.amp (zoals DoorBird) wordt automatisch als DoorBird herkend — ook zonder dit veld.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w400,
+                color: LuxeColors.inkSoft,
+              ),
         ),
         const SizedBox(height: 20),
         Text('Deur of poort openen',
@@ -9755,6 +9764,21 @@ class _IntercomKnxExtras extends StatelessWidget {
             labelOverride: 'Wachtwoord',
             key: ValueKey('dbird-pass-${device['id']}'),
           ),
+          const SizedBox(height: 12),
+          Text(
+            'Relais',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Geef elk relais een naam en icoon. Bij twee relais vraagt de app welke je wilt openen.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w400,
+                  color: LuxeColors.inkSoft,
+                ),
+          ),
+          const SizedBox(height: 8),
+          DoorbirdRelaysEditor(intercom: o, onChanged: onChanged),
         ],
         if (doorViaHttp)
           _BoundStrField(
@@ -9818,14 +9842,6 @@ class _IntercomKnxExtras extends StatelessWidget {
                   labelOverride: 'Poort (leeg = 80)',
                   emptyMeansRemove: true,
                   key: ValueKey('dbird-port-${device['id']}'),
-                ),
-                _BoundStrField(
-                  'relay',
-                  doorbird,
-                  onChanged,
-                  labelOverride: 'Relais (leeg = 1)',
-                  emptyMeansRemove: true,
-                  key: ValueKey('dbird-relay-${device['id']}'),
                 ),
                 LuxeSwitchRow(
                   title: 'Beveiligde verbinding (HTTPS)',

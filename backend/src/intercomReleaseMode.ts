@@ -1,4 +1,9 @@
-import type { IntercomDevice, IntercomDoorbirdConfig } from "./types";
+import type {
+  IntercomDevice,
+  IntercomDoorbirdConfig,
+  IntercomDoorbirdRelay,
+  IntercomReleaseGlyph
+} from "./types";
 
 export type EffectiveReleaseMode = "knx" | "doorbird" | "http" | "dtmf";
 
@@ -51,8 +56,47 @@ export function resolvedDoorbird(
     port: db?.port,
     useTls: db?.useTls,
     insecureTls: db?.insecureTls,
-    relay: db?.relay
+    relay: db?.relay,
+    relays: db?.relays
   };
+}
+
+function normalizeRelayId(raw: string | undefined, fallback: string): string {
+  const t = (raw ?? "").trim();
+  return t.length > 0 ? t : fallback;
+}
+
+function defaultRelayName(id: string, glyph: IntercomReleaseGlyph | undefined): string {
+  if (glyph === "gate") return "Poort";
+  if (glyph === "garage") return "Garage";
+  if (id === "2") return "Relais 2";
+  return "Deur";
+}
+
+/**
+ * Benoemde DoorBird-relais voor de app. Legacy `doorbird.relay` → één entry.
+ * Zonder config: relais `"1"`.
+ */
+export function resolvedDoorbirdRelays(ic: IntercomDevice): IntercomDoorbirdRelay[] {
+  const db = ic.intercom.doorbird;
+  const glyph = ic.intercom.releaseGlyph;
+  const listed = db?.relays;
+  if (Array.isArray(listed) && listed.length > 0) {
+    const out: IntercomDoorbirdRelay[] = [];
+    for (const row of listed) {
+      if (!row || typeof row !== "object") continue;
+      const id = normalizeRelayId(row.id, "");
+      if (!id) continue;
+      const name = (row.name ?? "").trim() || defaultRelayName(id, row.glyph ?? glyph);
+      const g = row.glyph ?? glyph;
+      out.push(g ? { id, name, glyph: g } : { id, name });
+      if (out.length >= 2) break;
+    }
+    if (out.length > 0) return out;
+  }
+  const id = normalizeRelayId(db?.relay, "1");
+  const name = defaultRelayName(id, glyph);
+  return glyph ? [{ id, name, glyph }] : [{ id, name }];
 }
 
 function hasDoorbird(ic: IntercomDevice): boolean {

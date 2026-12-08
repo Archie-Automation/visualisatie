@@ -159,6 +159,10 @@ class IntercomDeviceSetupCard extends StatelessWidget {
     final sipPass = (o['sipPassword'] as String?) ?? '';
     final rtsp = (o['rtsp'] as String?) ?? '';
     final dtmf = (o['dtmfDigit'] as String?) ?? defaultDtmfDigit;
+    final kind = (o['kind'] as String?) ?? 'other';
+    final doorbird = intercomLooksLikeDoorbird(o) ||
+        o['releaseMode'] == 'doorbird' ||
+        kind == 'doorbird';
     final taken = usedSipExts(
       house,
       exceptIntercomId: '${device['id']}',
@@ -232,11 +236,48 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             errorText: validateRtspUrl(rtsp),
             onChanged: (s) {
               o['rtsp'] = s.trim();
+              applyDoorbirdRtspHints(o);
               onChanged();
             },
           ),
           const SizedBox(height: 4),
           _RtspTestButton(rtsp: rtsp, getToken: getToken),
+          const SizedBox(height: 8),
+          Text(
+            'Merk',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Bepaalt beeld (o.a. DoorBird zonder backchannel) en deuropener. '
+            'Een RTSP-pad met /mpeg/media.amp zet dit automatisch op DoorBird.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w400,
+                  color: LuxeColors.inkSoft,
+                ),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            initialValue: _intercomKinds.containsKey(kind) ? kind : 'other',
+            decoration: luxeFilledDecoration(),
+            items: [
+              for (final e in _intercomKinds.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              o['kind'] = v;
+              if (v == 'doorbird') {
+                final rel = o['release'];
+                final hasGa = rel is Map &&
+                    (rel['ga'] as String?)?.trim().isNotEmpty == true;
+                if (!hasGa && o['releaseMode'] != 'http') {
+                  o['releaseMode'] = 'doorbird';
+                }
+              }
+              onChanged();
+            },
+          ),
           const SizedBox(height: 8),
           LuxeSwitchRow(
             title: 'Toon bij Camera\'s',
@@ -274,49 +315,272 @@ class IntercomDeviceSetupCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Deur of poort. Alleen het icoon en het opschrift in de app.',
+            doorbird
+                ? 'Naam en icoon per DoorBird-relais. Bij twee relais vraagt de app welke je wilt openen.'
+                : 'Icoon en opschrift in de app (deur, poort of garage).',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w400,
                   color: LuxeColors.inkSoft,
                 ),
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SegmentedButton<String>(
-              segments: [
-                const ButtonSegment<String>(
-                  value: 'door',
-                  label: Text('Deur'),
-                  icon: Icon(Icons.door_front_door_outlined, size: 18),
-                ),
-                ButtonSegment<String>(
-                  value: 'gate',
-                  label: const Text('Poort'),
-                  icon: Builder(
-                    builder: (context) => GateIcon(
-                      size: 18,
-                      color: IconTheme.of(context).color ?? LuxeColors.ink,
-                    ),
-                  ),
-                ),
-              ],
-              emptySelectionAllowed: false,
-              showSelectedIcon: false,
-              selected: {intercomReleaseIsGate(o) ? 'gate' : 'door'},
-              onSelectionChanged: (next) {
-                if (next.isEmpty) return;
-                if (next.first == 'gate') {
-                  o['releaseGlyph'] = 'gate';
-                } else {
+          if (doorbird)
+            DoorbirdRelaysEditor(intercom: o, onChanged: onChanged)
+          else
+            ReleaseGlyphPicker(
+              value: intercomReleaseGlyph(o),
+              onChanged: (g) {
+                if (g == 'door') {
                   o.remove('releaseGlyph');
+                } else {
+                  o['releaseGlyph'] = g;
                 }
                 onChanged();
               },
             ),
-          ),
         ],
       ),
+    );
+  }
+}
+
+const _intercomKinds = <String, String>{
+  'doorbird': 'DoorBird',
+  'twoN': '2N',
+  'axis': 'Axis',
+  'mobotix': 'Mobotix',
+  'siedle': 'Siedle (SIP-modellen)',
+  'comelit': 'Comelit (SIP-modellen)',
+  'unifi': 'UniFi (meestal geen SIP)',
+  'other': 'Overig SIP',
+  'sip': 'SIP (legacy)',
+};
+
+/// Zet kind/releaseMode als de RTSP-URL een DoorBird-pad is.
+void applyDoorbirdRtspHints(Map<String, dynamic> o) {
+  if (!looksLikeDoorbirdRtsp(o['rtsp'] as String?)) return;
+  final kind = o['kind'] as String?;
+  if (kind == null || kind == 'other' || kind == 'sip') {
+    o['kind'] = 'doorbird';
+  }
+  final rel = o['release'];
+  final hasGa =
+      rel is Map && (rel['ga'] as String?)?.trim().isNotEmpty == true;
+  if (!hasGa && o['releaseMode'] != 'http') {
+    o['releaseMode'] = 'doorbird';
+  }
+}
+
+class ReleaseGlyphPicker extends StatelessWidget {
+  const ReleaseGlyphPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: SegmentedButton<String>(
+        segments: [
+          const ButtonSegment<String>(
+            value: 'door',
+            label: Text('Deur'),
+            icon: Icon(Icons.door_front_door_outlined, size: 18),
+          ),
+          ButtonSegment<String>(
+            value: 'gate',
+            label: const Text('Poort'),
+            icon: Builder(
+              builder: (context) => GateIcon(
+                size: 18,
+                color: IconTheme.of(context).color ?? LuxeColors.ink,
+              ),
+            ),
+          ),
+          const ButtonSegment<String>(
+            value: 'garage',
+            label: Text('Garage'),
+            icon: Icon(Icons.garage_outlined, size: 18),
+          ),
+        ],
+        emptySelectionAllowed: false,
+        showSelectedIcon: false,
+        selected: {value == 'gate' || value == 'garage' ? value : 'door'},
+        onSelectionChanged: (next) {
+          if (next.isEmpty) return;
+          onChanged(next.first);
+        },
+      ),
+    );
+  }
+}
+
+class DoorbirdRelaysEditor extends StatelessWidget {
+  const DoorbirdRelaysEditor({
+    super.key,
+    required this.intercom,
+    required this.onChanged,
+  });
+
+  final Map<String, dynamic> intercom;
+  final VoidCallback onChanged;
+
+  Map<String, dynamic> get _db {
+    final raw = intercom['doorbird'];
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map) {
+      final m = Map<String, dynamic>.from(raw);
+      intercom['doorbird'] = m;
+      return m;
+    }
+    final m = <String, dynamic>{};
+    intercom['doorbird'] = m;
+    return m;
+  }
+
+  List<Map<String, dynamic>> _relays() {
+    final db = _db;
+    final listed = db['relays'];
+    if (listed is List && listed.isNotEmpty) {
+      return [
+        for (final row in listed)
+          if (row is Map) Map<String, dynamic>.from(row),
+      ];
+    }
+    final legacy = '${db['relay'] ?? '1'}'.trim();
+    final glyph = intercomReleaseGlyph(intercom);
+    return [
+      {
+        'id': legacy.isEmpty ? '1' : legacy,
+        'name': glyph == 'garage'
+            ? 'Garage'
+            : glyph == 'gate'
+                ? 'Poort'
+                : 'Deur',
+        if (glyph != 'door') 'glyph': glyph,
+      },
+    ];
+  }
+
+  void _write(List<Map<String, dynamic>> relays) {
+    final db = _db;
+    db['relays'] = relays;
+    db['relay'] = relays.isNotEmpty ? '${relays.first['id']}' : '1';
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final relays = _relays();
+    if (relays.isEmpty) {
+      relays.add({'id': '1', 'name': 'Deur'});
+    }
+    final dual = relays.length >= 2;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DoorbirdRelayRow(
+          title: 'Relais 1',
+          relay: relays[0],
+          onChanged: () {
+            final next = [...relays];
+            next[0] = relays[0];
+            _write(next.take(dual ? 2 : 1).toList());
+          },
+        ),
+        const SizedBox(height: 8),
+        LuxeSwitchRow(
+          title: 'Tweede relais',
+          subtitle: 'Bij openen vraagt de app welk relais.',
+          value: dual,
+          onChanged: (v) {
+            if (v) {
+              final second = relays.length >= 2
+                  ? relays[1]
+                  : <String, dynamic>{
+                      'id': '2',
+                      'name': 'Garage',
+                      'glyph': 'garage',
+                    };
+              _write([relays[0], second]);
+            } else {
+              _write([relays[0]]);
+            }
+          },
+        ),
+        if (dual) ...[
+          const SizedBox(height: 8),
+          _DoorbirdRelayRow(
+            title: 'Relais 2',
+            relay: relays[1],
+            onChanged: () {
+              _write([relays[0], relays[1]]);
+            },
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DoorbirdRelayRow extends StatelessWidget {
+  const _DoorbirdRelayRow({
+    required this.title,
+    required this.relay,
+    required this.onChanged,
+  });
+
+  final String title;
+  final Map<String, dynamic> relay;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = relay['glyph'] == 'gate' || relay['glyph'] == 'garage'
+        ? relay['glyph'] as String
+        : 'door';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 6),
+        _WizardTextField(
+          label: 'Naam',
+          value: '${relay['name'] ?? ''}',
+          hint: title == 'Relais 2' ? 'Garage' : 'Voordeur',
+          onChanged: (s) {
+            relay['name'] = s;
+            onChanged();
+          },
+        ),
+        _WizardTextField(
+          label: 'Relaisnummer (DoorBird r=)',
+          value: '${relay['id'] ?? ''}',
+          hint: title == 'Relais 2' ? '2' : '1',
+          onChanged: (s) {
+            final t = s.trim();
+            relay['id'] = t.isEmpty ? (title == 'Relais 2' ? '2' : '1') : t;
+            onChanged();
+          },
+        ),
+        ReleaseGlyphPicker(
+          value: glyph,
+          onChanged: (g) {
+            if (g == 'door') {
+              relay.remove('glyph');
+            } else {
+              relay['glyph'] = g;
+            }
+            onChanged();
+          },
+        ),
+      ],
     );
   }
 }

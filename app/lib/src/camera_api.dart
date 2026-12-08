@@ -299,15 +299,23 @@ Future<Uint8List> fetchIntercomCaptureJpeg({
   return res.bodyBytes;
 }
 
-/// Fires a door release on the server (KNX pulse).
+/// Fires a door release on the server (KNX pulse / DoorBird / HTTP).
 Future<void> releaseIntercomDoor({
   required String intercomId,
   required String? token,
+  String? relay,
 }) async {
   if (isDemoToken(token)) return;
+  final body = <String, dynamic>{};
+  final r = relay?.trim();
+  if (r != null && r.isNotEmpty) body['relay'] = r;
   final res = await http.post(
     Uri.parse('$apiBase/api/intercoms/$intercomId/release'),
-    headers: {'authorization': 'Bearer $token'},
+    headers: {
+      'authorization': 'Bearer $token',
+      'content-type': 'application/json',
+    },
+    body: body.isEmpty ? null : jsonEncode(body),
   );
   if (res.statusCode != 200) {
     // De server zegt waarom (DoorBird weigert, geen GA, time-out). Toon dat
