@@ -2,11 +2,14 @@
 
 from satel.protocol import (
     CMD_READ_NAME,
+    NAME_TYPE_OUTPUT,
     NAME_TYPE_ZONE_WITH_PART,
+    OUTPUT_FUNCTION_DOOR,
     device_type_from_name,
     infer_device_type,
     panel_zone_capacity,
     parse_device_name,
+    suggest_output_is_door,
 )
 
 
@@ -68,10 +71,31 @@ def test_panel_zone_capacity() -> None:
     assert panel_zone_capacity(999, 0) == 16
 
 
+def test_suggest_output_is_door() -> None:
+    assert suggest_output_is_door("Licht", 0) is False
+    assert suggest_output_is_door("Sirene", 5) is False
+    assert suggest_output_is_door("Voordeur", 0) is True
+    assert suggest_output_is_door("Poort oprit", 12) is True
+    assert suggest_output_is_door("Uitgang 3", OUTPUT_FUNCTION_DOOR) is True
+
+
+def test_parse_output_name() -> None:
+    name = b"Voordeur".ljust(16, b" ")
+    body = bytes([CMD_READ_NAME, NAME_TYPE_OUTPUT, 7, OUTPUT_FUNCTION_DOOR]) + name
+    dn = parse_device_name(body)
+    assert dn is not None
+    assert dn.device_type == NAME_TYPE_OUTPUT
+    assert dn.number == 7
+    assert dn.function == OUTPUT_FUNCTION_DOOR
+    assert dn.name == "Voordeur"
+
+
 if __name__ == "__main__":
     test_name_hints()
     test_infer_prefers_name()
     test_parse_zone_with_partition()
     test_parse_zone_unused_partition_zero()
     test_panel_zone_capacity()
+    test_suggest_output_is_door()
+    test_parse_output_name()
     print("ok")

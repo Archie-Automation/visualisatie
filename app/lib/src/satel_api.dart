@@ -569,15 +569,122 @@ bool satelAlarmChipVisibleInBuilding(
   return configs.any((c) => satelPartitionVisibleInBuilding(c, buildingScope));
 }
 
+/// Installer-configured Satel output (often a door/gate release).
+class SatelOutputMapping {
+  const SatelOutputMapping({
+    required this.outputNumber,
+    required this.name,
+    this.roomId,
+    this.roomName = '',
+    this.function = 0,
+    this.isDoor = true,
+    this.preferOpenDoor = false,
+    this.confirmAlways = false,
+    this.confirmWhenArmed = true,
+  });
+
+  final int outputNumber;
+  final String name;
+  final String? roomId;
+  final String roomName;
+  final int function;
+  final bool isDoor;
+  final bool preferOpenDoor;
+  final bool confirmAlways;
+  final bool confirmWhenArmed;
+
+  SatelOutputMapping copyWith({
+    int? outputNumber,
+    String? name,
+    String? roomId,
+    String? roomName,
+    int? function,
+    bool? isDoor,
+    bool? preferOpenDoor,
+    bool? confirmAlways,
+    bool? confirmWhenArmed,
+    bool clearRoom = false,
+  }) =>
+      SatelOutputMapping(
+        outputNumber: outputNumber ?? this.outputNumber,
+        name: name ?? this.name,
+        roomId: clearRoom ? null : (roomId ?? this.roomId),
+        roomName: clearRoom ? '' : (roomName ?? this.roomName),
+        function: function ?? this.function,
+        isDoor: isDoor ?? this.isDoor,
+        preferOpenDoor: preferOpenDoor ?? this.preferOpenDoor,
+        confirmAlways: confirmAlways ?? this.confirmAlways,
+        confirmWhenArmed: confirmWhenArmed ?? this.confirmWhenArmed,
+      );
+
+  factory SatelOutputMapping.fromJson(Map<String, dynamic> j) =>
+      SatelOutputMapping(
+        outputNumber: (j['output_number'] as num).toInt(),
+        name: j['name'] as String? ?? '',
+        roomId: j['room_id'] as String?,
+        roomName: j['room'] as String? ?? '',
+        function: (j['function'] as num?)?.toInt() ?? 0,
+        isDoor: j['is_door'] != false,
+        preferOpenDoor: j['prefer_open_door'] == true,
+        confirmAlways: j['confirm_always'] == true,
+        confirmWhenArmed: j['confirm_when_armed'] != false,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'output_number': outputNumber,
+        'name': name,
+        'room': roomName,
+        'room_id': roomId,
+        'function': function,
+        'is_door': isDoor,
+        'prefer_open_door': preferOpenDoor,
+        'confirm_always': confirmAlways,
+        'confirm_when_armed': confirmWhenArmed,
+      };
+}
+
+/// Runtime door exposed via GET /satel/status.
+class SatelDoor {
+  const SatelDoor({
+    required this.outputNumber,
+    required this.name,
+    required this.room,
+    this.roomId,
+    this.function = 0,
+    this.confirmAlways = false,
+    this.confirmWhenArmed = true,
+  });
+
+  final int outputNumber;
+  final String name;
+  final String room;
+  final String? roomId;
+  final int function;
+  final bool confirmAlways;
+  final bool confirmWhenArmed;
+
+  factory SatelDoor.fromJson(Map<String, dynamic> j) => SatelDoor(
+        outputNumber: (j['output_number'] as num).toInt(),
+        name: j['name'] as String? ?? '',
+        room: j['room'] as String? ?? '',
+        roomId: j['room_id'] as String?,
+        function: (j['function'] as num?)?.toInt() ?? 0,
+        confirmAlways: j['confirm_always'] == true,
+        confirmWhenArmed: j['confirm_when_armed'] != false,
+      );
+}
+
 /// One-shot dump of DLOADX names from GET /satel/discover.
 class SatelDiscoverResult {
   const SatelDiscoverResult({
     required this.partitions,
     required this.zones,
+    this.outputs = const [],
   });
 
   final List<SatelPartitionConfig> partitions;
   final List<SatelZoneMapping> zones;
+  final List<SatelOutputMapping> outputs;
 
   factory SatelDiscoverResult.fromJson(Map<String, dynamic> j) =>
       SatelDiscoverResult(
@@ -586,6 +693,9 @@ class SatelDiscoverResult {
             .toList(),
         zones: ((j['zone_mapping'] as List?) ?? [])
             .map((e) => SatelZoneMapping.fromJson((e as Map).cast()))
+            .toList(),
+        outputs: ((j['output_mapping'] as List?) ?? [])
+            .map((e) => SatelOutputMapping.fromJson((e as Map).cast()))
             .toList(),
       );
 }
@@ -661,6 +771,30 @@ class SatelPartitionsDraftNotifier
 final satelPartitionsDraftProvider =
     NotifierProvider<SatelPartitionsDraftNotifier, List<SatelPartitionConfig>?>(
         SatelPartitionsDraftNotifier.new);
+
+/// Live draft from the Outputs/deuren editors for header Opslaan.
+class SatelOutputsDraftNotifier extends Notifier<List<SatelOutputMapping>?> {
+  @override
+  List<SatelOutputMapping>? build() => null;
+
+  void set(List<SatelOutputMapping>? value) => state = value;
+}
+
+final satelOutputsDraftProvider =
+    NotifierProvider<SatelOutputsDraftNotifier, List<SatelOutputMapping>?>(
+        SatelOutputsDraftNotifier.new);
+
+/// Bumped after Partities Opslaan so Outputs can persist in the same gesture.
+class SatelOutputsSaveRequestNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final satelOutputsSaveRequestProvider =
+    NotifierProvider<SatelOutputsSaveRequestNotifier, int>(
+        SatelOutputsSaveRequestNotifier.new);
 
 /// Live draft from the Zones editors for header Opslaan.
 class SatelZonesDraftNotifier extends Notifier<List<SatelZoneMapping>?> {
@@ -839,6 +973,37 @@ List<SatelZoneMapping> mergeImportedSatelZones(
   return out;
 }
 
+/// Sync installer outputs to a panel dump: keep room + confirm flags,
+/// refresh name/function from the panel, drop vanished slots.
+List<SatelOutputMapping> mergeImportedSatelOutputs(
+  List<SatelOutputMapping> existing,
+  List<SatelOutputMapping> discovered,
+) {
+  if (discovered.isEmpty) return List.of(existing);
+  if (existing.isEmpty) return List.of(discovered);
+  final prevByNum = {for (final o in existing) o.outputNumber: o};
+  final out = <SatelOutputMapping>[];
+  for (final d in discovered) {
+    final prev = prevByNum[d.outputNumber];
+    out.add(
+      prev == null
+          ? d
+          : d.copyWith(
+              roomId: prev.roomId,
+              roomName: prev.roomName,
+              // Keep installer door/confirm choices; panel may suggest door.
+              isDoor: prev.isDoor || d.isDoor,
+              preferOpenDoor: prev.preferOpenDoor || d.preferOpenDoor,
+              confirmAlways: prev.confirmAlways,
+              confirmWhenArmed: prev.confirmWhenArmed,
+              function: d.function != 0 ? d.function : prev.function,
+            ),
+    );
+  }
+  out.sort((a, b) => a.outputNumber.compareTo(b.outputNumber));
+  return out;
+}
+
 /// Result of GET /satel/config — includes has_pin flag (actual PIN never returned).
 class SatelServiceConfig {
   const SatelServiceConfig({
@@ -848,6 +1013,7 @@ class SatelServiceConfig {
     required this.hasPin,
     this.hasEncryption = false,
     this.zoneMappings = const [],
+    this.outputMappings = const [],
   });
 
   final String host;
@@ -856,6 +1022,7 @@ class SatelServiceConfig {
   final bool hasPin;
   final bool hasEncryption;
   final List<SatelZoneMapping> zoneMappings;
+  final List<SatelOutputMapping> outputMappings;
 
   factory SatelServiceConfig.fromJson(Map<String, dynamic> j) =>
       SatelServiceConfig(
@@ -869,6 +1036,9 @@ class SatelServiceConfig {
         zoneMappings: ((j['zone_mapping'] as List?) ?? [])
             .map((e) => SatelZoneMapping.fromJson((e as Map).cast()))
             .toList(),
+        outputMappings: ((j['output_mapping'] as List?) ?? [])
+            .map((e) => SatelOutputMapping.fromJson((e as Map).cast()))
+            .toList(),
       );
 }
 
@@ -878,6 +1048,7 @@ class SatelStatus {
     required this.partitions,
     required this.rooms,
     required this.allZones,
+    this.doors = const [],
     this.exitDeadline,
   });
 
@@ -885,6 +1056,7 @@ class SatelStatus {
   final List<SatelPartitionInfo> partitions;
   final List<SatelRoom> rooms;
   final List<SatelZone> allZones;
+  final List<SatelDoor> doors;
 
   /// When the demo (or a known timer) will leave exit delay. Null on a live
   /// panel; that path uses [SatelPartitionInfo.exitFinal] instead.
@@ -924,6 +1096,18 @@ class SatelStatus {
       .where((z) => satelZoneIsMeldingTarget(z.roomId, z.room))
       .toList();
 
+  /// Deuren gekoppeld aan een kamer (stable room id).
+  List<SatelDoor> doorsForRoomId(String roomId) =>
+      doors.where((d) => d.roomId == roomId).toList();
+
+  /// True when any monitored partition is armed / exit / entry / alarm.
+  bool get anyPartitionSecured => partitions.any((p) =>
+      p.state == SatelPartitionState.armed ||
+      p.state == SatelPartitionState.exitDelay ||
+      p.state == SatelPartitionState.entryDelay ||
+      p.state == SatelPartitionState.alarm ||
+      p.state == SatelPartitionState.fireAlarm);
+
   factory SatelStatus.fromJson(Map<String, dynamic> j) => SatelStatus(
         connected: j['connected'] == true,
         partitions: ((j['partitions'] as List?) ?? [])
@@ -936,6 +1120,9 @@ class SatelStatus {
         allZones: ((j['all_zones'] as List?) ?? [])
             .map((e) => SatelZone.fromJson((e as Map).cast<String, dynamic>()))
             .toList(),
+        doors: ((j['doors'] as List?) ?? [])
+            .map((e) => SatelDoor.fromJson((e as Map).cast<String, dynamic>()))
+            .toList(),
       );
 
   /// Empty placeholder used before the first successful poll.
@@ -944,6 +1131,7 @@ class SatelStatus {
     partitions: [],
     rooms: [],
     allZones: [],
+    doors: [],
   );
 }
 
@@ -1543,6 +1731,81 @@ Future<({bool ok, String? error})> saveSatelZones(
     );
   } catch (e) {
     return (ok: false, error: e.toString());
+  }
+}
+
+/// Save output → door → room mapping to the Satel service.
+Future<({bool ok, String? error})> saveSatelOutputs(
+    List<SatelOutputMapping> outputs, {String? token}) async {
+  try {
+    final res = await http
+        .post(
+          Uri.parse('$satelBase/satel/config'),
+          headers: _satelHeaders(token: token, jsonBody: true),
+          body: jsonEncode({
+            'host': 'keep',
+            'output_mapping': outputs.map((o) => o.toJson()).toList(),
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode == 204) return (ok: true, error: null);
+    return (
+      ok: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
+  } catch (e) {
+    return (ok: false, error: e.toString());
+  }
+}
+
+/// Open a mapped Satel door/gate output.
+///
+/// When [confirmed] is false the server may reply `needs_confirm` if the
+/// output requires confirmation (always, or while armed).
+Future<({bool ok, bool needsConfirm, String? reason, bool alarmActive, String? error})>
+    openSatelDoor(
+  int outputNumber, {
+  String? token,
+  String? pin,
+  bool confirmed = false,
+}) async {
+  try {
+    final res = await http
+        .post(
+          Uri.parse('$satelBase/satel/open-door'),
+          headers: _satelHeaders(token: token, jsonBody: true),
+          body: jsonEncode({
+            'output': outputNumber,
+            'confirmed': confirmed,
+            if (pin != null && pin.isNotEmpty) 'pin': pin,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (res.statusCode == 200) {
+      final j = jsonDecode(res.body) as Map<String, dynamic>;
+      return (
+        ok: j['ok'] == true,
+        needsConfirm: j['needs_confirm'] == true,
+        reason: j['reason'] as String?,
+        alarmActive: j['alarm_active'] == true,
+        error: null,
+      );
+    }
+    return (
+      ok: false,
+      needsConfirm: false,
+      reason: null,
+      alarmActive: false,
+      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+    );
+  } catch (e) {
+    return (
+      ok: false,
+      needsConfirm: false,
+      reason: null,
+      alarmActive: false,
+      error: e.toString(),
+    );
   }
 }
 

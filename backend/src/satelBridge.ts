@@ -173,7 +173,8 @@ export async function resetSatelFactoryConfig(): Promise<void> {
         pin: "",
         integration_key: "",
         partitions: [{ number: 1, name: "Geheel huis" }],
-        zone_mapping: []
+        zone_mapping: [],
+        output_mapping: []
       }),
       signal: AbortSignal.timeout(5_000)
     });
@@ -199,6 +200,7 @@ const SATEL_OPS: Record<string, "alarm" | "installer"> = {
   "POST disarm": "alarm",
   "POST clear-alarm": "alarm",
   "POST bypass": "alarm",
+  "POST open-door": "alarm",
   "POST config": "installer",
   "POST pin": "installer",
   "GET discover": "installer"

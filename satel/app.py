@@ -6,12 +6,13 @@ GET  /satel/config       — Return current configuration (password + PIN exclud
 POST /satel/config       — Store a new config and hot-reload.
 POST /satel/pin          — Set or overwrite the stored arm/disarm PIN (write-only).
 GET  /satel/status       — Partition states, room sensors, zone list.
-GET  /satel/discover     — Dump partition + zone names from the panel (DLOADX).
+GET  /satel/discover     — Dump partition + zone + output names (DLOADX).
 POST /satel/arm          — Arm one partition   (body: {partition, mode, pin?}).
 POST /satel/force-arm    — Force-arm after 0x11 (body: {partition, mode, pin?}).
 POST /satel/disarm       — Disarm one partition (body: {partition, pin?}).
 POST /satel/clear-alarm  — Clear alarm, stay armed (body: {partition, pin?}).
 POST /satel/bypass       — Bypass/unbypass zones (body: {zones, bypass, pin?}).
+POST /satel/open-door    — Open a mapped door output (body: {output, pin?}).
 
 Run with:
     uvicorn satel.app:app --host 0.0.0.0 --port 8001 --reload
@@ -34,12 +35,13 @@ from pydantic import BaseModel, Field
 from .config_schema import (
     ArmModeConfig,
     DeviceType,
+    OutputMapping,
     PartitionConfig,
     SatelConfig,
     ZoneMapping,
     _default_arm_modes,
 )
-from .protocol import SatelClient
+from .protocol import OUTPUT_FUNCTION_DOOR, SatelClient
 
 logging.basicConfig(
     level=logging.INFO,
@@ -94,9 +96,11 @@ def _apply_config(cfg: SatelConfig, *, reconnect: bool = True) -> None:
         # Names / zones / arm modes only — keep the live ETHM session.
         _config = cfg
         log.info(
-            "Satel config updated in-place (no reconnect) partitions=%s zones=%s",
+            "Satel config updated in-place (no reconnect) "
+            "partitions=%s zones=%s outputs=%s",
             [p.number for p in cfg.partitions],
             len(cfg.zone_mapping),
+            len(cfg.output_mapping),
         )
         return
     if _client is not None:
@@ -154,6 +158,7 @@ class ConfigOut(BaseModel):
     port:           int
     partitions:     list[PartitionOut]
     zone_mapping:   list[ZoneMapping]
+    output_mapping: list[OutputMapping]
     has_pin:        bool  # True when a PIN has been configured; the PIN itself is never returned.
     has_encryption: bool  # True when an integration key is set; the key itself is never returned.
 
@@ -174,6 +179,7 @@ async def get_config() -> ConfigOut:
             building_ids=list(p.building_ids),
         ) for p in _config.partitions],
         zone_mapping=list(_config.zone_mapping),
+        output_mapping=list(_config.output_mapping),
         has_pin=bool(_config.pin),
         has_encryption=bool(_config.integration_key),
     )
@@ -191,7 +197,8 @@ class _ConfigIn(BaseModel):
       * ``host="keep"`` (or omit) keeps the existing host/port.
       * ``pin`` omitted / null keeps the existing PIN; ``""`` clears it.
       * ``integration_key`` omitted / null keeps it; ``""`` disables encryption.
-      * ``partitions`` / ``zone_mapping`` omitted (null) keeps the existing list.
+      * ``partitions`` / ``zone_mapping`` / ``output_mapping`` omitted (null)
+        keeps the existing list.
     """
     host:            str | None = None
     port:            int | None = None
@@ -200,6 +207,7 @@ class _ConfigIn(BaseModel):
     integration_key: str | None = None             # None = keep; "" = disable encryption
     partitions:      list[PartitionConfig] | None = None   # None = keep existing
     zone_mapping:    list[ZoneMapping] | None = None       # None = keep existing
+    output_mapping:  list[OutputMapping] | None = None     # None = keep existing
 
 
 @app.post("/satel/config", status_code=status.HTTP_204_NO_CONTENT,
@@ -226,12 +234,14 @@ async def post_config(body: _ConfigIn) -> None:
     integration_key = body.integration_key if body.integration_key is not None else (
         existing.integration_key if existing else "")
 
-    # Partitions / zone_mapping: None keeps existing.
+    # Partitions / zone_mapping / output_mapping: None keeps existing.
     partitions = body.partitions if body.partitions is not None else (
         list(existing.partitions) if existing
         else [PartitionConfig(number=1, name="Geheel huis")])
     zone_mapping = body.zone_mapping if body.zone_mapping is not None else (
         list(existing.zone_mapping) if existing else [])
+    output_mapping = body.output_mapping if body.output_mapping is not None else (
+        list(existing.output_mapping) if existing else [])
 
     cfg = SatelConfig(
         host=host,
@@ -241,6 +251,7 @@ async def post_config(body: _ConfigIn) -> None:
         integration_key=integration_key,
         partitions=partitions,
         zone_mapping=zone_mapping,
+        output_mapping=output_mapping,
     )
     need_reconnect = not _connection_unchanged(_config, cfg)
     _save_config(cfg)
@@ -308,11 +319,23 @@ class PartitionStatus(BaseModel):
     armed_mode: int | None = None
 
 
+class DoorStatus(BaseModel):
+    """Mapped door/gate output exposed to the app."""
+    output_number: int
+    name: str
+    room: str
+    room_id: str | None = None
+    function: int = 0
+    confirm_always: bool = False
+    confirm_when_armed: bool = True
+
+
 class StatusResponse(BaseModel):
     connected:  bool
     partitions: list[PartitionStatus]
     rooms:      list[RoomStatus]
     all_zones:  list[ZoneStatus]
+    doors:      list[DoorStatus] = []
 
 
 @app.get("/satel/status", response_model=StatusResponse,
@@ -375,11 +398,26 @@ async def get_status() -> StatusResponse:
         key=lambda r: r.room,
     )
 
+    doors = [
+        DoorStatus(
+            output_number=om.output_number,
+            name=om.name,
+            room=om.room,
+            room_id=om.room_id,
+            function=om.function,
+            confirm_always=om.confirm_always,
+            confirm_when_armed=om.confirm_when_armed,
+        )
+        for om in _config.output_mapping
+        if om.is_door
+    ]
+
     return StatusResponse(
         connected=bool(_client and _client.connected),
         partitions=partitions,
         rooms=rooms,
         all_zones=all_zones,
+        doors=doors,
     )
 
 
@@ -389,8 +427,9 @@ async def get_status() -> StatusResponse:
 
 
 class DiscoverOut(BaseModel):
-    partitions:   list[PartitionOut]
-    zone_mapping: list[ZoneMapping]
+    partitions:     list[PartitionOut]
+    zone_mapping:   list[ZoneMapping]
+    output_mapping: list[OutputMapping] = []
 
 
 @app.get("/satel/discover", response_model=DiscoverOut,
@@ -430,7 +469,7 @@ async def get_discover() -> DiscoverOut:
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="Uitlezen van het paneel is mislukt.",
             )
-    if not layout.partitions and not layout.zones:
+    if not layout.partitions and not layout.zones and not layout.outputs:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Het paneel gaf geen namen terug. Controleer de ETHM-1 integratie.",
@@ -458,11 +497,28 @@ async def get_discover() -> DiscoverOut:
             device_type=dtype,
             partition=z.partition,
         ))
+    outputs: list[OutputMapping] = []
+    for o in layout.outputs:
+        outputs.append(OutputMapping(
+            output_number=o.output_number,
+            name=o.name,
+            room="",
+            room_id=None,
+            function=o.function,
+            is_door=o.suggest_door,
+            prefer_open_door=o.function == OUTPUT_FUNCTION_DOOR,
+            confirm_always=False,
+            confirm_when_armed=True,
+        ))
     log.info(
-        "Satel discover: %s partitions, %s zones",
-        len(partitions), len(zones),
+        "Satel discover: %s partitions, %s zones, %s outputs",
+        len(partitions), len(zones), len(outputs),
     )
-    return DiscoverOut(partitions=partitions, zone_mapping=zones)
+    return DiscoverOut(
+        partitions=partitions,
+        zone_mapping=zones,
+        output_mapping=outputs,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -610,3 +666,96 @@ async def post_bypass(body: _BypassBody) -> None:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
                             detail="Satel not connected.")
     _raise_for_ef_result(code)
+
+
+# ---------------------------------------------------------------------------
+# POST /satel/open-door  — open a mapped door/gate output
+# ---------------------------------------------------------------------------
+
+
+class _OpenDoorBody(BaseModel):
+    output: Annotated[int, Field(ge=1, le=128)] = Field(
+        ..., description="Mapped Satel output number to open."
+    )
+    pin: str | None = Field(
+        None, description="User code; falls back to the stored PIN if omitted."
+    )
+    # Client already confirmed (armed / always). Server does not re-prompt.
+    confirmed: bool = Field(
+        False,
+        description="True when the app already showed a confirmation dialog.",
+    )
+
+
+class OpenDoorOut(BaseModel):
+    ok: bool = True
+    # Hint for the app when confirmation is still required.
+    needs_confirm: bool = False
+    reason: str | None = None
+    alarm_active: bool = False
+
+
+def _any_partition_secured() -> bool:
+    """True when any configured partition is armed / exit / entry / alarm."""
+    if _client is None or _config is None:
+        return False
+    secured = {"Armed", "Exit_Delay", "Entry_Delay", "Alarm", "Fire_Alarm"}
+    for p in _config.partitions:
+        if _client.state.partition_state(p.number) in secured:
+            return True
+    return False
+
+
+@app.post("/satel/open-door", response_model=OpenDoorOut,
+          summary="Open a mapped door output (0x8A or 0x88 pulse).")
+async def post_open_door(body: _OpenDoorBody) -> OpenDoorOut:
+    if _config is None or _client is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Satel not configured.")
+    mapping = next(
+        (o for o in _config.output_mapping
+         if o.output_number == body.output and o.is_door),
+        None,
+    )
+    if mapping is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Uitgang is niet als deur geconfigureerd.",
+        )
+
+    alarm_active = _any_partition_secured()
+    if not body.confirmed:
+        if mapping.confirm_always:
+            return OpenDoorOut(
+                ok=False,
+                needs_confirm=True,
+                reason="Bevestig het openen van deze deur.",
+                alarm_active=alarm_active,
+            )
+        if mapping.confirm_when_armed and alarm_active:
+            return OpenDoorOut(
+                ok=False,
+                needs_confirm=True,
+                reason=(
+                    "Het alarm staat aan. Weet u zeker dat u deze deur "
+                    "wilt openen?"
+                ),
+                alarm_active=True,
+            )
+
+    pin = _resolve_pin(body.pin)
+    use_open_door = (
+        mapping.prefer_open_door
+        or mapping.function == OUTPUT_FUNCTION_DOOR
+    )
+    try:
+        if use_open_door:
+            code = await _client.open_door(pin, outputs=[body.output])
+        else:
+            # Mono-stable / timed door strike: pulse via outputs-on.
+            code = await _client.outputs_on(pin, [body.output])
+    except ConnectionError:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail="Satel not connected.")
+    _raise_for_ef_result(code)
+    return OpenDoorOut(ok=True, alarm_active=alarm_active)

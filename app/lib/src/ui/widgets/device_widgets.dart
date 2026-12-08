@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../ac_mode_config.dart';
 import '../../device_control_specs.dart';
 import '../../api.dart';
+import '../../door_release.dart';
+import '../../knx_alarm.dart';
 import '../../lutron_levels.dart';
 import '../../camera_api.dart';
 import '../../fireplace_status.dart';
@@ -16,6 +18,7 @@ import '../../hvac_switch_lock.dart';
 import '../../melding_active.dart';
 import '../../melding_alert_sound.dart';
 import '../../models.dart';
+import '../../satel_api.dart';
 import '../../wtw_logic.dart';
 import '../../shading_subtype_glyph.dart';
 import '../../rgb_color_favorites.dart';
@@ -136,6 +139,7 @@ class LightSwitchTile extends ConsumerWidget {
     final v = statusGA == null ? null : bus.values[statusGA];
     final on = v == true || v == 1;
     final isActuator = device.type == DeviceType.switchActuator;
+    final cfg = ref.watch(configProvider).value;
 
     return DeviceTileShell(
       glow: on,
@@ -147,7 +151,20 @@ class LightSwitchTile extends ConsumerWidget {
             ? null
             : (on ? Icons.lightbulb : Icons.lightbulb_outline),
         iconKey: isActuator ? switchActuatorIconKey(device) : null,
-        onChanged: (x) {
+        onChanged: (x) async {
+          // Schakelaar op deur-tegel / met deurnaam: bevestigen bij alarm
+          // alleen bij AAN (openen), niet bij uitzetten.
+          if (x &&
+              isActuator &&
+              deviceLooksLikeDoorRelease(device, cfg) &&
+              houseAlarmIsSecured(
+                satel: ref.read(satelStatusProvider),
+                knx: ref.read(knxAlarmStatusProvider),
+              )) {
+            final ok =
+                await maybeConfirm(context, doorArmedConfirmPrompt);
+            if (!ok || !context.mounted) return;
+          }
           ref.read(busProvider.notifier).send({
             'kind': 'light.switch',
             'deviceId': device.id,
@@ -3923,7 +3940,22 @@ class UniversalTile extends ConsumerWidget {
       final prompt =
           ConfirmPrompt.fromJson(promptJson) ?? device.confirm?.actions[id];
       final ok = await maybeConfirm(context, prompt);
-      if (!ok) return;
+      if (!ok || !context.mounted) return;
+
+      // Naamheuristiek: paneel / knop / custom systeemtegel met “deur” e.d.
+      // → extra bevestiging als Satel of KNX-alarm beveiligd is.
+      final cfg = ref.read(configProvider).value;
+      final label = (b['label'] as String?)?.trim();
+      if (deviceLooksLikeDoorRelease(device, cfg, buttonLabel: label) &&
+          houseAlarmIsSecured(
+            satel: ref.read(satelStatusProvider),
+            knx: ref.read(knxAlarmStatusProvider),
+          )) {
+        final armedOk =
+            await maybeConfirm(context, doorArmedConfirmPrompt);
+        if (!armedOk || !context.mounted) return;
+      }
+
       ref.read(busProvider.notifier).send({
         'kind': 'universal.press',
         'deviceId': device.id,

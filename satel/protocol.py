@@ -31,12 +31,16 @@ Write commands:
   0x85       Clear alarm                  payload: usercode(8) + partitions(4)
   0x86       Bypass zones                 payload: usercode(8) + zones(16)
   0x87       Unbypass zones               payload: usercode(8) + zones(16)
+  0x88       Outputs on                   payload: usercode(8) + outputs(16)
+  0x89       Outputs off                  payload: usercode(8) + outputs(16)
+  0x8A       Open door (fn 101)           payload: usercode(8) + outputs(16) + expanders(8)
   0xA0-0xA3  Force-arm partitions mode 0-3  (after 0xEF 0x11)
 
 Name dump (on demand, not polled):
   0xEE  Read device name   payload: type (1) + number (1)
-        type 0 = partition, type 1 = zone. Reply: type, number, function
-        (zone reaction / partition type), 16-byte Windows-1250 name.
+        type 0 = partition, type 1 = zone, type 4 = output.
+        Reply: type, number, function (zone reaction / output fn /
+        partition type), 16-byte Windows-1250 name.
 """
 
 from __future__ import annotations
@@ -141,8 +145,12 @@ CMD_INTEGRA_VERSION       = 0x7E   # panel type + firmware date
 NAME_TYPE_PARTITION = 0
 NAME_TYPE_ZONE = 1
 NAME_TYPE_EXPANDER = 3
+NAME_TYPE_OUTPUT = 4
 # Zone + 21e byte = partitienummer (1–32). Zo filteren we ongebruikte zones.
 NAME_TYPE_ZONE_WITH_PART = 5
+
+# DLOADX output function: "Controlled gate / door" — only these accept 0x8A.
+OUTPUT_FUNCTION_DOOR = 101
 
 # Arm-mode write command per mode index (0-3).
 CMD_ARM_MODE = {0: 0x80, 1: 0x81, 2: 0x82, 3: 0x83}
@@ -151,6 +159,9 @@ CMD_DISARM        = 0x84
 CMD_CLEAR_ALARM   = 0x85
 CMD_ZONES_BYPASS  = 0x86
 CMD_ZONES_UNBYP   = 0x87
+CMD_OUTPUTS_ON    = 0x88
+CMD_OUTPUTS_OFF   = 0x89
+CMD_OPEN_DOOR     = 0x8A
 
 # 0x7E panel type → (onboard zones, max with expanders).
 # Zonder zone-expanders zijn alleen de onboard-zones fysiek aanwezig
@@ -310,6 +321,29 @@ _ACTION_FOLLOWUP_TIMEOUT = 2.5
 _NAME_READ_TIMEOUT = 1.5  # seconds to wait for one 0xEE reply
 _MAX_PARTITIONS   = 32
 _MAX_ZONES        = 128
+_MAX_OUTPUTS      = 128
+
+# Naamhints die een uitgang waarschijnlijk als deursturing markeren.
+_OUTPUT_DOOR_NAME_HINTS = (
+    "deur",
+    "door",
+    "gate",
+    "poort",
+    "hek",
+    "garage",
+    "slot",
+    "toegang",
+    "entry",
+    "exit",
+)
+
+
+def suggest_output_is_door(name: str, function: int) -> bool:
+    """True when DLOADX marks fn 101 or the name looks like a door/gate."""
+    if function == OUTPUT_FUNCTION_DOOR:
+        return True
+    lowered = (name or "").casefold()
+    return any(h in lowered for h in _OUTPUT_DOOR_NAME_HINTS)
 
 _ARMED_CMD_TO_MODE = {
     CMD_PART_ARMED_MODE0: 0,
@@ -450,9 +484,20 @@ class PanelZone:
 
 
 @dataclass(frozen=True)
+class PanelOutput:
+    output_number: int
+    name: str
+    # DLOADX output function (101 = controlled gate/door).
+    function: int
+    # Suggestie voor de installer: fn 101 of deur-achtige naam.
+    suggest_door: bool
+
+
+@dataclass(frozen=True)
 class PanelLayout:
     partitions: list[PanelPartition]
     zones: list[PanelZone]
+    outputs: list[PanelOutput]
 
 
 def parse_device_name(body: bytes) -> DeviceName | None:
@@ -605,6 +650,39 @@ class SatelClient:
         payload = _encode_user_code(pin) + _le_bitmask(zones, 16)
         return await self._send_action(cmd, payload)
 
+    async def outputs_on(self, pin: str, outputs: list[int]) -> int:
+        """Switch outputs on (0x88). Returns 0xEF result code."""
+        payload = _encode_user_code(pin) + _le_bitmask(outputs, 16)
+        return await self._send_action(CMD_OUTPUTS_ON, payload)
+
+    async def outputs_off(self, pin: str, outputs: list[int]) -> int:
+        """Switch outputs off (0x89). Returns 0xEF result code."""
+        payload = _encode_user_code(pin) + _le_bitmask(outputs, 16)
+        return await self._send_action(CMD_OUTPUTS_OFF, payload)
+
+    async def open_door(
+        self,
+        pin: str,
+        outputs: list[int] | None = None,
+        expanders: list[int] | None = None,
+    ) -> int:
+        """Open door/gate outputs (0x8A, DLOADX fn 101) and/or expander doors.
+
+        ``outputs`` = panel output numbers (1–128). ``expanders`` = expander
+        addresses whose onboard door contact should open (bitmask of 8 bytes).
+        At least one of the two lists must be non-empty.
+        """
+        outs = outputs or []
+        exps = expanders or []
+        if not outs and not exps:
+            raise ValueError("open_door requires outputs and/or expanders")
+        payload = (
+            _encode_user_code(pin)
+            + _le_bitmask(outs, 16)
+            + _le_bitmask(exps, 8)
+        )
+        return await self._send_action(CMD_OPEN_DOOR, payload)
+
     async def read_device_name(self, device_type: int, number: int) -> DeviceName | None:
         """Query one DLOADX name.
 
@@ -647,7 +725,7 @@ class SatelClient:
         return None
 
     async def read_panel_layout(self) -> PanelLayout:
-        """Dump named partitions and used zones within physical capacity.
+        """Dump named partitions, zones and outputs within physical capacity.
 
         Holds ``_io_lock`` for the whole dump so the status poller cannot
         inject query frames between 0xEE reads (that used to yield partitions
@@ -661,6 +739,8 @@ class SatelClient:
             self._buf.clear()
 
             zone_limit = await self._zone_capacity_locked()
+            # Integra output count tracks zone capacity on most panels.
+            output_limit = max(1, min(zone_limit, _MAX_OUTPUTS))
 
             partitions: list[PanelPartition] = []
             timeouts = 0
@@ -681,7 +761,37 @@ class SatelClient:
                     )
 
             zones = await self._read_zones_locked(zone_limit)
-            return PanelLayout(partitions=partitions, zones=zones)
+            outputs = await self._read_outputs_locked(output_limit)
+            return PanelLayout(
+                partitions=partitions, zones=zones, outputs=outputs
+            )
+
+    async def _read_outputs_locked(self, output_limit: int) -> list[PanelOutput]:
+        """Named outputs within capacity (0xEE type 4). Caller holds lock."""
+        outputs: list[PanelOutput] = []
+        timeouts = 0
+        limit = max(1, min(output_limit, _MAX_OUTPUTS))
+        for n in range(1, limit + 1):
+            dn = await self._read_device_name_locked(NAME_TYPE_OUTPUT, n)
+            if dn is None:
+                timeouts += 1
+                if timeouts >= 16 and n > 32 and not outputs:
+                    break
+                if timeouts >= 24:
+                    break
+                continue
+            timeouts = 0
+            if not dn.name:
+                continue
+            outputs.append(
+                PanelOutput(
+                    output_number=dn.number,
+                    name=dn.name,
+                    function=dn.function,
+                    suggest_door=suggest_output_is_door(dn.name, dn.function),
+                )
+            )
+        return outputs
 
     async def _zone_capacity_locked(self) -> int:
         """Onboard + zone-expanders, capped by panel max. Caller holds lock."""

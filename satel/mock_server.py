@@ -81,8 +81,18 @@ def _load_zone_mapping() -> list[dict]:
     return []
 
 
+def _load_output_mapping() -> list[dict]:
+    if _CONFIG_PATH.exists():
+        try:
+            data = json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+            return list(data.get("output_mapping", []))
+        except Exception:
+            pass
+    return []
+
+
 def _save_config() -> None:
-    """Persist partition names + zone mapping to disk (runtime state excluded)."""
+    """Persist partition names + zone/output mapping to disk (runtime excluded)."""
     _CONFIG_PATH.write_text(
         json.dumps(
             {
@@ -92,6 +102,7 @@ def _save_config() -> None:
                     for p in _PARTITIONS
                 ],
                 "zone_mapping": _ZONE_MAPPING,
+                "output_mapping": _OUTPUT_MAPPING,
                 "integration_key": _INTEGRATION_KEY,
             },
             ensure_ascii=False,
@@ -103,6 +114,7 @@ def _save_config() -> None:
 
 _PARTITIONS: list[dict] = _load_partitions()
 _ZONE_MAPPING: list[dict] = _load_zone_mapping()
+_OUTPUT_MAPPING: list[dict] = _load_output_mapping()
 _INTEGRATION_KEY: str = _load_integration_key()
 _BYPASSED: set[int] = set()
 
@@ -116,6 +128,42 @@ _MOCK_ZONES = [
     {"zone_number": 6, "name": "Watermelder kelder",  "room": "Kelder",     "room_id": None, "device_type": "watermelder",    "violated": False},
     {"zone_number": 7, "name": "Raam woonkamer",      "room": "Woonkamer",  "room_id": None, "device_type": "trilcontact",    "violated": False},
     {"zone_number": 8, "name": "Paniekknop slaap",    "room": "Slaapkamer", "room_id": None, "device_type": "paniekknop",     "violated": False},
+]
+
+_MOCK_OUTPUTS = [
+    {
+        "output_number": 1,
+        "name": "Voordeur",
+        "room": "",
+        "room_id": None,
+        "function": 101,
+        "is_door": True,
+        "prefer_open_door": True,
+        "confirm_always": False,
+        "confirm_when_armed": True,
+    },
+    {
+        "output_number": 2,
+        "name": "Poort oprit",
+        "room": "",
+        "room_id": None,
+        "function": 101,
+        "is_door": True,
+        "prefer_open_door": True,
+        "confirm_always": False,
+        "confirm_when_armed": True,
+    },
+    {
+        "output_number": 5,
+        "name": "Sirene",
+        "room": "",
+        "room_id": None,
+        "function": 1,
+        "is_door": False,
+        "prefer_open_door": False,
+        "confirm_always": False,
+        "confirm_when_armed": True,
+    },
 ]
 
 
@@ -157,6 +205,20 @@ def _build_status() -> dict:
         for room, sensors in sorted(by_room.items())
     ]
 
+    doors = [
+        {
+            "output_number": o.get("output_number"),
+            "name": o.get("name", ""),
+            "room": o.get("room", ""),
+            "room_id": o.get("room_id"),
+            "function": int(o.get("function", 0) or 0),
+            "confirm_always": bool(o.get("confirm_always", False)),
+            "confirm_when_armed": bool(o.get("confirm_when_armed", True)),
+        }
+        for o in _OUTPUT_MAPPING
+        if o.get("is_door", True)
+    ]
+
     return {
         "connected": True,
         "partitions": [
@@ -165,6 +227,7 @@ def _build_status() -> dict:
         ],
         "rooms":     rooms,
         "all_zones": zones,
+        "doors":     doors,
     }
 
 
@@ -191,6 +254,7 @@ async def get_config():
             for p in _PARTITIONS
         ],
         "zone_mapping": _ZONE_MAPPING,
+        "output_mapping": _OUTPUT_MAPPING,
         "has_pin": True,  # mock always reports PIN as set
         "has_encryption": bool(_INTEGRATION_KEY),
     }
@@ -218,6 +282,7 @@ async def get_discover():
             }
             for z in _MOCK_ZONES
         ],
+        "output_mapping": list(_MOCK_OUTPUTS),
     }
 
 
@@ -245,6 +310,7 @@ async def disarm(body: _ActionBody):
 class _ConfigBody(BaseModel):
     partitions: list[dict] | None = None
     zone_mapping: list[dict] | None = None
+    output_mapping: list[dict] | None = None
     integration_key: str | None = None
     host: str | None = None
     port: int | None = None
@@ -252,7 +318,7 @@ class _ConfigBody(BaseModel):
 
 @app.post("/satel/config", status_code=204)
 async def set_config(body: _ConfigBody):
-    """Update the partition list and/or zone mapping and persist to disk.
+    """Update partitions / zone / output mapping and persist to disk.
 
     Omitted fields (null) keep the existing value, matching the real service.
     """
@@ -278,6 +344,20 @@ async def set_config(body: _ConfigBody):
                 "room_id":     z.get("room_id"),
                 "device_type": str(z.get("device_type", "magneetcontact")),
             })
+    if body.output_mapping is not None:
+        _OUTPUT_MAPPING.clear()
+        for o in body.output_mapping:
+            _OUTPUT_MAPPING.append({
+                "output_number": int(o.get("output_number", 1)),
+                "name": str(o.get("name", "")),
+                "room": str(o.get("room", "")),
+                "room_id": o.get("room_id"),
+                "function": int(o.get("function", 0) or 0),
+                "is_door": bool(o.get("is_door", True)),
+                "prefer_open_door": bool(o.get("prefer_open_door", False)),
+                "confirm_always": bool(o.get("confirm_always", False)),
+                "confirm_when_armed": bool(o.get("confirm_when_armed", True)),
+            })
     if body.integration_key is not None:
         _INTEGRATION_KEY = body.integration_key
     _save_config()
@@ -297,6 +377,47 @@ async def bypass(body: _BypassBody):
             _BYPASSED.add(z)
         else:
             _BYPASSED.discard(z)
+
+
+class _OpenDoorBody(BaseModel):
+    output: int = 1
+    pin: str | None = None
+    confirmed: bool = False
+
+
+@app.post("/satel/open-door")
+async def open_door(body: _OpenDoorBody):
+    mapping = next(
+        (o for o in _OUTPUT_MAPPING
+         if int(o.get("output_number", 0)) == body.output and o.get("is_door", True)),
+        None,
+    )
+    if mapping is None:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail="Uitgang is niet als deur geconfigureerd.")
+    alarm_active = any(
+        p["state"] in ("Armed", "Exit_Delay", "Entry_Delay", "Alarm", "Fire_Alarm")
+        for p in _PARTITIONS
+    )
+    if not body.confirmed:
+        if mapping.get("confirm_always"):
+            return {
+                "ok": False,
+                "needs_confirm": True,
+                "reason": "Bevestig het openen van deze deur.",
+                "alarm_active": alarm_active,
+            }
+        if mapping.get("confirm_when_armed", True) and alarm_active:
+            return {
+                "ok": False,
+                "needs_confirm": True,
+                "reason": (
+                    "Het alarm staat aan. Weet u zeker dat u deze deur "
+                    "wilt openen?"
+                ),
+                "alarm_active": True,
+            }
+    return {"ok": True, "needs_confirm": False, "reason": None, "alarm_active": alarm_active}
 
 
 @app.post("/satel/pin", status_code=204)

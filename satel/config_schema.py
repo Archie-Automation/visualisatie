@@ -38,6 +38,37 @@ class ZoneMapping(BaseModel):
     )
 
 
+class OutputMapping(BaseModel):
+    """Satel panel output — typically used as a door/gate release in the app."""
+
+    output_number: Annotated[int, Field(ge=1, le=128, description="Satel output number (1-128)")]
+    name: str = Field(..., description="Human-readable output name")
+    room: str = Field("", description="Room display name (label / grouping)")
+    room_id: str | None = Field(None, description="App room id used for matching")
+    # DLOADX output function (101 = controlled gate/door). 0 = unknown.
+    function: int = Field(0, ge=0, le=255, description="DLOADX output function code")
+    # When true the output appears as a door tile in the assigned room.
+    is_door: bool = Field(
+        True,
+        description="Show/control this output as a door in the app",
+    )
+    # Prefer ETHM 0x8A (open door) when function is 101; otherwise pulse 0x88.
+    prefer_open_door: bool = Field(
+        False,
+        description="Use 0x8A open-door when possible (fn 101)",
+    )
+    # Always ask before opening (app-side confirmation).
+    confirm_always: bool = Field(
+        False,
+        description="Always confirm before opening this door",
+    )
+    # Soft block when any monitored partition is armed / exit / entry / alarm.
+    confirm_when_armed: bool = Field(
+        True,
+        description="Confirm when the alarm is armed before opening",
+    )
+
+
 class ArmModeConfig(BaseModel):
     """A single arm mode offered to the user for a partition.
 
@@ -98,6 +129,7 @@ class SatelConfig(BaseModel):
         description="One or more partitions to monitor and control.",
     )
     zone_mapping: list[ZoneMapping] = Field(default_factory=list)
+    output_mapping: list[OutputMapping] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod

@@ -27,6 +27,7 @@ import '../satel_api.dart'
         SatelArmMode,
         SatelDiscoverImport,
         SatelDiscoverResult,
+        SatelOutputMapping,
         SatelPartitionConfig,
         SatelPartitionState,
         SatelServiceConfig,
@@ -35,6 +36,7 @@ import '../satel_api.dart'
         kDefaultSatelArmModes,
         kSatelMeldingenRoomId,
         kSatelMeldingenRoomName,
+        mergeImportedSatelOutputs,
         mergeImportedSatelPartitions,
         mergeImportedSatelZones,
         satelArmModeDefaultName,
@@ -47,6 +49,8 @@ import '../satel_api.dart'
         satelEnabledProvider,
         satelInstallerReloadProvider,
         satelMainConfigProvider,
+        satelOutputsDraftProvider,
+        satelOutputsSaveRequestProvider,
         satelPartitionsArePlaceholder,
         satelSanitizedPartitionName,
         satelServiceConfigProvider,
@@ -58,6 +62,7 @@ import '../satel_api.dart'
         satelZonesDraftProvider,
         satelZoneIsMeldingTarget,
         pickSatelArmModes,
+        saveSatelOutputs,
         saveSatelPartitions,
         saveSatelZones,
         saveSatelConnection,
@@ -975,6 +980,23 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             SnackBar(
               content: Text(
                 zoneResult.error ?? 'Satel-zones opslaan mislukt.',
+              ),
+              backgroundColor: Colors.red.shade800,
+            ),
+          );
+          return;
+        }
+      }
+      final satelOutputs = ref.read(satelOutputsDraftProvider);
+      if (satelOutputs != null) {
+        final outResult = await saveSatelOutputs(satelOutputs, token: token);
+        if (!outResult.ok) {
+          if (!mounted) return;
+          setState(() => _saving = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                outResult.error ?? 'Satel-uitgangen opslaan mislukt.',
               ),
               backgroundColor: Colors.red.shade800,
             ),
@@ -4616,7 +4638,10 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                         'Deze tegels komen onder Systemen op het startscherm. '
                         'Elke tegel hieronder is apart. Voeg met + apparaten toe '
                         '(ook universeel, ook uit een kamer). '
-                        'Het apparaat blijft op de oude plek staan.',
+                        'Het apparaat blijft op de oude plek staan. '
+                        'Tegelnaam met “deur/door/poort” (of een universeel '
+                        'paneel/knop met die naam) vraagt bij ingeschakeld '
+                        'alarm om bevestiging vóór openen.',
                   ),
                 ),
               ),
@@ -10469,7 +10494,8 @@ class _SatelInstallerPanel extends ConsumerWidget {
                   body:
                       'Koppeling met een Satel INTEGRA via ETHM-1 / INT-ETHER. '
                       'Zet aan, vul IP-adres en poort in (standaard 7094). '
-                      'Partities en gebruikte zones kun je uitlezen uit de alarmcentrale; kamers koppel je zelf.',
+                      'Partities, zones én uitgangen (vaak deuren) kun je uitlezen; '
+                      'kamers en bevestiging koppel je zelf.',
                 ),
               ),
               if (loading)
@@ -10526,6 +10552,7 @@ class _SatelInstallerPanel extends ConsumerWidget {
             child: _SatelPartitionsCard(onSaved: onPartitionsSaved),
           ),
           LuxeListCard(child: _SatelZonesCard()),
+          LuxeListCard(child: _SatelOutputsCard()),
           LuxeListCard(child: _SatelEncryptionCard()),
         ],
       ],
@@ -11023,14 +11050,15 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     widget.onSaved?.call(snapshot);
     ref.invalidate(satelMainConfigProvider);
     ref.invalidate(satelServiceConfigProvider);
-    // Same gesture: also persist zones (users should not need two Opslaan).
+    // Same gesture: also persist zones + outputs (one Opslaan).
     ref.read(satelZonesSaveRequestProvider.notifier).bump();
+    ref.read(satelOutputsSaveRequestProvider.notifier).bump();
     setState(() {
       _saving = false;
       _info = result.warning ??
           (snapshot.length == 1
-              ? 'Opgeslagen (1 partitie + zones).'
-              : 'Opgeslagen (${snapshot.length} partities + zones).');
+              ? 'Opgeslagen (1 partitie + zones/uitgangen).'
+              : 'Opgeslagen (${snapshot.length} partities + zones/uitgangen).');
       _error = null;
     });
   }
@@ -11965,7 +11993,360 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
           ],
         ),
         Text(
-          'Zelfde Opslaan als bij Partities: knoppen + zones samen.',
+          'Zelfde Opslaan als bij Partities: knoppen + zones + uitgangen samen.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: LuxeColors.inkSoft,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Outputs / doors card — couple Satel outputs to rooms + confirm policy
+// ---------------------------------------------------------------------------
+
+class _SatelOutputsCard extends ConsumerStatefulWidget {
+  @override
+  ConsumerState<_SatelOutputsCard> createState() => _SatelOutputsCardState();
+}
+
+class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
+  List<SatelOutputMapping>? _local;
+  bool _saving = false;
+  String? _error;
+  int _formEpoch = 0;
+  int _appliedImportSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _mergeImport(SatelDiscoverResult data) {
+    if (_local == null) return;
+    setState(() {
+      _formEpoch++;
+      _local = mergeImportedSatelOutputs(_local!, data.outputs);
+    });
+    _publishDraft();
+  }
+
+  void _publishDraft([List<SatelOutputMapping>? list]) {
+    ref.read(satelOutputsDraftProvider.notifier).set(list ?? _local);
+  }
+
+  Future<void> _load() async {
+    ref.invalidate(satelServiceConfigProvider);
+    setState(() => _error = null);
+    final cfg = await ref.read(satelServiceConfigProvider.future);
+    var list = List<SatelOutputMapping>.of(cfg?.outputMappings ?? const []);
+    final import = ref.read(satelDiscoverImportProvider);
+    if (import != null) {
+      list = mergeImportedSatelOutputs(list, import.data.outputs);
+      _appliedImportSeq = import.seq;
+    }
+    if (mounted) {
+      setState(() {
+        _formEpoch++;
+        _local = list;
+      });
+      _publishDraft(list);
+    }
+  }
+
+  void _requestFullSave() {
+    _publishDraft();
+    ref.read(satelFullSaveRequestProvider.notifier).bump();
+  }
+
+  Future<void> _save() async {
+    if (_local == null) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    _publishDraft();
+    final result = await saveSatelOutputs(
+      _local!,
+      token: ref.read(satelSessionTokenProvider),
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (!result.ok) {
+      setState(() => _error = result.error ?? 'Onbekende fout');
+    } else {
+      ref.invalidate(satelServiceConfigProvider);
+      ref.invalidate(satelStatusProvider);
+    }
+  }
+
+  void _add() {
+    setState(() {
+      final next = (_local!.isEmpty
+              ? 0
+              : _local!
+                  .map((o) => o.outputNumber)
+                  .reduce((a, b) => a > b ? a : b)) +
+          1;
+      if (next > 128) return;
+      _local!.add(SatelOutputMapping(
+        outputNumber: next,
+        name: 'Uitgang $next',
+        isDoor: true,
+        confirmWhenArmed: true,
+      ));
+    });
+    _publishDraft();
+  }
+
+  void _remove(int i) {
+    setState(() => _local!.removeAt(i));
+    _publishDraft();
+  }
+
+  List<({String id, String label})> _roomOptions(HouseConfig? cfg) {
+    if (cfg == null) return const [];
+    final out = <({String id, String label})>[];
+    for (final f in cfg.floors) {
+      for (final r in f.rooms) {
+        out.add((id: r.id, label: '${r.name} · ${f.name}'));
+      }
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _local;
+    final cfg = ref.watch(configProvider).value;
+    final rooms = _roomOptions(cfg);
+    final knownRoomIds = rooms.map((r) => r.id).toSet();
+
+    ref.listen<int>(satelInstallerReloadProvider, (prev, next) {
+      if (prev == null || prev == next) return;
+      _load();
+    });
+
+    ref.listen<int>(satelOutputsSaveRequestProvider, (prev, next) {
+      if (prev == null || prev == next) return;
+      if (_local == null || _saving) return;
+      _save();
+    });
+
+    ref.listen<SatelDiscoverImport?>(satelDiscoverImportProvider, (prev, next) {
+      if (next == null || next.seq == _appliedImportSeq) return;
+      final seq = next.seq;
+      final data = next.data;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final current = ref.read(satelDiscoverImportProvider);
+        if (current == null || current.seq != seq) return;
+        if (_local == null) return;
+        _mergeImport(data);
+        _appliedImportSeq = seq;
+      });
+    });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LuxeSectionTitle(
+          icon: Icons.sensor_door_outlined,
+          title: 'Uitgangen / deuren',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LuxeInfoIconButton(
+                title: 'Uitgangen',
+                body:
+                    'Uitgangsnummer zoals in DLOADX. Functie 101 (deur/poort) '
+                    'of een naam met “deur/poort/hek” wordt als deur '
+                    'voorgesteld. Zet “Deur” aan, koppel een kamer, en kies '
+                    'of er altijd of alleen bij ingeschakeld alarm om '
+                    'bevestiging wordt gevraagd. Niet-deur uitgangen blijven '
+                    'verborgen in de app. Opslaan bewaart ook partities/zones.',
+              ),
+              if (list != null)
+                TextButton.icon(
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Toevoegen'),
+                  onPressed: list.length < 128 ? _add : null,
+                ),
+            ],
+          ),
+        ),
+        if (list == null)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (list.isEmpty)
+          Text(
+            'Geen uitgangen. Gebruik Uitlezen of voeg handmatig toe.',
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else ...[
+          const _SatelTableHeader([
+            (label: 'Nr.', flex: 0, width: 56.0),
+            (label: 'Naam', flex: 2, width: null),
+            (label: 'Kamer', flex: 2, width: null),
+            (label: 'Deur', flex: 0, width: 52.0),
+            (label: 'Altijd', flex: 0, width: 56.0),
+            (label: 'Alarm', flex: 0, width: 56.0),
+            (label: '', flex: 0, width: 40.0),
+          ]),
+          ...List.generate(list.length, (i) {
+            final o = list[i];
+            final String? roomValue;
+            if (o.roomId != null && knownRoomIds.contains(o.roomId)) {
+              roomValue = o.roomId;
+            } else {
+              roomValue = null;
+            }
+            return Padding(
+              key: ValueKey('satel-o-$_formEpoch-${o.outputNumber}-$i'),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 56,
+                    child: TextFormField(
+                      initialValue: '${o.outputNumber}',
+                      keyboardType: TextInputType.number,
+                      decoration: _satelCellDeco(),
+                      onChanged: (v) {
+                        final n = int.tryParse(v);
+                        if (n != null && n >= 1 && n <= 128) {
+                          setState(() =>
+                              _local![i] = o.copyWith(outputNumber: n));
+                          _publishDraft();
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: TextFormField(
+                      initialValue: o.name,
+                      decoration: _satelCellDeco(),
+                      onChanged: (v) {
+                        setState(() => _local![i] = o.copyWith(name: v));
+                        _publishDraft();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<String?>(
+                      initialValue: roomValue,
+                      isExpanded: true,
+                      decoration: _satelCellDeco(),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Geen kamer',
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                        for (final r in rooms)
+                          DropdownMenuItem<String?>(
+                            value: r.id,
+                            child: Text(r.label,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        setState(() {
+                          if (v == null) {
+                            _local![i] = o.copyWith(clearRoom: true);
+                          } else {
+                            final label =
+                                rooms.firstWhere((r) => r.id == v).label;
+                            final name = label.split(' · ').first;
+                            _local![i] =
+                                o.copyWith(roomId: v, roomName: name);
+                          }
+                        });
+                        _publishDraft();
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 52,
+                    child: Checkbox(
+                      value: o.isDoor,
+                      onChanged: (v) {
+                        setState(() =>
+                            _local![i] = o.copyWith(isDoor: v ?? false));
+                        _publishDraft();
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 56,
+                    child: Checkbox(
+                      value: o.confirmAlways,
+                      onChanged: (v) {
+                        setState(() => _local![i] =
+                            o.copyWith(confirmAlways: v ?? false));
+                        _publishDraft();
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 56,
+                    child: Checkbox(
+                      value: o.confirmWhenArmed,
+                      onChanged: (v) {
+                        setState(() => _local![i] =
+                            o.copyWith(confirmWhenArmed: v ?? false));
+                        _publishDraft();
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: IconButton(
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      color: LuxeColors.inkSoft,
+                      onPressed: () => _remove(i),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!,
+              style: TextStyle(color: LuxeColors.danger, fontSize: 12)),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            LuxePrimaryButton(
+              label: 'Opslaan',
+              icon: Icons.save_outlined,
+              busy: _saving,
+              onPressed:
+                  (list == null || _saving) ? null : _requestFullSave,
+            ),
+            TextButton(
+              onPressed: list == null ? null : _load,
+              child: const Text('Herladen'),
+            ),
+          ],
+        ),
+        Text(
+          'Deur = tonen in kamer. Altijd = altijd bevestigen. '
+          'Alarm = bevestigen als het alarm aan staat.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: LuxeColors.inkSoft,
               ),

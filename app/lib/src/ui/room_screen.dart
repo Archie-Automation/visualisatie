@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
 import '../models.dart';
+import '../satel_api.dart';
 import '../theme.dart';
 import '../user_favorite_shortcuts.dart';
 import 'app_nav.dart';
@@ -12,6 +13,7 @@ import 'widgets/back_pill.dart';
 import 'widgets/device_widgets.dart';
 import 'widgets/favorite_device_wrap.dart';
 import 'widgets/luxe_backdrop.dart';
+import 'widgets/satel_room_doors.dart';
 import 'widgets/satel_room_sensors.dart';
 import 'widgets/scene_strip.dart';
 
@@ -84,6 +86,8 @@ class RoomScreen extends ConsumerWidget {
   ) {
     final canEdit = canEditScenesInApp(ref.watch(authProvider), cfg);
     final hp = context.hPad;
+    final hasSatelDoors =
+        ref.watch(satelStatusProvider).doorsForRoomId(room.id).isNotEmpty;
     final visibleDevices = [
       for (final d in room.devices)
         if (d.type != DeviceType.positionActuator ||
@@ -131,40 +135,41 @@ class RoomScreen extends ConsumerWidget {
             ),
           ),
 
-        // ── Device tiles ──────────────────────────────────────────────────
-        if (visibleDevices.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  context.isPhone ? 14 : 28, 24, context.isPhone ? 14 : 28, 64),
-              child: Text(
-                'Geen apparaten in deze ruimte.',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: LuxeColors.inkSoft),
-              ),
-            ),
-          )
-        else
+        // ── Satel doors + device tiles ────────────────────────────────────
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
               context.isPhone ? 14 : 28, 8, context.isPhone ? 14 : 28, 64),
-          sliver: SliverList.separated(
-            itemCount: visibleDevices.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 18),
-            addRepaintBoundaries: !kIsWeb,
-            addAutomaticKeepAlives: false,
-            itemBuilder: (_, i) {
-              final device = visibleDevices[i];
-              final tile = FavoriteDeviceWrap(
-                device: device,
-                cfg: cfg,
-                child: deviceWidget(device),
-              );
-              if (kIsWeb) return tile;
-              return RepaintBoundary(child: tile);
-            },
+          sliver: SliverList(
+            delegate: SliverChildListDelegate([
+              SatelRoomDoors(roomId: room.id),
+              if (visibleDevices.isEmpty && !hasSatelDoors)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                    'Geen apparaten in deze ruimte.',
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: LuxeColors.inkSoft),
+                  ),
+                )
+              else
+                for (var i = 0; i < visibleDevices.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 18),
+                  Builder(
+                    builder: (_) {
+                      final device = visibleDevices[i];
+                      final tile = FavoriteDeviceWrap(
+                        device: device,
+                        cfg: cfg,
+                        child: deviceWidget(device),
+                      );
+                      if (kIsWeb) return tile;
+                      return RepaintBoundary(child: tile);
+                    },
+                  ),
+                ],
+            ]),
           ),
         ),
       ],
