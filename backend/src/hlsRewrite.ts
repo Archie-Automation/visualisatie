@@ -6,9 +6,11 @@ export function rewriteHlsPlaylist(
   body: string,
   camId: string,
   clientBase: string,
-  playlistUrl: string
+  playlistUrl: string,
+  /** Route-prefix: cameras (default) of intercoms. */
+  apiKind: "cameras" | "intercoms" = "cameras"
 ): string {
-  const segBase = `${clientBase.replace(/\/+$/, "")}/api/cameras/${camId}/hls-seg`;
+  const segBase = `${clientBase.replace(/\/+$/, "")}/api/${apiKind}/${camId}/hls-seg`;
   let base: URL;
   try {
     base = new URL(playlistUrl);

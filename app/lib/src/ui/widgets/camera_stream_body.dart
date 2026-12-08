@@ -13,6 +13,9 @@ import 'camera_snapshot.dart';
 import 'webrtc_camera_player.dart';
 
 /// Single-camera live view: WebRTC als beschikbaar, anders HLS (geen klantkeuze).
+///
+/// Ook bruikbaar voor intercom-preview: [snapshotKind] + [signallingPath]
+/// + [hlsUrlOverride] (poster blijft staan tot live pixels er zijn).
 class CameraLivePlayer extends ConsumerStatefulWidget {
   const CameraLivePlayer({
     super.key,
@@ -20,6 +23,9 @@ class CameraLivePlayer extends ConsumerStatefulWidget {
     this.fit = BoxFit.cover,
     this.expand = false,
     this.onIntrinsicAspect,
+    this.snapshotKind = SnapshotKind.camera,
+    this.signallingPath,
+    this.hlsUrlOverride,
   });
 
   final CameraInfo info;
@@ -28,6 +34,11 @@ class CameraLivePlayer extends ConsumerStatefulWidget {
   final bool expand;
   /// Real frame width/height once the stream has a picture.
   final ValueChanged<double>? onIntrinsicAspect;
+  final SnapshotKind snapshotKind;
+  /// Override, bijv. `intercoms/{id}` i.p.v. `cameras/{id}`.
+  final String? signallingPath;
+  /// Override HLS-manifest; leeg = cameras-pad.
+  final String? hlsUrlOverride;
 
   @override
   ConsumerState<CameraLivePlayer> createState() => _CameraLivePlayerState();
@@ -60,8 +71,16 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
 
   /// Altijd via de host waar de app nu op zit. De API kan een LAN-adres
   /// teruggeven; dat haalt een telefoon buitenshuis niet op.
-  String get _effectiveHlsUrl =>
-      '$apiBase/api/cameras/${widget.info.id}/hls.m3u8';
+  String get _effectiveHlsUrl {
+    final override = widget.hlsUrlOverride?.trim();
+    if (override != null && override.isNotEmpty) return override;
+    return '$apiBase/api/cameras/${widget.info.id}/hls.m3u8';
+  }
+
+  String get _signallingPath =>
+      widget.signallingPath?.trim().isNotEmpty == true
+          ? widget.signallingPath!.trim()
+          : 'cameras/${widget.info.id}';
 
   @override
   Widget build(BuildContext context) {
@@ -89,8 +108,8 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
     final Widget live;
     if (tryWebRtc) {
       live = WebRTCCameraPlayer(
-        key: ValueKey('webrtc-${widget.info.id}'),
-        signallingPath: 'cameras/${widget.info.id}',
+        key: ValueKey('webrtc-$_signallingPath'),
+        signallingPath: _signallingPath,
         aspectRatio: widget.info.aspectRatio,
         fit: widget.fit,
         expand: true,
@@ -101,7 +120,7 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
       );
     } else if (_effectiveHlsUrl.isNotEmpty) {
       live = CameraPlayer(
-        key: ValueKey('hls-${widget.info.id}'),
+        key: ValueKey('hls-$_effectiveHlsUrl'),
         hlsUrl: _effectiveHlsUrl,
         aspectRatio: widget.info.aspectRatio,
         muted: true,
@@ -126,6 +145,7 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
           expand: true,
           showLiveBadge: false,
           radius: 0,
+          kind: widget.snapshotKind,
           onIntrinsicAspect: widget.onIntrinsicAspect,
         ),
         live,

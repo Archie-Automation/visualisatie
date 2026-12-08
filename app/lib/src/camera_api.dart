@@ -130,6 +130,7 @@ class IntercomInfo {
   final String id;
   final String name;
   final String aspect;
+  final String hlsUrl;
   final String webrtcUrl;
   final String snapshotUrl;
   final bool canRelease;
@@ -138,6 +139,7 @@ class IntercomInfo {
     required this.id,
     required this.name,
     required this.aspect,
+    required this.hlsUrl,
     required this.webrtcUrl,
     required this.snapshotUrl,
     required this.canRelease,
@@ -156,6 +158,7 @@ class IntercomInfo {
         id: j['id'] as String,
         name: j['name'] as String,
         aspect: (j['aspect'] as String?) ?? '4:3',
+        hlsUrl: (j['hls'] as String?) ?? '',
         webrtcUrl: (j['webrtc'] as String?) ?? '',
         snapshotUrl: (j['snapshot'] as String?) ?? '',
         canRelease: (j['canRelease'] as bool?) ?? false,
@@ -173,6 +176,7 @@ final intercomInfoProvider =
       id: id,
       name: name,
       aspect: '16:9',
+      hlsUrl: '',
       webrtcUrl: '',
       snapshotUrl: '',
       canRelease: true,

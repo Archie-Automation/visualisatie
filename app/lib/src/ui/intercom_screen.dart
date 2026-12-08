@@ -19,6 +19,7 @@ import '../theme.dart';
 import 'app_nav.dart';
 import 'responsive.dart';
 import 'widgets/camera_snapshot.dart';
+import 'widgets/camera_stream_body.dart';
 import 'widgets/confirm_dialog.dart';
 import 'widgets/function_screen_header.dart';
 import 'widgets/gate_icon.dart';
@@ -26,7 +27,6 @@ import 'widgets/intercom_capture_overlay.dart';
 import 'widgets/intercom_player.dart';
 import 'widgets/live_video_stage.dart';
 import 'widgets/luxe_backdrop.dart';
-import 'widgets/webrtc_camera_player.dart';
 
 class IntercomScreen extends ConsumerStatefulWidget {
   const IntercomScreen({super.key, required this.intercomId});
@@ -44,8 +44,6 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
   bool _sipDiscoveryScheduled = false;
   bool _closing = false;
   bool _inConversation = false;
-  bool _previewFailed = false;
-  bool _previewLive = false;
   bool _lineFetched = false;
   bool _claimed = false;
   String? _notice;
@@ -494,39 +492,33 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          if (waiting || sipLive) ...[
-                            if (!_previewLive)
-                              CameraSnapshot(
-                                cameraId: i.id,
-                                aspectRatio: i.aspectRatio,
-                                kind: SnapshotKind.intercom,
-                                fit: BoxFit.contain,
-                                expand: true,
-                                showLiveBadge: false,
+                          if (waiting || sipLive)
+                            // Zelfde pad als Camera's: poster blijft staan,
+                            // WebRTC eerst, HLS-fallback. Geen snapshot weghalen
+                            // bij "connected" (dat maakte een zwart scherm).
+                            CameraLivePlayer(
+                              info: CameraInfo(
+                                id: i.id,
+                                name: i.name,
+                                aspect: i.aspect,
+                                hlsUrl: i.hlsUrl.isNotEmpty
+                                    ? i.hlsUrl
+                                    : '$apiBase/api/intercoms/${i.id}/hls.m3u8',
+                                webrtcUrl: i.webrtcUrl.isNotEmpty
+                                    ? i.webrtcUrl
+                                    : 'app',
+                                whepUrl: '',
+                                snapshotUrl: i.snapshotUrl,
                               ),
-                            if (!_previewFailed &&
-                                !isDemoToken(ref.read(authProvider).token))
-                              WebRTCCameraPlayer(
-                                signallingPath: 'intercoms/${i.id}',
-                                aspectRatio: i.aspectRatio,
-                                fit: BoxFit.contain,
-                                expand: true,
-                                videoOnly: true,
-                                opaqueBackground: false,
-                                connectTimeout: const Duration(seconds: 8),
-                                maxAttempts: 2,
-                                onConnected: () {
-                                  if (mounted) {
-                                    setState(() => _previewLive = true);
-                                  }
-                                },
-                                onFailed: () {
-                                  if (mounted) {
-                                    setState(() => _previewFailed = true);
-                                  }
-                                },
-                              ),
-                          ] else
+                              fit: BoxFit.contain,
+                              expand: true,
+                              snapshotKind: SnapshotKind.intercom,
+                              signallingPath: 'intercoms/${i.id}',
+                              hlsUrlOverride: i.hlsUrl.isNotEmpty
+                                  ? i.hlsUrl
+                                  : '$apiBase/api/intercoms/${i.id}/hls.m3u8',
+                            )
+                          else
                             IntercomPlayer(
                               intercomId: i.id,
                               aspectRatio: i.aspectRatio,

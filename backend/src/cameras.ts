@@ -34,12 +34,13 @@ export interface CameraPublic {
   snapshot: string;
 }
 
-/** Intercom – WebRTC always, talk-back always, optional door release. */
+/** Intercom – WebRTC (+ HLS fallback), talk-back, optional door release. */
 export interface IntercomPublic {
   id: string;
   name: string;
   kind: "intercom";
   aspect: string;
+  hls: string;
   webrtc: string;
   snapshot: string;
   canRelease: boolean;
@@ -178,11 +179,15 @@ export function publicIntercom(
   apiBase: string
 ): IntercomPublic {
   const p = cameraPath(ic);
+  const hls = apiBase
+    ? `${apiBase}/api/intercoms/${ic.id}/hls.m3u8`
+    : `${mediaBase}/api/stream.m3u8?src=${encodeURIComponent(p)}`;
   return {
     id: ic.id,
     name: ic.name,
     kind: "intercom",
     aspect: intercomPublicAspect(ic),
+    hls,
     webrtc: `${mediaBase}/api/webrtc?src=${encodeURIComponent(p)}`,
     snapshot: `${apiBase}/api/intercoms/${ic.id}/snapshot`,
     canRelease: intercomSupportsRelease(ic)

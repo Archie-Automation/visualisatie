@@ -2175,6 +2175,54 @@ export function buildRouter(
     await forwardSignalling(req, res, cameraPath(ic), mediaBase());
   });
 
+  r.get("/intercoms/:id/hls.m3u8", requireAuth, async (req: AuthedRequest, res) => {
+    if (!canViewIntercom(req, req.params.id)) return res.status(403).end();
+    const ic = collectIntercoms(getConfig()).find((i) => i.id === req.params.id);
+    if (!ic) return res.status(404).end();
+    const p = cameraPath(ic);
+    const url = `${mediaBase()}/api/stream.m3u8?src=${encodeURIComponent(p)}`;
+    try {
+      const upstream = await fetch(url, {
+        signal: AbortSignal.timeout(25_000)
+      });
+      if (!upstream.ok) return res.status(upstream.status).end();
+      const body = rewriteHlsPlaylist(
+        await upstream.text(),
+        ic.id,
+        hlsClientBase(req),
+        url,
+        "intercoms"
+      );
+      res.setHeader("content-type", "application/vnd.apple.mpegurl");
+      res.setHeader("cache-control", "no-store");
+      return res.send(body);
+    } catch (err) {
+      logger.warn({ err, id: ic.id }, "intercom hls manifest proxy failed");
+      return res.status(502).json({ error: "hls unavailable" });
+    }
+  });
+
+  r.get("/intercoms/:id/hls-seg/*", requireAuth, async (req: AuthedRequest, res) => {
+    if (!canViewIntercom(req, req.params.id)) return res.status(403).end();
+    const ic = collectIntercoms(getConfig()).find((i) => i.id === req.params.id);
+    if (!ic) return res.status(404).end();
+    const rest = typeof req.params[0] === "string" ? req.params[0] : "";
+    if (!rest) return res.status(404).end();
+    const q = req.originalUrl.includes("?")
+      ? req.originalUrl.slice(req.originalUrl.indexOf("?"))
+      : "";
+    const upstreamUrl = `${mediaBase()}/api/${rest}${q}`;
+    try {
+      await proxyHlsBody(res, upstreamUrl, ic.id, hlsClientBase(req), "intercoms");
+    } catch (err) {
+      logger.warn(
+        { err, id: ic.id, path: rest },
+        "intercom hls segment proxy failed"
+      );
+      res.status(502).json({ error: "hls segment unavailable" });
+    }
+  });
+
   /**
    * Geeft de volledige SIP-configuratie terug (inclusief wachtwoord) zodat de
    * app bij opstart kan registreren. Alleen voor geauthenticeerde gebruikers
@@ -3313,7 +3361,8 @@ async function proxyHlsBody(
   res: import("express").Response,
   upstreamUrl: string,
   camId: string,
-  clientBase: string
+  clientBase: string,
+  apiKind: "cameras" | "intercoms" = "cameras"
 ) {
   const upstream = await fetch(upstreamUrl, {
     signal: AbortSignal.timeout(15_000)
@@ -3328,7 +3377,15 @@ async function proxyHlsBody(
   if (head === "#EXTM3U" || ct.includes("mpegurl") || ct.includes("m3u8")) {
     res.setHeader("content-type", "application/vnd.apple.mpegurl");
     res.setHeader("cache-control", "no-store");
-    res.send(rewriteHlsPlaylist(buf.toString("utf8"), camId, clientBase, upstreamUrl));
+    res.send(
+      rewriteHlsPlaylist(
+        buf.toString("utf8"),
+        camId,
+        clientBase,
+        upstreamUrl,
+        apiKind
+      )
+    );
     return;
   }
   if (ct) res.setHeader("content-type", ct);
