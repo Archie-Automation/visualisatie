@@ -1437,8 +1437,18 @@ Future<({bool ok, String? error})> _satelAction(
         // Bridge allows 10s; keep under that but above Python action follow-up.
         .timeout(const Duration(seconds: 8));
     if (res.statusCode == 204) return (ok: true, error: null);
-    if (res.statusCode == 401 || res.statusCode == 403) {
-      return (ok: false, error: 'Ongeldige code.');
+    // 401 = paneel weigerde de code. 403 = app-rechten — niet als foute PIN tonen.
+    if (res.statusCode == 401) {
+      return (
+        ok: false,
+        error: _satelErrorDetail(res.body) ?? 'Ongeldige code.',
+      );
+    }
+    if (res.statusCode == 403) {
+      return (
+        ok: false,
+        error: _satelErrorDetail(res.body) ?? 'Geen toegang tot het alarm.',
+      );
     }
     if (res.statusCode == 409) {
       return (
@@ -1449,7 +1459,7 @@ Future<({bool ok, String? error})> _satelAction(
     if (res.statusCode == 422) {
       return (
         ok: false,
-        error: _satelErrorDetail(res.body) ?? 'Ongeldige code.',
+        error: _satelErrorDetail(res.body) ?? 'Ongeldige of ontbrekende code.',
       );
     }
     return (

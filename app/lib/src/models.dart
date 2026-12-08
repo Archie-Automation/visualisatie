@@ -307,6 +307,7 @@ class CustomHouseSystem {
     this.icon = 'grid',
     this.deviceIds = const [],
     this.buildingId,
+    this.confirmWhenArmed,
   });
 
   final String id;
@@ -314,6 +315,9 @@ class CustomHouseSystem {
   final String icon;
   /// Extra apparaten op deze tegel (naast type/`systemId`), mag overal vandaan.
   final List<String> deviceIds;
+
+  /// KNX-deurbevestiging bij alarm. `null` = volg deurnaam-heuristiek.
+  final bool? confirmWhenArmed;
 
   factory CustomHouseSystem.fromJson(Map<String, dynamic> j) {
     final icon = (j['icon'] as String? ?? 'grid').trim();
@@ -325,12 +329,14 @@ class CustomHouseSystem {
         if (id.isNotEmpty) ids.add(id);
       }
     }
+    final cwa = j['confirmWhenArmed'];
     return CustomHouseSystem(
       id: (j['id'] as String? ?? '').trim(),
       name: (j['name'] as String? ?? '').trim(),
       icon: icon.isEmpty ? 'grid' : icon,
       deviceIds: ids,
       buildingId: _nonEmpty(j['buildingId']),
+      confirmWhenArmed: cwa is bool ? cwa : null,
     );
   }
 

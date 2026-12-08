@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../pending_door_action.dart';
 import '../../satel_api.dart';
 import '../../theme.dart';
 
@@ -43,55 +44,108 @@ class _SatelDoorTile extends ConsumerStatefulWidget {
 class _SatelDoorTileState extends ConsumerState<_SatelDoorTile> {
   bool _busy = false;
 
-  Future<void> _open({required bool confirmed}) async {
+  Future<bool> _confirmAlways() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(widget.door.name),
+        content: const Text('Weet u zeker dat u deze deur wilt openen?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annuleren'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Openen'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<String?> _askPin() async {
+    final ctrl = TextEditingController();
+    final pin = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Alarmcode'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Code om de deur te openen',
+          ),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Annuleren'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('Openen'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (pin == null || pin.isEmpty) return null;
+    return pin;
+  }
+
+  Future<void> _open({String? pin}) async {
     if (_busy) return;
+
+    if (widget.door.confirmAlways) {
+      final ok = await _confirmAlways();
+      if (!ok || !mounted) return;
+    }
+
+    final action = PendingSatelDoorOpen(
+      outputNumber: widget.door.outputNumber,
+      label: widget.door.name,
+      pin: pin,
+    );
+
     setState(() => _busy = true);
-    final result = await openSatelDoor(
-      widget.door.outputNumber,
-      token: ref.read(satelSessionTokenProvider),
-      confirmed: confirmed,
+    final result = await runDoorOrDisarmFirst(
+      context,
+      ref,
+      action: action,
+      requireDisarmWhenArmed: widget.door.confirmWhenArmed,
     );
     if (!mounted) return;
+    setState(() => _busy = false);
 
-    if (result.needsConfirm) {
-      setState(() => _busy = false);
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(widget.door.name),
-          content: Text(
-            result.reason ??
-                (result.alarmActive
-                    ? 'Het alarm staat aan. Weet u zeker dat u deze deur wilt openen?'
-                    : 'Weet u zeker dat u deze deur wilt openen?'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Annuleren'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Openen'),
-            ),
-          ],
-        ),
-      );
-      if (ok == true && mounted) {
-        await _open(confirmed: true);
+    // Doorgestuurd naar alarmscherm — klaar.
+    if (ref.read(pendingDoorActionProvider) != null) return;
+
+    if (result.ok) return;
+
+    final err = (result.error ?? '').toLowerCase();
+    final needsPin = err.contains('alarmcode') ||
+        err.contains('ongeldige') ||
+        err.contains('ontbrekende') ||
+        err.contains('code');
+    if (needsPin && pin == null) {
+      final entered = await _askPin();
+      if (entered != null && mounted) {
+        await _open(pin: entered);
       }
       return;
     }
 
-    setState(() => _busy = false);
-    if (!result.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.error ?? 'Deur openen mislukt.'),
-          backgroundColor: Colors.red.shade800,
-        ),
-      );
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(result.error ?? 'Deur openen mislukt.'),
+        backgroundColor: Colors.red.shade800,
+      ),
+    );
   }
 
   @override
@@ -102,7 +156,7 @@ class _SatelDoorTileState extends ConsumerState<_SatelDoorTile> {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: _busy ? null : () => _open(confirmed: false),
+        onTap: _busy ? null : () => _open(),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           child: Row(

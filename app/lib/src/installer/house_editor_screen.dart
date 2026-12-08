@@ -20,6 +20,7 @@ import 'lutron_button_monitor.dart';
 import 'ga_offset.dart';
 import 'lutron_zone_import.dart';
 import '../api.dart';
+import '../door_release.dart';
 import '../fireplace_step_ranges.dart';
 import '../models.dart';
 import '../satel_api.dart'
@@ -4565,6 +4566,21 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               labelOverride: 'Naam',
             ),
           ),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+            title: const Text('Eerst alarm uitzetten'),
+            subtitle: const Text(
+              'Bij openen met alarm aan: naar alarmscherm, deur opent '
+              'pas na uitschakelen met code. Uit = direct openen.',
+            ),
+            value: tile['confirmWhenArmed'] == true ||
+                (tile['confirmWhenArmed'] == null &&
+                    looksLikeDoorReleaseName(tile['name']?.toString())),
+            onChanged: (v) {
+              tile['confirmWhenArmed'] = v;
+              setState(() {});
+            },
+          ),
           for (final rawId in List<dynamic>.from(_tileDeviceIds(tile)))
             Builder(
               builder: (context) {
@@ -4640,8 +4656,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                         '(ook universeel, ook uit een kamer). '
                         'Het apparaat blijft op de oude plek staan. '
                         'Tegelnaam met “deur/door/poort” (of een universeel '
-                        'paneel/knop met die naam) vraagt bij ingeschakeld '
-                        'alarm om bevestiging vóór openen.',
+                        'paneel) stuurt bij alarm naar het alarmscherm; de '
+                        'deur opent pas na uitschakelen. Zet “Eerst alarm '
+                        'uitzetten” uit om direct te openen.',
                   ),
                 ),
               ),
@@ -12164,10 +12181,10 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
                 body:
                     'Uitgangsnummer zoals in DLOADX. Functie 101 (deur/poort) '
                     'of een naam met “deur/poort/hek” wordt als deur '
-                    'voorgesteld. Zet “Deur” aan, koppel een kamer, en kies '
-                    'of er altijd of alleen bij ingeschakeld alarm om '
-                    'bevestiging wordt gevraagd. Niet-deur uitgangen blijven '
-                    'verborgen in de app. Opslaan bewaart ook partities/zones.',
+                    'voorgesteld. Zet “Deur” aan en koppel een kamer. '
+                    '“Alarm” = bij ingeschakeld alarm eerst uitzetten op het '
+                    'alarmscherm; daarna opent de deur. “Altijd” = altijd '
+                    'eerst bevestigen. Opslaan bewaart ook partities/zones.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -12346,7 +12363,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
         ),
         Text(
           'Deur = tonen in kamer. Altijd = altijd bevestigen. '
-          'Alarm = bevestigen als het alarm aan staat.',
+          'Alarm = eerst alarmscherm; openen pas na uitschakelen.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: LuxeColors.inkSoft,
               ),

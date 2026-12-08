@@ -1751,6 +1751,8 @@ export interface HouseConfig {
     deviceIds?: string[];
     /** Alleen deze tegel op dit gebouw. Weglaten = volgen waar de apparaten staan. */
     buildingId?: string;
+    /** KNX-deur: bevestigen bij alarm. Weglaten = naamheuristiek. */
+    confirmWhenArmed?: boolean;
   }>;
   /** Bijgebouwen. Leeg of één stuk = geen gebouwkiezer in de app. */
   buildings?: Building[];

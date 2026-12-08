@@ -8,7 +8,6 @@ import '../../ac_mode_config.dart';
 import '../../device_control_specs.dart';
 import '../../api.dart';
 import '../../door_release.dart';
-import '../../knx_alarm.dart';
 import '../../lutron_levels.dart';
 import '../../camera_api.dart';
 import '../../fireplace_status.dart';
@@ -18,7 +17,7 @@ import '../../hvac_switch_lock.dart';
 import '../../melding_active.dart';
 import '../../melding_alert_sound.dart';
 import '../../models.dart';
-import '../../satel_api.dart';
+import '../../pending_door_action.dart';
 import '../../wtw_logic.dart';
 import '../../shading_subtype_glyph.dart';
 import '../../rgb_color_favorites.dart';
@@ -152,18 +151,20 @@ class LightSwitchTile extends ConsumerWidget {
             : (on ? Icons.lightbulb : Icons.lightbulb_outline),
         iconKey: isActuator ? switchActuatorIconKey(device) : null,
         onChanged: (x) async {
-          // Schakelaar op deur-tegel / met deurnaam: bevestigen bij alarm
-          // alleen bij AAN (openen), niet bij uitzetten.
+          // Deur-schakelaar bij alarm: eerst uitzetten op alarmscherm.
           if (x &&
               isActuator &&
-              deviceLooksLikeDoorRelease(device, cfg) &&
-              houseAlarmIsSecured(
-                satel: ref.read(satelStatusProvider),
-                knx: ref.read(knxAlarmStatusProvider),
-              )) {
-            final ok =
-                await maybeConfirm(context, doorArmedConfirmPrompt);
-            if (!ok || !context.mounted) return;
+              doorConfirmWhenArmedEnabled(device, cfg)) {
+            await runDoorOrDisarmFirst(
+              context,
+              ref,
+              action: PendingKnxLightOn(
+                deviceId: device.id,
+                label: device.name,
+              ),
+              requireDisarmWhenArmed: true,
+            );
+            return;
           }
           ref.read(busProvider.notifier).send({
             'kind': 'light.switch',
@@ -3942,27 +3943,30 @@ class UniversalTile extends ConsumerWidget {
       final ok = await maybeConfirm(context, prompt);
       if (!ok || !context.mounted) return;
 
-      // Naamheuristiek: paneel / knop / custom systeemtegel met “deur” e.d.
-      // → extra bevestiging als Satel of KNX-alarm beveiligd is.
       final cfg = ref.read(configProvider).value;
       final label = (b['label'] as String?)?.trim();
-      if (deviceLooksLikeDoorRelease(device, cfg, buttonLabel: label) &&
-          houseAlarmIsSecured(
-            satel: ref.read(satelStatusProvider),
-            knx: ref.read(knxAlarmStatusProvider),
-          )) {
-        final armedOk =
-            await maybeConfirm(context, doorArmedConfirmPrompt);
-        if (!armedOk || !context.mounted) return;
+      final gate = doorConfirmWhenArmedEnabled(
+        device,
+        cfg,
+        buttonLabel: label,
+      );
+      final action = PendingKnxUniversalPress(
+        deviceId: device.id,
+        buttonId: id,
+        label: (label != null && label.isNotEmpty) ? label : device.name,
+        on: on,
+        long: long,
+      );
+      if (gate) {
+        await runDoorOrDisarmFirst(
+          context,
+          ref,
+          action: action,
+          requireDisarmWhenArmed: true,
+        );
+        return;
       }
-
-      ref.read(busProvider.notifier).send({
-        'kind': 'universal.press',
-        'deviceId': device.id,
-        'buttonId': id,
-        if (on != null) 'on': on,
-        if (long) 'long': true,
-      });
+      await action.execute(ref);
     }
 
     bool hasLongPress(Map<String, dynamic> b) {

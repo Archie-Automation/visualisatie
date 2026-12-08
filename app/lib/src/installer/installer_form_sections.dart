@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../ac_mode_config.dart';
+import '../door_release.dart';
 import '../fireplace_step_ranges.dart';
 import '../room_control_category.dart';
 import '../theme.dart';
@@ -1227,6 +1228,11 @@ class _UniversalPanelInstallerSectionState
     final layout = universalPanelLayout(uni);
     final canAdd = buttons.length < kUniversalMaxButtons;
 
+    final doorName =
+        looksLikeDoorReleaseName(widget.device['name']?.toString());
+    final confirmArmed = widget.device['confirmWhenArmed'] == true ||
+        (widget.device['confirmWhenArmed'] == null && doorName);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1235,6 +1241,19 @@ class _UniversalPanelInstallerSectionState
           value: currentIcon,
           onChanged: (v) {
             uni['icon'] = v ?? 'grid';
+            _notify();
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Eerst alarm uitzetten'),
+          subtitle: const Text(
+            'Bij alarm aan: eerst alarmscherm, openen na uitschakelen. '
+            'Uit = direct openen.',
+          ),
+          value: confirmArmed,
+          onChanged: (v) {
+            widget.device['confirmWhenArmed'] = v;
             _notify();
           },
         ),

@@ -14,6 +14,7 @@ import '../api.dart';
 import '../demo/demo_session.dart';
 import '../knx_alarm.dart';
 import '../knx_alarm_api.dart';
+import '../pending_door_action.dart';
 import '../satel_api.dart';
 import '../theme.dart';
 import 'app_nav.dart';
@@ -23,18 +24,30 @@ import 'widgets/alarm_keypad.dart';
 import 'widgets/function_screen_header.dart';
 import 'widgets/luxe_backdrop.dart';
 
-class AlarmScreen extends ConsumerWidget {
+class AlarmScreen extends ConsumerStatefulWidget {
   const AlarmScreen({super.key, this.buildingId});
 
   /// Actief gebouw (query); null = geen filter / heel huis.
   final String? buildingId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AlarmScreen> createState() => _AlarmScreenState();
+}
+
+class _AlarmScreenState extends ConsumerState<AlarmScreen> {
+  @override
+  void dispose() {
+    // Weg zonder uitschakelen → pending deur nooit later alsnog uitvoeren.
+    ref.read(pendingDoorActionProvider.notifier).clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: LuxeBackdrop(
-        child: _AlarmChooser(buildingId: buildingId),
+        child: _AlarmChooser(buildingId: widget.buildingId),
       ),
     );
   }
@@ -154,6 +167,7 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
         await _run(knxAlarmDisarm(_pin, ref.read(authProvider).token));
     if (result != null && result.ok && mounted) {
       _greet(result.status?['by'] as String?);
+      await fulfillPendingDoorAfterDisarm(context, ref);
     }
   }
 
@@ -266,6 +280,7 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
     );
     final hp = context.hPad;
     final off = status.phase == 'off';
+    final pendingDoor = ref.watch(pendingDoorActionProvider);
     return Column(
       children: [
         FunctionScreenHeader(
@@ -273,6 +288,13 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
           title: 'Alarm',
           horizontalInset: hp,
         ),
+        if (pendingDoor != null)
+          _PendingDoorBanner(
+            label: pendingDoor.label,
+            pad: hp,
+            onCancel: () =>
+                ref.read(pendingDoorActionProvider.notifier).clear(),
+          ),
         Expanded(
           child: SafeArea(
             top: false,
@@ -612,6 +634,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       // Exit_Delay audio until the next poll happens to clear state.
       alarmDelayStop();
       unawaited(ref.read(satelStatusProvider.notifier).refresh());
+      await fulfillPendingDoorAfterDisarm(context, ref);
     }
   }
 
@@ -709,11 +732,21 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final e = (raw ?? '').trim();
     if (e.isEmpty) return 'Actie mislukt.';
     final lower = e.toLowerCase();
+    if (lower.contains('geen toegang')) {
+      return e;
+    }
+    if (lower.contains('geen alarmcode beschikbaar') ||
+        lower.contains('sla een code op')) {
+      return e;
+    }
     if (lower.contains('ongeldige code') ||
-        lower.contains('geen code') ||
-        lower.contains('code opgegeven') ||
+        lower.contains('verkeerde code') ||
         lower.contains('wrong code') ||
-        lower.contains('user code not found') ||
+        lower.contains('user code not found')) {
+      return 'Verkeerde code. Probeer opnieuw.';
+    }
+    if (lower.contains('ontbrekende code') ||
+        lower.contains('code opgegeven') ||
         lower.contains('technische configuratie')) {
       return 'Verkeerde code. Probeer opnieuw.';
     }
@@ -816,6 +849,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
             )
         : null;
 
+    final pendingDoor = ref.watch(pendingDoorActionProvider);
     return Column(
       children: [
         FunctionScreenHeader(
@@ -832,6 +866,13 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                 )
               : null,
         ),
+        if (pendingDoor != null)
+          _PendingDoorBanner(
+            label: pendingDoor.label,
+            pad: hp,
+            onCancel: () =>
+                ref.read(pendingDoorActionProvider.notifier).clear(),
+          ),
         Expanded(
           child: SafeArea(
             top: false,
@@ -1050,6 +1091,52 @@ class _PartitionBarChevron extends StatelessWidget {
           height: 40,
           child: Center(
             child: Icon(icon, size: 16, color: color),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Pending deur na uitschakelen
+// ---------------------------------------------------------------------------
+
+class _PendingDoorBanner extends StatelessWidget {
+  const _PendingDoorBanner({
+    required this.label,
+    required this.pad,
+    required this.onCancel,
+  });
+
+  final String label;
+  final double pad;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad, 8, pad, 0),
+      child: Material(
+        color: LuxeColors.brass.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(Icons.sensor_door_outlined, color: LuxeColors.brass),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Schakel uit om “$label” te openen.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              TextButton(
+                onPressed: onCancel,
+                child: const Text('Annuleren'),
+              ),
+            ],
           ),
         ),
       ),

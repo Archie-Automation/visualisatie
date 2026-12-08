@@ -696,12 +696,28 @@ class OpenDoorOut(BaseModel):
 
 
 def _any_partition_secured() -> bool:
-    """True when any configured partition is armed / exit / entry / alarm."""
-    if _client is None or _config is None:
+    """True when any partition looks armed / exit / entry / alarm.
+
+    Prefer configured partitions, but also honour live panel bitmasks so a
+    mismatch between DLOADX numbering and app config cannot skip the door
+    confirm dialog.
+    """
+    if _client is None:
+        return False
+    st = _client.state
+    if (
+        st.partitions_armed
+        or st.partitions_exit
+        or st.partitions_entry
+        or st.partitions_alarm
+        or st.partitions_fire
+    ):
+        return True
+    if _config is None:
         return False
     secured = {"Armed", "Exit_Delay", "Entry_Delay", "Alarm", "Fire_Alarm"}
     for p in _config.partitions:
-        if _client.state.partition_state(p.number) in secured:
+        if st.partition_state(p.number) in secured:
             return True
     return False
 
@@ -743,7 +759,19 @@ async def post_open_door(body: _OpenDoorBody) -> OpenDoorOut:
                 alarm_active=True,
             )
 
-    pin = _resolve_pin(body.pin)
+    try:
+        pin = _resolve_pin(body.pin)
+    except HTTPException as exc:
+        # Open-door without a typed or stored code — not “wrong PIN”.
+        if exc.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "Geen alarmcode beschikbaar om de deur te openen. "
+                    "Voer de code in of sla een code op bij Satel."
+                ),
+            ) from exc
+        raise
     use_open_door = (
         mapping.prefer_open_door
         or mapping.function == OUTPUT_FUNCTION_DOOR
