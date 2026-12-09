@@ -22,7 +22,6 @@ import 'widgets/camera_snapshot.dart';
 import 'widgets/camera_stream_body.dart';
 import 'widgets/confirm_dialog.dart';
 import 'widgets/function_screen_header.dart';
-import 'widgets/gate_icon.dart';
 import 'widgets/intercom_capture_overlay.dart';
 import 'widgets/intercom_player.dart';
 import 'widgets/live_video_stage.dart';
@@ -449,6 +448,9 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
               });
             }
             final phone = context.isPhone;
+            // Foto maken/archief is voor wandtablets; op iPhone verbergen.
+            final showPhotoActions = kIsWeb ||
+                defaultTargetPlatform != TargetPlatform.iOS;
             final icRaw = ref.read(configProvider).value?.deviceById(i.id)?.raw['intercom'];
             final intercomRaw = icRaw is Map
                 ? Map<String, dynamic>.from(icRaw)
@@ -463,16 +465,24 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
             final sipLive = sip.phase == IntercomSipPhase.ringing ||
                 sip.phase == IntercomSipPhase.inCall;
             final relays = doorbirdRelaysFromIntercom(intercomRaw);
-            final primaryGlyph = relays.length == 1
-                ? relays.first.glyph
-                : intercomReleaseGlyph(intercomRaw);
-            final releaseIsGate = !_opened && primaryGlyph == 'gate';
-            final releaseIsGarage = !_opened && primaryGlyph == 'garage';
-            final releaseIcon = _opened
-                ? Icons.check_rounded
-                : (releaseIsGarage
-                    ? Icons.garage_outlined
-                    : Icons.door_front_door_outlined);
+            // Icoon volgt ingestelde poort/garage (relais of releaseGlyph).
+            final primaryGlyph = () {
+              if (relays.length == 1) return relays.first.glyph;
+              if (relays.length >= 2) {
+                final g = relays.first.glyph;
+                if (relays.every((r) => r.glyph == g)) return g;
+              }
+              return intercomReleaseGlyph(intercomRaw);
+            }();
+            final releaseIcon =
+                _opened ? Icons.check_rounded : Icons.door_front_door_outlined;
+            final releaseMark = _opened
+                ? null
+                : (double size, Color color) => intercomReleaseGlyphIcon(
+                      glyph: primaryGlyph,
+                      size: size,
+                      color: color,
+                    );
             final releaseLabel = relays.length >= 2
                 ? 'OPENEN'
                 : intercomReleaseActionLabel(intercomRaw);
@@ -597,27 +607,31 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                           child: LayoutBuilder(
                             builder: (context, constraints) {
                               final callCount = 2 + (showRelease ? 1 : 0);
-                              final count = phone ? callCount : callCount + 2;
+                              final count = phone || !showPhotoActions
+                                  ? callCount
+                                  : callCount + 2;
                               final diameter =
                                   ((constraints.maxWidth / count) - 8)
                                       .clamp(48.0, 72.0);
-                              final photos = [
-                                _ActionButton(
-                                  icon: Icons.photo_camera_outlined,
-                                  label: 'FOTO',
-                                  color: _kCallPhoto,
-                                  diameter: diameter,
-                                  loading: cap.busy,
-                                  onTap: cap.takePhoto,
-                                ),
-                                _ActionButton(
-                                  icon: Icons.photo_library_outlined,
-                                  label: "FOTO'S",
-                                  color: _kCallPhoto,
-                                  diameter: diameter,
-                                  onTap: cap.openPhotos,
-                                ),
-                              ];
+                              final photos = showPhotoActions
+                                  ? [
+                                      _ActionButton(
+                                        icon: Icons.photo_camera_outlined,
+                                        label: 'FOTO',
+                                        color: _kCallPhoto,
+                                        diameter: diameter,
+                                        loading: cap.busy,
+                                        onTap: cap.takePhoto,
+                                      ),
+                                      _ActionButton(
+                                        icon: Icons.photo_library_outlined,
+                                        label: "FOTO'S",
+                                        color: _kCallPhoto,
+                                        diameter: diameter,
+                                        onTap: cap.openPhotos,
+                                      ),
+                                    ]
+                                  : const <_ActionButton>[];
                               final calls = <Widget>[
                                 Expanded(
                                   child: _ActionButton(
@@ -650,25 +664,14 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                         : () => _answer(sip),
                                   ),
                                 ),
-                                if (!phone)
+                                if (!phone && showPhotoActions)
                                   for (final photo in photos)
                                     Expanded(child: photo),
                                 if (showRelease)
                                   Expanded(
                                     child: _ActionButton(
                                       icon: releaseIcon,
-                                      mark: releaseIsGate
-                                          ? (size, color) => GateIcon(
-                                                size: size,
-                                                color: color,
-                                              )
-                                          : releaseIsGarage
-                                              ? (size, color) => Icon(
-                                                    Icons.garage_outlined,
-                                                    size: size,
-                                                    color: color,
-                                                  )
-                                              : null,
+                                      mark: releaseMark,
                                       label: releaseLabel,
                                       color: _kCallDoor,
                                       diameter: diameter,
@@ -682,7 +685,7 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                               return Column(
                                 children: [
                                   Row(children: calls),
-                                  if (phone) ...[
+                                  if (phone && showPhotoActions) ...[
                                     const SizedBox(height: 14),
                                     Row(
                                       mainAxisAlignment:

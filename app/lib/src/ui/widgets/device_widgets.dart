@@ -771,7 +771,12 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
     });
   }
 
-  Future<void> _sendTunableWhite(Device d) async {
+  /// [set]: `brightness` / `temperature` / `both` — zie backend `rgbw_ww.tunable_white`.
+  /// Dimmen mag CCT niet meeschrijven; anders negeren last-wins actuators de helderheid.
+  Future<void> _sendTunableWhite(
+    Device d, {
+    String set = 'both',
+  }) async {
     if (d.isLutronBusControl) _noteLutron(d, (_val * 100).round());
     final bus = ref.read(busProvider);
     // Aan/uit-GA: dim/%-schrijven zonder "aan" wordt door veel drivers genegeerd,
@@ -790,12 +795,14 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
     }
     final brightness = (_val * 255).round().clamp(0, 255);
     // Optimistisch: helderheid-GA bijwerken zodat de slider niet terugveert.
-    final brightGa =
-        d.ga['bright'] ?? d.ga['dim_value'] ?? d.ga['bright_status'];
-    if (brightGa != null) {
-      ref
-          .read(busProvider.notifier)
-          .patchDimPercent(brightGa, (brightness / 255 * 100).round());
+    if (set == 'both' || set == 'brightness') {
+      final brightGa =
+          d.ga['bright'] ?? d.ga['dim_value'] ?? d.ga['bright_status'];
+      if (brightGa != null) {
+        ref
+            .read(busProvider.notifier)
+            .patchDimPercent(brightGa, (brightness / 255 * 100).round());
+      }
     }
     try {
       await ref.read(busProvider.notifier).sendChecked({
@@ -803,6 +810,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
         'deviceId': d.id,
         'brightness': brightness,
         'warmCoolRatio': _warmCool,
+        'set': set,
       });
     } catch (e) {
       if (!mounted) return;
@@ -1071,12 +1079,15 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
       value: (_val * 100).clamp(0.0, 100.0),
       onDim: (pct) {
         setState(() => _val = (pct / 100).clamp(0.0, 1.0));
-        if (white) {
-          _sendTunableWhite(d);
-        } else {
+        // Tunable white: niet tijdens slepen spammen — KNXnet/IP drop’t bursts,
+        // en eerder meegeschreven CCT overschreef helderheid (last-wins).
+        if (!white) {
           _sendRgbChannels(d);
         }
       },
+      onDragEnd: white
+          ? () => _sendTunableWhite(d, set: 'brightness')
+          : null,
     );
     if (!showMode && !showFavorites) return DeviceCardSliderWrap(child: slider);
     if (!showMode) {
@@ -1197,7 +1208,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
                                         setState(() => _warmCool = v),
                                     onChangeEnd: (v) {
                                       setState(() => _warmCool = v);
-                                      _sendTunableWhite(d);
+                                      _sendTunableWhite(d, set: 'temperature');
                                     },
                                     thumbColor: const Color(0xFFFFD88A),
                                   ),
@@ -1359,7 +1370,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
             onChanged:  (v) => setState(() => _warmCool = v),
             onChangeEnd: (v) {
               setState(() => _warmCool = v);
-              _sendTunableWhite(d);
+              _sendTunableWhite(d, set: 'temperature');
             },
             thumbColor: const Color(0xFFFFD88A),
           ),

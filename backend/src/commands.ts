@@ -135,7 +135,14 @@ export const CommandSchema = z.discriminatedUnion("kind", [
      * 0.0 = volledig warm (kelvinMin), 1.0 = volledig koud (kelvinMax).
      * De backend berekent de juiste ww/cw / cct / kelvin-waarden.
      */
-    warmCoolRatio: z.number().min(0).max(1)
+    warmCoolRatio: z.number().min(0).max(1),
+    /**
+     * Welke absolute GAs raken bij cct_percent / kelvin(_u16).
+     * Default `both`. Alleen `brightness` of `temperature` voorkomt dat
+     * actuators met last-wins de net geschreven helderheid negeren wanneer
+     * CCT/Kelvin onnodig opnieuw wordt meegestuurd (of omgekeerd).
+     */
+    set: z.enum(["both", "brightness", "temperature"]).optional()
   }),
   z.object({
     kind: z.literal("shading.move"),
@@ -540,39 +547,66 @@ export async function dispatch(
         const levelPct = Math.round((brightness / 255) * 100);
         const cctPct = Math.round(warmCoolRatio * 100);
         const brightGa = gaMap.bright ?? gaMap.dim_value;
-        if (!brightGa) {
+        const set = cmd.set ?? "both";
+        const touchBright = set === "both" || set === "brightness";
+        const touchCct = set === "both" || set === "temperature";
+        if (touchBright && !brightGa) {
           throw new Error(
             "geen helderheid-GA (bright/dim_value) — CCT alleen is niet genoeg"
           );
         }
-        if (!gaMap.cct) throw new Error("no cct GA configured");
-        // Helderheid eerst: sommige drivers negeren CCT tot er een niveau staat.
-        await bus.write(brightGa, "percent", levelPct);
-        await bus.write(gaMap.cct, "percent", cctPct);
+        if (touchCct && !gaMap.cct) throw new Error("no cct GA configured");
+        // Alleen geraakte kanalen schrijven. Beide herschrijven laat bij
+        // last-wins drivers het CCT-telegram de helderheid overschrijven.
+        // Role volgt de GA-key (zelfde DPT 5.001 als percent/dim_value).
+        if (touchBright && brightGa) {
+          const brightRole = gaMap.bright ? "bright" : "dim_value";
+          await bus.write(brightGa, brightRole, levelPct);
+        }
+        if (touchCct && gaMap.cct) {
+          await bus.write(gaMap.cct, "cct", cctPct);
+        }
         return;
       }
 
       if (tw === "kelvin_u16") {
         const levelPct = Math.round((brightness / 255) * 100);
         const brightGa = gaMap.bright ?? gaMap.dim_value;
-        if (!brightGa) {
+        const set = cmd.set ?? "both";
+        const touchBright = set === "both" || set === "brightness";
+        const touchKelvin = set === "both" || set === "temperature";
+        if (touchBright && !brightGa) {
           throw new Error(
             "geen helderheid-GA (bright/dim_value) voor kelvin_u16"
           );
         }
-        if (!gaMap.kelvin_u16) throw new Error("no kelvin_u16 GA configured");
+        if (touchKelvin && !gaMap.kelvin_u16) {
+          throw new Error("no kelvin_u16 GA configured");
+        }
         const { min: kMin, max: kMax } = kelvinEnds(cfg);
         const kelvinVal = Math.round(kMin + warmCoolRatio * (kMax - kMin));
-        await bus.write(brightGa, "percent", levelPct);
-        await bus.write(gaMap.kelvin_u16, "kelvin_u16", kelvinVal);
+        if (touchBright && brightGa) {
+          const brightRole = gaMap.bright ? "bright" : "dim_value";
+          await bus.write(brightGa, brightRole, levelPct);
+        }
+        if (touchKelvin && gaMap.kelvin_u16) {
+          await bus.write(gaMap.kelvin_u16, "kelvin_u16", kelvinVal);
+        }
         return;
       }
 
       // kelvin (DPT 9.001)
-      if (gaMap.bright) {
+      const setKelvin = cmd.set ?? "both";
+      if (
+        (setKelvin === "both" || setKelvin === "brightness") &&
+        gaMap.bright
+      ) {
         await bus.write(gaMap.bright, "r", brightness); // DPT 5.010
       }
-      if (gaMap.kelvin) {
+      if (
+        (setKelvin === "both" || setKelvin === "temperature") &&
+        gaMap.kelvin
+      ) {
         const { min: kMin, max: kMax } = kelvinEnds(cfg);
         const kelvinVal = Math.round(kMin + warmCoolRatio * (kMax - kMin));
         await bus.write(gaMap.kelvin, "temperature", kelvinVal);
