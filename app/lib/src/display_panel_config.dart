@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'demo/demo_session.dart';
 import 'media_api.dart';
 import 'models.dart';
 
@@ -169,35 +171,57 @@ class DisplayPanelSettingsNotifier extends AsyncNotifier<DisplayPanelSettings> {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_prefsKey);
     final house = DisplayPanelSettings.fromHouseJson(houseDefaults);
-    if (raw == null || raw.isEmpty) return house;
-    try {
-      final local = DisplayPanelSettings.fromPrefsJson(
-        Map<String, dynamic>.from(jsonDecode(raw) as Map),
-      );
-      return DisplayPanelSettings(
-        enabled: local.enabled,
-        idleHomeMinutes: local.idleHomeMinutes,
-        screensaverMinutes: local.screensaverMinutes,
-        standbyInsteadOfScreensaver: local.standbyInsteadOfScreensaver,
-        panelRoomId: local.panelRoomId ?? house.panelRoomId,
-        panelRoomName: local.panelRoomName ?? house.panelRoomName,
-        suppressScreensaverWhenMusicPlaying:
-            local.suppressScreensaverWhenMusicPlaying,
-        temperatureGa: local.temperatureGa ?? house.temperatureGa,
-        temperatureRoomId: local.temperatureRoomId ?? house.temperatureRoomId,
-        temperatureRoomName:
-            local.temperatureRoomName ?? house.temperatureRoomName,
-        useOutdoorTemperature: local.useOutdoorTemperature,
-      );
-    } catch (_) {
-      return house;
+    late final DisplayPanelSettings merged;
+    if (raw == null || raw.isEmpty) {
+      merged = house;
+    } else {
+      try {
+        final local = DisplayPanelSettings.fromPrefsJson(
+          Map<String, dynamic>.from(jsonDecode(raw) as Map),
+        );
+        merged = DisplayPanelSettings(
+          enabled: local.enabled,
+          idleHomeMinutes: local.idleHomeMinutes,
+          screensaverMinutes: local.screensaverMinutes,
+          standbyInsteadOfScreensaver: local.standbyInsteadOfScreensaver,
+          panelRoomId: local.panelRoomId ?? house.panelRoomId,
+          panelRoomName: local.panelRoomName ?? house.panelRoomName,
+          suppressScreensaverWhenMusicPlaying:
+              local.suppressScreensaverWhenMusicPlaying,
+          temperatureGa: local.temperatureGa ?? house.temperatureGa,
+          temperatureRoomId: local.temperatureRoomId ?? house.temperatureRoomId,
+          temperatureRoomName:
+              local.temperatureRoomName ?? house.temperatureRoomName,
+          useOutdoorTemperature: local.useOutdoorTemperature ||
+              (local.temperatureGa == null && house.useOutdoorTemperature),
+        );
+      } catch (_) {
+        merged = house;
+      }
     }
+    // Oude panelen hadden de GA alleen lokaal → NUC abonneerde niet → alleen klok.
+    final token = ref.read(authProvider).token;
+    if (token != null &&
+        merged.useOutdoorTemperature &&
+        (merged.temperatureGa?.trim().isNotEmpty ?? false)) {
+      // ignore: unawaited_futures
+      syncOutdoorTemperatureToServerWithToken(token: token, settings: merged);
+    }
+    return merged;
   }
 
   Future<void> save(DisplayPanelSettings settings) async {
     state = AsyncData(settings);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsKey, jsonEncode(settings.toPrefsJson()));
+    // Zonder server-subscribe blijft bus.values leeg voor dit GA → alleen klok.
+    final token = ref.read(authProvider).token;
+    if (token != null) {
+      await syncOutdoorTemperatureToServerWithToken(
+        token: token,
+        settings: settings,
+      );
+    }
   }
 
   Future<void> resetToHouseDefaults() async {
@@ -211,6 +235,31 @@ final displayPanelSettingsProvider =
     AsyncNotifierProvider<DisplayPanelSettingsNotifier, DisplayPanelSettings>(
   DisplayPanelSettingsNotifier.new,
 );
+
+/// Zorgt dat de NUC de buitentemp-GA abonneert (DPT 9.001) voor de screensaver.
+Future<void> syncOutdoorTemperatureToServerWithToken({
+  required String token,
+  required DisplayPanelSettings settings,
+}) async {
+  if (isDemoToken(token)) return;
+  final outdoor = settings.useOutdoorTemperature;
+  final ga = settings.temperatureGa?.trim() ?? '';
+  try {
+    await http.put(
+      Uri.parse('$apiBase/api/display-panel/outdoor-temperature'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'content-type': 'application/json',
+      },
+      body: jsonEncode({
+        'enabled': outdoor && ga.isNotEmpty,
+        if (outdoor && ga.isNotEmpty) 'temperatureGa': ga,
+      }),
+    );
+  } catch (_) {
+    /* offline — paneel-prefs blijven staan */
+  }
+}
 
 Room? roomById(HouseConfig cfg, String roomId) {
   for (final f in cfg.floors) {

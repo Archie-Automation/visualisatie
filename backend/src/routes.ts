@@ -1329,6 +1329,53 @@ export function buildRouter(
     res.json(publicConfig(cfg, req.user!.role, req.user!.sub));
   });
 
+  /**
+   * Wandtablet: buitentemperatuur-GA voor screensaver. Lokaal op het paneel
+   * is niet genoeg — de NUC moet de GA abonneren (DPT 9.001) anders blijft
+   * de screensaver zonder waarde (alleen klok).
+   */
+  r.put("/display-panel/outdoor-temperature", requireAuth, async (req, res) => {
+    const body = z
+      .object({
+        enabled: z.boolean(),
+        temperatureGa: z.string().optional()
+      })
+      .safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "ongeldige payload" });
+      return;
+    }
+    const ga = (body.data.temperatureGa ?? "").trim();
+    if (body.data.enabled && !/^\d+\/\d+\/\d+$/.test(ga)) {
+      res.status(400).json({ error: "vul een groepsadres in (bijv. 4/1/10)" });
+      return;
+    }
+    updateConfig((draft) => {
+      if (!draft.displayPanel) draft.displayPanel = {};
+      if (body.data.enabled) {
+        draft.displayPanel.useOutdoorTemperature = true;
+        draft.displayPanel.temperatureGa = ga;
+        delete draft.displayPanel.temperatureRoomId;
+        delete draft.displayPanel.temperatureRoomName;
+      } else {
+        draft.displayPanel.useOutdoorTemperature = false;
+        delete draft.displayPanel.temperatureGa;
+      }
+    });
+    const cfg = getConfig();
+    try {
+      await bus.refreshGroupAddresses(collectAllGAs(cfg));
+    } catch (err) {
+      logger.warn({ err }, "KNX GA refresh after outdoor temp failed");
+    }
+    ws.broadcastConfigChanged(getConfigVersion());
+    res.json({
+      ok: true,
+      useOutdoorTemperature: cfg.displayPanel?.useOutdoorTemperature === true,
+      temperatureGa: cfg.displayPanel?.temperatureGa ?? null
+    });
+  });
+
   r.post("/config/reload", requireAuth, requireInstaller, async (_req, res) => {
     const cfg = loadConfig();
     syncGo2rtcProcessAfterConfigWritten(writeGo2rtcConfig(cfg));

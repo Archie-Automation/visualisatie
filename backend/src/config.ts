@@ -290,6 +290,9 @@ export function collectAllGAs(cfg: HouseConfig): GA[] {
   for (const sensor of cfg.knxAlarm?.sensors ?? []) add(sensor.ga);
   add(cfg.knxAlarm?.sirenGa);
 
+  // Screensaver buitentemperatuur (niet aan een device gekoppeld).
+  add(cfg.displayPanel?.temperatureGa?.trim() || undefined);
+
   return [...out];
 }
 
@@ -531,6 +534,17 @@ export function buildGAIndex(cfg: HouseConfig): Map<GA, GARole[]> {
   }
   if (cfg.knxAlarm?.sirenGa) {
     pushGA(index, cfg.knxAlarm.sirenGa.trim(), "switch", "knx-alarm:siren", "universal");
+  }
+
+  const outdoorTempGa = cfg.displayPanel?.temperatureGa?.trim();
+  if (outdoorTempGa) {
+    pushGA(
+      index,
+      outdoorTempGa,
+      "temperature",
+      "displayPanel:outdoorTemp",
+      "universal"
+    );
   }
 
   return index;

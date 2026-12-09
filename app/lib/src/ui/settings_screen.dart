@@ -1056,11 +1056,17 @@ class _TemperatureGaFieldState extends State<_TemperatureGaField> {
     return _LabeledBox(
       label: 'Groepadres buitentemperatuur',
       child: TextField(
-      enabled: widget.enabled,
-      controller: _ctrl,
-      decoration: _kSettingsBox.copyWith(hintText: 'bijv. 4/1/10'),
-      onSubmitted: widget.enabled ? widget.onSave : null,
-    ),
+        enabled: widget.enabled,
+        controller: _ctrl,
+        decoration: _kSettingsBox.copyWith(
+          hintText: 'bijv. 4/1/10 — Enter of klaar om op te slaan',
+        ),
+        textInputAction: TextInputAction.done,
+        onEditingComplete: widget.enabled
+            ? () => widget.onSave(_ctrl.text)
+            : null,
+        onSubmitted: widget.enabled ? widget.onSave : null,
+      ),
     );
   }
 }
