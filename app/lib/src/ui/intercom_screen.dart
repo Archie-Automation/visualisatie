@@ -18,6 +18,7 @@ import '../intercom/intercom_sip_types.dart';
 import '../theme.dart';
 import 'app_nav.dart';
 import 'responsive.dart';
+import 'responsive_platform.dart' as platform;
 import 'widgets/camera_snapshot.dart';
 import 'widgets/camera_stream_body.dart';
 import 'widgets/confirm_dialog.dart';
@@ -448,9 +449,11 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
               });
             }
             final phone = context.isPhone;
-            // Foto maken/archief is voor wandtablets; op iPhone verbergen.
-            final showPhotoActions = kIsWeb ||
-                defaultTargetPlatform != TargetPlatform.iOS;
+            // Foto maken/archief is voor wandtablets. Op iPhone (native of
+            // Safari/PWA-web) verbergen — niet op Android-telefoon of iPad.
+            final isIphone = platform.isIphoneWebUserAgent ||
+                (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
+            final showPhotoActions = !isIphone;
             final icRaw = ref.read(configProvider).value?.deviceById(i.id)?.raw['intercom'];
             final intercomRaw = icRaw is Map
                 ? Map<String, dynamic>.from(icRaw)

@@ -1290,6 +1290,8 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
   late double _val;
   late double _warmCool;
   late double _white;
+  late bool _on;
+  double _recallVal = 0.7;
   /// true = RGB-wiel, false = CW/WW.
   late bool _rgbMode;
 
@@ -1364,6 +1366,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
   void _hydrate() {
     _warmCool = 0.35;
     _white = 0;
+    _on = entry.on;
     _rgbMode = _hasRgb || !_hasTw;
 
     int ch(String k) => entry.channels[k] ?? 0;
@@ -1384,7 +1387,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
             _warmCool = cw / sum;
             _val = (sum / 255).clamp(0.0, 1.0);
           } else {
-            _val = 0.7;
+            _val = _on ? 0.7 : 0.0;
           }
         } else if (tw == 'cct_percent') {
           final bright = ch('bright');
@@ -1393,7 +1396,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
         } else {
           final bright = ch('bright');
           _val = (bright / 255.0).clamp(0.0, 1.0);
-          if (_val <= 0) _val = 0.7;
+          if (_val <= 0 && _on) _val = 0.7;
           final ends = _kelvinEnds;
           final k = ch(tw == 'kelvin_u16' ? 'kelvin_u16' : 'kelvin');
           if (k > 0) {
@@ -1401,6 +1404,8 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
                 ((k - ends.$1) / (ends.$2 - ends.$1)).clamp(0.0, 1.0);
           }
         }
+        if (_val > 0.01) _recallVal = _val;
+        if (!_on) _val = 0;
       } else {
         final ww = ch('ww');
         final cw = ch('cw');
@@ -1435,8 +1440,8 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
       } else if (_val <= 0) {
         _val = 0.7;
       }
-    } else if (_val <= 0) {
-      _val = 0.7;
+    } else if (_on && _val <= 0) {
+      _val = _recallVal > 0.01 ? _recallVal : 0.7;
     }
   }
 
@@ -1491,8 +1496,13 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
     ));
   }
 
-  void _emitTw() {
-    final bright = (_val * 255).round().clamp(0, 255);
+  void _emitTw({bool? on}) {
+    final lit = on ?? _on;
+    final level = lit
+        ? (_val > 0.01 ? _val : (_recallVal > 0.01 ? _recallVal : 0.7))
+        : 0.0;
+    if (lit && _val > 0.01) _recallVal = _val;
+    final bright = (level * 255).round().clamp(0, 255);
     final cool = (bright * _warmCool).round().clamp(0, 255);
     final warm = (bright - cool).clamp(0, 255);
     if (entry.mode == 'channels' || entry.mode == 'tunable_white') {
@@ -1527,9 +1537,19 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
         device: device,
         mode: entry.mode == 'tunable_white' ? 'tunable_white' : 'channels',
         channels: next,
+        on: lit,
         delayMs: entry.delayMs,
       ));
     }
+  }
+
+  void _setTwOn(bool lit) {
+    setState(() {
+      if (!lit && _val > 0.01) _recallVal = _val;
+      _on = lit;
+      _val = lit ? (_recallVal > 0.01 ? _recallVal : 0.7) : 0;
+    });
+    _emitTw(on: lit);
   }
 
   @override
@@ -1614,33 +1634,41 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
             ),
           ],
         ] else if (_hasTw || entry.mode == 'tunable_white') ...[
-          LuxeGradientBar(
-            value: _warmCool,
-            label: 'Kleurtemperatuur (warm → koud)',
-            colors: const [
-              Color(0xFFFF9A3C),
-              Color(0xFFFFEFCF),
-              Color(0xFFCCE8FF),
-            ],
-            onChanged: (v) => setState(() => _warmCool = v),
-            onChangeEnd: (v) {
-              setState(() => _warmCool = v);
-              _emitTw();
-            },
-            thumbColor: const Color(0xFFFFD88A),
-          ),
-          const SizedBox(height: 12),
-          _ValueSlider(
-            label: 'Helderheid',
-            value: _val * 100,
-            min: 0,
-            max: 100,
-            suffix: '%',
-            onChanged: (v) {
-              setState(() => _val = (v / 100).clamp(0.0, 1.0));
-              _emitTw();
-            },
-          ),
+          _OnOffRow(on: _on, onChanged: _setTwOn),
+          if (_on) ...[
+            const SizedBox(height: 14),
+            LuxeGradientBar(
+              value: _warmCool,
+              label: 'Kleurtemperatuur (warm → koud)',
+              colors: const [
+                Color(0xFFFF9A3C),
+                Color(0xFFFFEFCF),
+                Color(0xFFCCE8FF),
+              ],
+              onChanged: (v) => setState(() => _warmCool = v),
+              onChangeEnd: (v) {
+                setState(() => _warmCool = v);
+                _emitTw();
+              },
+              thumbColor: const Color(0xFFFFD88A),
+            ),
+            const SizedBox(height: 12),
+            _ValueSlider(
+              label: 'Helderheid',
+              value: _val * 100,
+              min: 0,
+              max: 100,
+              suffix: '%',
+              onChanged: (v) {
+                setState(() {
+                  _val = (v / 100).clamp(0.0, 1.0);
+                  _on = _val > 0.01;
+                  if (_on) _recallVal = _val;
+                });
+                _emitTw(on: _val > 0.01);
+              },
+            ),
+          ],
         ] else if (entry.mode == 'composite') ...[
           // Exotische composite zonder RGB-interpretatie: bytes als gradient.
           for (int i = 0; i < entry.composite.length; i++) ...[

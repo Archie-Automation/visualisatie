@@ -13,8 +13,14 @@ bool get isPhoneWebUserAgent {
   final touches = nav.maxTouchPoints ?? 0;
   if (platform.contains('mac') && touches > 1) return false;
 
-  if (ua.contains('iphone') || ua.contains('ipod')) return true;
+  if (isIphoneWebUserAgent) return true;
   // Android phones include "Mobile"; most tablets omit it.
   if (ua.contains('android') && ua.contains('mobile')) return true;
   return false;
+}
+
+/// iPhone / iPod Safari (of PWA). Niet iPad.
+bool get isIphoneWebUserAgent {
+  final ua = html.window.navigator.userAgent.toLowerCase();
+  return ua.contains('iphone') || ua.contains('ipod');
 }

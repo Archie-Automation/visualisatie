@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
+import '../device_activity.dart';
 import '../models.dart';
 import '../theme.dart';
 import 'widgets/glass_card.dart';
@@ -127,11 +128,7 @@ _Summary _summarise(Room r, BusState bus) {
         d.type == DeviceType.lightDimmer ||
         d.type == DeviceType.rgbwWw) {
       lights++;
-      final ga = d.ga['switch_status'] ?? d.ga['switch'];
-      if (ga != null) {
-        final v = bus.values[ga];
-        if (v == true || v == 1) lightsOn++;
-      }
+      if (deviceLightIsOn(d, bus.values)) lightsOn++;
     } else if (d.type == DeviceType.climate) {
       final ga = d.ga['actual_temp'];
       if (ga != null) {

@@ -4,19 +4,57 @@ import 'media_api.dart';
 import 'models.dart';
 import 'system_category.dart';
 
+bool _busBoolOn(Map<String, dynamic> busValues, String? ga) {
+  if (ga == null) return false;
+  final v = busValues[ga];
+  return v == true || v == 1;
+}
+
+bool _busLevelOn(Map<String, dynamic> busValues, String? ga) {
+  if (ga == null) return false;
+  final v = busValues[ga];
+  if (v is num) return v > 0;
+  return v == true || v == 1;
+}
+
 bool deviceLightIsOn(Device d, Map<String, dynamic> busValues) {
   switch (d.type) {
     case DeviceType.lightSwitch:
     case DeviceType.lightDimmer:
       final swGa = d.ga['switch_status'] ?? d.ga['switch'];
       if (swGa == null) return false;
-      final v = busValues[swGa];
-      return v == true || v == 1;
+      return _busBoolOn(busValues, swGa);
     case DeviceType.rgbwWw:
-      final ga = d.ga['on'];
-      if (ga == null) return false;
-      final v = busValues[ga];
-      return v == true || v == 1;
+      // Optionele aan/uit-GA eerst.
+      final onGa = d.ga['on_status'] ??
+          d.ga['on'] ??
+          d.ga['switch_status'] ??
+          d.ga['switch'];
+      if (onGa != null) return _busBoolOn(busValues, onGa);
+      // Tunable white / CCT%: helderheid > 0.
+      if (_busLevelOn(busValues, d.ga['bright_status']) ||
+          _busLevelOn(busValues, d.ga['bright']) ||
+          _busLevelOn(busValues, d.ga['dim_status']) ||
+          _busLevelOn(busValues, d.ga['dim_value'])) {
+        return true;
+      }
+      // Aparte WW/CW of RGB-kanalen.
+      for (final k in const ['ww', 'cw', 'w', 'r', 'g', 'b', 'rgbw251']) {
+        if (_busLevelOn(busValues, d.ga[k])) return true;
+      }
+      final rgbGa = d.ga['rgb232'];
+      if (rgbGa != null) {
+        final rgb = busValues[rgbGa];
+        if (rgb is Map) {
+          final r = (rgb['red'] as num?)?.toDouble() ?? 0;
+          final g = (rgb['green'] as num?)?.toDouble() ?? 0;
+          final b = (rgb['blue'] as num?)?.toDouble() ?? 0;
+          if (r > 0 || g > 0 || b > 0) return true;
+        } else if (_busLevelOn(busValues, rgbGa)) {
+          return true;
+        }
+      }
+      return false;
     default:
       return false;
   }

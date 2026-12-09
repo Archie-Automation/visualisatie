@@ -205,6 +205,13 @@ Map<String, int> _rgbwDefaultTwChannels(Device d) {
   }
 }
 
+bool _rgbwTwIsLit(Map<String, int> ch, String tw) {
+  if (tw == 'ww_cw') {
+    return (ch['ww'] ?? 0) + (ch['cw'] ?? 0) + (ch['w'] ?? 0) > 0;
+  }
+  return (ch['bright'] ?? ch['dim_value'] ?? 0) > 0;
+}
+
 /// Friendly per-device configuration inside a scene draft.
 abstract class SceneEntry {
   Device get device;
@@ -807,6 +814,7 @@ class RgbwWwEntry extends SceneEntry {
     this.red = 0,
     this.green = 0,
     this.blue = 0,
+    this.on = true,
     this.delayMs = 0,
   })  : channels = Map<String, int>.from(channels ?? const {}),
         composite = List<int>.from(composite ?? const []);
@@ -819,6 +827,8 @@ class RgbwWwEntry extends SceneEntry {
   final int red;
   final int green;
   final int blue;
+  /// CW/WW / tunable: aparte aan/uit (helderheid 0 + optionele `on`-GA).
+  final bool on;
   @override
   final int delayMs;
 
@@ -831,8 +841,15 @@ class RgbwWwEntry extends SceneEntry {
         red: red,
         green: green,
         blue: blue,
+        on: on,
         delayMs: ms,
       );
+
+  void _appendOnGa(List<SceneAction> out, {required bool wantOn}) {
+    final onGa = device.ga['on'] ?? device.ga['switch'];
+    if (onGa == null) return;
+    out.add(SceneAction(ga: onGa, role: SceneRole.switch_, value: wantOn));
+  }
 
   @override
   List<SceneAction> toActions() {
@@ -862,6 +879,32 @@ class RgbwWwEntry extends SceneEntry {
     }
     if (mode == 'tunable_white') {
       final tw = _rgbwTwControl(device);
+      if (!on) {
+        _appendOnGa(out, wantOn: false);
+        if (tw == 'ww_cw') {
+          for (final k in const ['ww', 'cw', 'w']) {
+            final ga = device.ga[k];
+            if (ga == null) continue;
+            out.add(SceneAction(ga: ga, role: SceneRole.byte, value: 0));
+          }
+        } else if (tw == 'cct_percent' || tw == 'kelvin_u16') {
+          final brightGa = device.ga['bright'] ?? device.ga['dim_value'];
+          if (brightGa != null) {
+            out.add(SceneAction(
+              ga: brightGa,
+              role: SceneRole.percent,
+              value: 0,
+            ));
+          }
+        } else {
+          final brightGa = device.ga['bright'];
+          if (brightGa != null) {
+            out.add(SceneAction(ga: brightGa, role: SceneRole.byte, value: 0));
+          }
+        }
+        return applyEntryDelay(out, delayMs);
+      }
+      _appendOnGa(out, wantOn: true);
       if (tw == 'ww_cw') {
         for (final k in const ['ww', 'cw', 'w']) {
           final ga = device.ga[k];
@@ -874,7 +917,7 @@ class RgbwWwEntry extends SceneEntry {
           ));
         }
       } else if (tw == 'cct_percent') {
-        final brightGa = device.ga['dim_value'] ?? device.ga['bright'];
+        final brightGa = device.ga['bright'] ?? device.ga['dim_value'];
         if (brightGa != null) {
           final b = channels['bright'] ?? channels['dim_value'] ?? 0;
           final pct = b > 100 ? ((b / 255) * 100).round() : b;
@@ -895,7 +938,7 @@ class RgbwWwEntry extends SceneEntry {
           ));
         }
       } else if (tw == 'kelvin_u16') {
-        final brightGa = device.ga['dim_value'] ?? device.ga['bright'];
+        final brightGa = device.ga['bright'] ?? device.ga['dim_value'];
         if (brightGa != null) {
           final b = channels['bright'] ?? 0;
           final pct = b > 100 ? ((b / 255) * 100).round() : b;
@@ -986,14 +1029,14 @@ class RgbwWwEntry extends SceneEntry {
           if (v != null) ch[k] = v.clamp(0, 255);
         }
       } else if (tw == 'cct_percent') {
-        final b = read(device.ga['dim_value'] ?? device.ga['bright']);
+        final b = read(device.ga['bright'] ?? device.ga['dim_value']);
         if (b != null) {
           ch['bright'] = b <= 100 ? ((b / 100) * 255).round() : b.clamp(0, 255);
         }
         final c = read(device.ga['cct']);
         if (c != null) ch['cct'] = c.clamp(0, 100);
       } else if (tw == 'kelvin_u16') {
-        final b = read(device.ga['dim_value'] ?? device.ga['bright']);
+        final b = read(device.ga['bright'] ?? device.ga['dim_value']);
         if (b != null) {
           ch['bright'] = b <= 100 ? ((b / 100) * 255).round() : b.clamp(0, 255);
         }
@@ -1005,7 +1048,21 @@ class RgbwWwEntry extends SceneEntry {
         final k = read(device.ga['kelvin']);
         if (k != null) ch['kelvin'] = k.round().clamp(1000, 20000);
       }
-      return RgbwWwEntry(device: device, mode: m, channels: ch, delayMs: delayMs);
+      final onGa = device.ga['on_status'] ??
+          device.ga['on'] ??
+          device.ga['switch_status'] ??
+          device.ga['switch'];
+      final onV = onGa == null ? null : bus.values[onGa];
+      final lit = onV == true ||
+          onV == 1 ||
+          (onV == null && _rgbwTwIsLit(ch, tw));
+      return RgbwWwEntry(
+        device: device,
+        mode: m,
+        channels: ch,
+        on: lit,
+        delayMs: delayMs,
+      );
     }
     if (m == 'composite') {
       final n = _rgbwWwPayloadBytes(device);
@@ -1040,22 +1097,27 @@ class RgbwWwEntry extends SceneEntry {
       if (channels.isEmpty) {
         base = '—';
       } else if (mode == 'tunable_white') {
-        final tw = _rgbwTwControl(device);
-        if (tw == 'ww_cw') {
-          base =
-              'WW ${channels['ww'] ?? 0} · CW ${channels['cw'] ?? 0}';
-        } else if (tw == 'cct_percent') {
-          final b = channels['bright'] ?? 0;
-          final pct = b > 100 ? ((b / 255) * 100).round() : b;
-          base = '$pct% · CCT ${channels['cct'] ?? 0}%';
-        } else if (tw == 'kelvin_u16') {
-          final b = channels['bright'] ?? 0;
-          final pct = b > 100 ? ((b / 255) * 100).round() : b;
-          base = '$pct% · ${channels['kelvin_u16'] ?? channels['kelvin'] ?? '—'} K';
+        if (!on) {
+          base = 'Uit';
         } else {
-          final b = channels['bright'] ?? 0;
-          final pct = ((b / 255) * 100).round();
-          base = '$pct% · ${channels['kelvin'] ?? '—'} K';
+          final tw = _rgbwTwControl(device);
+          if (tw == 'ww_cw') {
+            base =
+                'WW ${channels['ww'] ?? 0} · CW ${channels['cw'] ?? 0}';
+          } else if (tw == 'cct_percent') {
+            final b = channels['bright'] ?? 0;
+            final pct = b > 100 ? ((b / 255) * 100).round() : b;
+            base = '$pct% · CCT ${channels['cct'] ?? 0}%';
+          } else if (tw == 'kelvin_u16') {
+            final b = channels['bright'] ?? 0;
+            final pct = b > 100 ? ((b / 255) * 100).round() : b;
+            base =
+                '$pct% · ${channels['kelvin_u16'] ?? channels['kelvin'] ?? '—'} K';
+          } else {
+            final b = channels['bright'] ?? 0;
+            final pct = ((b / 255) * 100).round();
+            base = '$pct% · ${channels['kelvin'] ?? '—'} K';
+          }
         }
       } else {
         base = channels.entries
@@ -1560,7 +1622,11 @@ SceneEntry? tryParseEntry(Device device, List<SceneAction> actions) {
           }
         }
         if (!any) return null;
-        return RgbwWwEntry(device: device, mode: mode, channels: ch);
+        final onA = pick(device.ga['on']) ?? pick(device.ga['switch']);
+        final on = onA == null
+            ? _rgbwTwIsLit(ch, tw)
+            : (asBool(onA) ?? _rgbwTwIsLit(ch, tw));
+        return RgbwWwEntry(device: device, mode: mode, channels: ch, on: on);
       }
       if (mode == 'composite') {
         final cga = device.ga['composite'];
