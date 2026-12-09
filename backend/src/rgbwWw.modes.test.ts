@@ -73,6 +73,17 @@ test("tunable_white cct_percent and kelvin_u16 validate", () => {
   });
   assert.equal(validateRgbwWwSemantics(cct).length, 0);
 
+  const cctNoBright = houseWithRgbw({
+    id: "d1",
+    name: "CCT",
+    type: "rgbw_ww",
+    ga: { cct: "1/1/2" },
+    rgbwWw: { mode: "tunable_white", twControl: "cct_percent" },
+  });
+  assert.ok(
+    validateRgbwWwSemantics(cctNoBright).some((m) => /helderheid|bright/.test(m))
+  );
+
   const k16 = houseWithRgbw({
     id: "d1",
     name: "K16",

@@ -438,6 +438,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
   bool _whiteOnly = false;
 
   bool _synced = false;
+  DateTime? _lastTwErrorAt;
 
   // Composite mode draft
   List<int>? _compositeDraft;
@@ -448,6 +449,26 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
     final m = widget.device.raw['rgbwWw'];
     if (m is Map && m['mode'] is String) return m['mode'] as String;
     return 'channels';
+  }
+
+  /// Matches backend `twControl` inference for tunable_white.
+  String get _twControl {
+    final m = widget.device.raw['rgbwWw'];
+    if (m is Map && m['twControl'] is String) {
+      final tw = m['twControl'] as String;
+      if (tw == 'ww_cw' ||
+          tw == 'cct_percent' ||
+          tw == 'kelvin' ||
+          tw == 'kelvin_u16') {
+        return tw;
+      }
+    }
+    final ga = widget.device.ga;
+    if (ga['ww'] != null || ga['cw'] != null) return 'ww_cw';
+    if (ga['cct'] != null) return 'cct_percent';
+    if (ga['kelvin_u16'] != null) return 'kelvin_u16';
+    if (ga['kelvin'] != null) return 'kelvin';
+    return 'ww_cw';
   }
 
   int get _payloadBytes {
@@ -514,15 +535,24 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
       }
     } else if (_mode == 'tunable_white' ||
         (!_hasRgb(d) && (_hasWw(d) || _hasCw(d) || _hasCctPercent(d)))) {
-      // Optie C: helderheid % + CCT % (DPT 5.001).
-      if (_hasCctPercent(d) && !_hasWw(d) && !_hasCw(d)) {
+      final tw = _mode == 'tunable_white'
+          ? _twControl
+          : (_hasCctPercent(d) && !_hasWw(d) && !_hasCw(d)
+              ? 'cct_percent'
+              : 'ww_cw');
+      if (tw == 'cct_percent' ||
+          tw == 'kelvin' ||
+          tw == 'kelvin_u16' ||
+          (_hasCctPercent(d) && !_hasWw(d) && !_hasCw(d))) {
+        // Helderheid % (+ CCT % / Kelvin). Altijd command-GA vóór status.
         final bright = pick('bright') ??
-            pick('bright_status') ??
             pick('dim_value') ??
+            pick('bright_status') ??
             pick('dim_status');
         final cct = pick('cct') ?? pick('cct_status');
         if (bright != null) {
           final b = bright.toDouble();
+          // DPT 5.001 → 0–100; sommige stacks leveren 0–1.
           _val = (b > 1.0 ? b / 100.0 : b).clamp(0.0, 1.0);
         }
         if (cct != null) {
@@ -741,14 +771,52 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
     });
   }
 
-  void _sendTunableWhite(Device d) {
+  Future<void> _sendTunableWhite(Device d) async {
     if (d.isLutronBusControl) _noteLutron(d, (_val * 100).round());
-    ref.read(busProvider.notifier).send({
-      'kind': 'rgbw_ww.tunable_white',
-      'deviceId': d.id,
-      'brightness': (_val * 255).round().clamp(0, 255),
-      'warmCoolRatio': _warmCool,
-    });
+    final bus = ref.read(busProvider);
+    // Aan/uit-GA: dim/%-schrijven zonder "aan" wordt door veel drivers genegeerd,
+    // terwijl CCT wél doorkomt — exact het symptoom "temperatuur wel, dimmen niet".
+    if (!d.isLutronBusControl &&
+        d.ga['on'] != null &&
+        _val > 0.01 &&
+        !_isOn(bus, d)) {
+      try {
+        await ref.read(busProvider.notifier).send({
+          'kind': 'light.switch',
+          'deviceId': d.id,
+          'on': true,
+        });
+      } catch (_) {}
+    }
+    final brightness = (_val * 255).round().clamp(0, 255);
+    // Optimistisch: helderheid-GA bijwerken zodat de slider niet terugveert.
+    final brightGa =
+        d.ga['bright'] ?? d.ga['dim_value'] ?? d.ga['bright_status'];
+    if (brightGa != null) {
+      ref
+          .read(busProvider.notifier)
+          .patchDimPercent(brightGa, (brightness / 255 * 100).round());
+    }
+    try {
+      await ref.read(busProvider.notifier).sendChecked({
+        'kind': 'rgbw_ww.tunable_white',
+        'deviceId': d.id,
+        'brightness': brightness,
+        'warmCoolRatio': _warmCool,
+      });
+    } catch (e) {
+      if (!mounted) return;
+      final now = DateTime.now();
+      if (_lastTwErrorAt != null &&
+          now.difference(_lastTwErrorAt!) < const Duration(seconds: 3)) {
+        return;
+      }
+      _lastTwErrorAt = now;
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    }
   }
 
   RgbFavoriteColor _captureFavorite(Device d) {

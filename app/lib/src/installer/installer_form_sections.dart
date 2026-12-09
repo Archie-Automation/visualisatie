@@ -3471,9 +3471,25 @@ class RgbwWwInstallerSection extends StatelessWidget {
           if (twControl == 'ww_cw') ...[
             gaField('ww', 'GA warm wit (WW)'),
             gaField('cw', 'GA koud wit (CW)'),
+            _InstallerDropdown(
+              label: 'Kanaalschaal WW/CW',
+              value: channelScale,
+              options: const ['byte', 'percent'],
+              optionLabels: const {
+                'byte': 'Byte 0–255 (DPT 5.010)',
+                'percent': 'Procent 0–100 % (DPT 5.001)',
+              },
+              onChanged: (v) {
+                cfg['channelScale'] = v;
+                onChanged();
+              },
+            ),
           ],
           if (twControl == 'cct_percent') ...[
-            gaField('bright', 'GA helderheid (DPT 5.001 %)'),
+            gaField(
+              'bright',
+              'GA helderheid schrijven (DPT 5.001 %) — verplicht',
+            ),
             gaField(
               'bright_status',
               'GA helderheid status (DPT 5.001 %, optioneel)',

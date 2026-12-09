@@ -382,18 +382,32 @@ export function validateRgbwWwSemantics(cfg: HouseConfig): string[] {
         issues.push(
           `Apparaat "${d.name}" (${d.id}): tunable_white ww_cw vereist ga.ww en/of ga.cw.`
         );
-      } else if (tw === "cct_percent" && !ga.cct?.trim()) {
-        issues.push(
-          `Apparaat "${d.name}" (${d.id}): tunable_white cct_percent vereist ga.cct (DPT 5.001).`
-        );
+      } else if (tw === "cct_percent") {
+        if (!ga.cct?.trim()) {
+          issues.push(
+            `Apparaat "${d.name}" (${d.id}): tunable_white cct_percent vereist ga.cct (DPT 5.001).`
+          );
+        }
+        if (!(ga.bright?.trim() || ga.dim_value?.trim())) {
+          issues.push(
+            `Apparaat "${d.name}" (${d.id}): tunable_white cct_percent vereist ga.bright of ga.dim_value (helderheid %).`
+          );
+        }
       } else if (tw === "kelvin" && !ga.kelvin?.trim()) {
         issues.push(
           `Apparaat "${d.name}" (${d.id}): tunable_white kelvin vereist ga.kelvin (DPT 9.001).`
         );
-      } else if (tw === "kelvin_u16" && !ga.kelvin_u16?.trim()) {
-        issues.push(
-          `Apparaat "${d.name}" (${d.id}): tunable_white kelvin_u16 vereist ga.kelvin_u16 (DPT 7.600).`
-        );
+      } else if (tw === "kelvin_u16") {
+        if (!ga.kelvin_u16?.trim()) {
+          issues.push(
+            `Apparaat "${d.name}" (${d.id}): tunable_white kelvin_u16 vereist ga.kelvin_u16 (DPT 7.600).`
+          );
+        }
+        if (!(ga.bright?.trim() || ga.dim_value?.trim())) {
+          issues.push(
+            `Apparaat "${d.name}" (${d.id}): tunable_white kelvin_u16 vereist ga.bright of ga.dim_value (helderheid %).`
+          );
+        }
       } else if (!tw) {
         issues.push(
           `Apparaat "${d.name}" (${d.id}): tunable_white vereist twControl of bijbehorende GA's.`

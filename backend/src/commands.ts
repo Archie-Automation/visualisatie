@@ -521,28 +521,49 @@ export async function dispatch(
       if (tw === "ww_cw") {
         const warm = Math.round(brightness * (1 - warmCoolRatio));
         const cool = Math.round(brightness * warmCoolRatio);
-        if (gaMap.ww) await bus.write(gaMap.ww, "ww", warm);
-        if (gaMap.cw) await bus.write(gaMap.cw, "cw", cool);
+        const asPercent = cfg.channelScale === "percent";
+        const writeLevel = async (key: "ww" | "cw", level: number) => {
+          const ga = gaMap[key];
+          if (!ga) return;
+          if (asPercent) {
+            await bus.write(ga, "percent", Math.round((level / 255) * 100));
+          } else {
+            await bus.write(ga, key, level);
+          }
+        };
+        await writeLevel("ww", warm);
+        await writeLevel("cw", cool);
         return;
       }
 
       if (tw === "cct_percent") {
         const levelPct = Math.round((brightness / 255) * 100);
         const cctPct = Math.round(warmCoolRatio * 100);
-        const brightGa = gaMap.dim_value ?? gaMap.bright;
-        if (brightGa) await bus.write(brightGa, "percent", levelPct);
+        const brightGa = gaMap.bright ?? gaMap.dim_value;
+        if (!brightGa) {
+          throw new Error(
+            "geen helderheid-GA (bright/dim_value) — CCT alleen is niet genoeg"
+          );
+        }
         if (!gaMap.cct) throw new Error("no cct GA configured");
+        // Helderheid eerst: sommige drivers negeren CCT tot er een niveau staat.
+        await bus.write(brightGa, "percent", levelPct);
         await bus.write(gaMap.cct, "percent", cctPct);
         return;
       }
 
       if (tw === "kelvin_u16") {
         const levelPct = Math.round((brightness / 255) * 100);
-        const brightGa = gaMap.dim_value ?? gaMap.bright;
-        if (brightGa) await bus.write(brightGa, "percent", levelPct);
+        const brightGa = gaMap.bright ?? gaMap.dim_value;
+        if (!brightGa) {
+          throw new Error(
+            "geen helderheid-GA (bright/dim_value) voor kelvin_u16"
+          );
+        }
         if (!gaMap.kelvin_u16) throw new Error("no kelvin_u16 GA configured");
         const { min: kMin, max: kMax } = kelvinEnds(cfg);
         const kelvinVal = Math.round(kMin + warmCoolRatio * (kMax - kMin));
+        await bus.write(brightGa, "percent", levelPct);
         await bus.write(gaMap.kelvin_u16, "kelvin_u16", kelvinVal);
         return;
       }
