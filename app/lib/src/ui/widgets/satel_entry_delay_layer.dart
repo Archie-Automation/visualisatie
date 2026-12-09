@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../alarm_panel_volume.dart';
 import '../../inactivity_controller.dart';
 import '../../knx_alarm.dart';
 import '../../proximity_wake.dart';
@@ -59,6 +60,12 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _sync();
     });
+  }
+
+  void _applyPanelVolume() {
+    alarmDelaySetVolume(
+      alarmPanelVolumeValue(ref.read(alarmPanelVolumeProvider)),
+    );
   }
 
   @override
@@ -113,6 +120,7 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
   }
 
   void _sync() {
+    _applyPanelVolume();
     final satel = ref.read(satelStatusProvider);
     final knx = ref.read(knxAlarmStatusProvider);
     final knxOn = knx.enabled;
@@ -453,6 +461,9 @@ class _SatelEntryDelayLayerState extends ConsumerState<SatelEntryDelayLayer> {
       satelLastArmModeProvider,
       (_, __) => _sync(),
     );
+    ref.listen<AsyncValue<double>>(alarmPanelVolumeProvider, (_, __) {
+      _applyPanelVolume();
+    });
     return widget.child;
   }
 }

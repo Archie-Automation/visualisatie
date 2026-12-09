@@ -30,14 +30,20 @@ export function loadConfig(): HouseConfig {
   const parsed = JSON.parse(raw) as HouseConfig;
   normalizeHouseCameras(parsed);
   normalizeHouseIntercoms(parsed);
+  const voipHostBefore = parsed.voip?.host ?? null;
   normalizeVoip(parsed);
   const migrated = migrateHouse(parsed);
+  const voipHostHealed = (parsed.voip?.host ?? null) !== voipHostBefore;
   cached = parsed;
   configVersion++;
-  if (migrated) {
+  if (migrated || voipHostHealed) {
     writeConfigFile(parsed);
     logger.info(
-      { file: configPath, houseFormatVersion: parsed.houseFormatVersion },
+      {
+        file: configPath,
+        houseFormatVersion: parsed.houseFormatVersion,
+        voipHostHealed
+      },
       "House configuration normalized on load"
     );
   }

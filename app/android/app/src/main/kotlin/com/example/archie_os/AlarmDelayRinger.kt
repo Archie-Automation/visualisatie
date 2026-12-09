@@ -11,7 +11,7 @@ import android.media.MediaPlayer
 class AlarmDelayRinger(private val context: Context) {
     private var player: MediaPlayer? = null
 
-    fun play(which: String, loop: Boolean) {
+    fun play(which: String, loop: Boolean, volume: Float = 1f) {
         stop()
         val res = when (which) {
             "entry" -> R.raw.alarm_delay_entry
@@ -29,7 +29,12 @@ class AlarmDelayRinger(private val context: Context) {
                 .build(),
         )
         created.isLooping = loop
-        created.setVolume(1f, 1f)
+        val v = volume.coerceIn(0f, 1f)
+        if (v <= 0f) {
+            created.release()
+            return
+        }
+        created.setVolume(v, v)
         created.setOnCompletionListener {
             if (player == it) {
                 player = null

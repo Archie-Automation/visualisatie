@@ -139,7 +139,8 @@ class MainActivity : FlutterActivity(), SensorEventListener {
                 "play" -> {
                     val which = call.argument<String>("which") ?: "slow"
                     val loop = call.argument<Boolean>("loop") ?: true
-                    alarmDelayRinger?.play(which, loop)
+                    val volume = (call.argument<Number>("volume")?.toFloat() ?: 1f)
+                    alarmDelayRinger?.play(which, loop, volume)
                     result.success(null)
                 }
                 "stop" -> {

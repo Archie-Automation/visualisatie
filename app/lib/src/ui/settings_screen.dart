@@ -12,8 +12,10 @@ import '../demo/demo_session.dart';
 import '../display_panel_config.dart';
 import '../kiosk_mode.dart';
 import '../proximity_wake.dart';
+import '../alarm_panel_volume.dart';
 import '../doorbell_ringer.dart';
 import '../push_service.dart';
+import 'widgets/alarm_delay_sound.dart';
 import '../media_api.dart';
 import '../models.dart';
 import '../roles.dart';
@@ -317,6 +319,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'Op telefoon of in de browser hebben ze geen effect op het wandtablet.\n\n'
             'Deurbel: volume, geluid en hoe lang dit paneel overgaat gelden alleen hier. '
             'Stilzetten geldt voor dit account op elk scherm.\n\n'
+            'Alarm-piep: volume van in-/uitloop en arm-tonen op dit paneel. '
+            'Handig als er geen aparte sirene hangt — per tablet in te stellen.\n\n'
             'Na inactiviteit gaat dit scherm terug naar home, daarna een screensaver met klok. '
             'Op een slaapkamer kun je standby aanzetten: dan gaat het scherm uit, backlight uit.\n\n'
             'Koppel de locatie waar dit tablet hangt. Optioneel toont '
@@ -390,6 +394,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       if (DoorbellRinger.supported) ...[
                         const SizedBox(height: 16),
                         const _DoorbellMuteSection(showTitle: true),
+                      ],
+                      if (!kIsWeb &&
+                          defaultTargetPlatform == TargetPlatform.android) ...[
+                        const SizedBox(height: 16),
+                        const _AlarmPanelVolumeSection(),
                       ],
                     ],
                   ),
@@ -1979,6 +1988,75 @@ class _AppearanceSection extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _AlarmPanelVolumeSection extends ConsumerWidget {
+  const _AlarmPanelVolumeSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final volume = alarmPanelVolumeValue(ref.watch(alarmPanelVolumeProvider));
+    return _SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _SettingsSectionTitle(
+            icon: Icons.volume_up_outlined,
+            title: 'ALARM-PIEP',
+            infoTitle: 'Alarm-piep',
+            infoBody:
+                'Volume van inloop, uitloop en arm-tonen op dit paneel. '
+                'Per tablet in te stellen — handig zonder aparte sirene.',
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Volume op dit scherm',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+              Text(
+                '${(volume * 100).round()}%',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Alleen dit paneel. Andere schermen houden hun eigen stand.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: LuxeColors.brass,
+              inactiveTrackColor: LuxeColors.lineSoft,
+              thumbColor: LuxeColors.brass,
+              overlayShape: SliderComponentShape.noOverlay,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
+            ),
+            child: Slider(
+              value: volume,
+              min: 0,
+              max: 1,
+              divisions: 20,
+              label: '${(volume * 100).round()}%',
+              onChanged: (v) {
+                ref.read(alarmPanelVolumeProvider.notifier).setVolume(v);
+                alarmDelaySetVolume(v);
+              },
+              onChangeEnd: (v) async {
+                await ref.read(alarmPanelVolumeProvider.notifier).setVolume(v);
+                alarmDelaySetVolume(v);
+                await alarmDelayDouble();
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

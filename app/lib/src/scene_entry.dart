@@ -305,6 +305,15 @@ class LightDimmerEntry extends SceneEntry {
       if (switchGa != null) {
         out.add(SceneAction(ga: switchGa, role: SceneRole.switch_, value: false));
       }
+      // Ook dim op 0: sommige actuatoren/status laten anders nog "aan" zien.
+      if (dimGa != null) {
+        out.add(SceneAction(
+          ga: dimGa,
+          role: SceneRole.dimValue,
+          value: 0,
+          delayMs: switchGa != null ? 80 : null,
+        ));
+      }
       return applyEntryDelay(out, delayMs);
     }
     if (switchGa != null) {
@@ -1346,14 +1355,16 @@ SceneEntry? tryParseEntry(Device device, List<SceneAction> actions) {
   switch (device.type) {
     case DeviceType.lightSwitch:
     case DeviceType.switchActuator:
-      final sw = pick(device.ga['switch_status'] ?? device.ga['switch']);
+      // Scenes slaan command-GAs op (`switch`), niet status. Status eerst
+      // zoeken liet lampen verdwijnen bij opnieuw openen van de editor.
+      final sw = pick(device.ga['switch']) ?? pick(device.ga['switch_status']);
       if (sw == null) return null;
       return LightSwitchEntry(device: device, on: asBool(sw) ?? true);
     case DeviceType.lightDimmer:
-      final sw = pick(device.ga['switch_status'] ?? device.ga['switch']);
-      final dim = pick(device.ga['dim_status'] ?? device.ga['dim_value']);
+      final sw = pick(device.ga['switch']) ?? pick(device.ga['switch_status']);
+      final dim = pick(device.ga['dim_value']) ?? pick(device.ga['dim_status']);
       if (sw == null && dim == null) return null;
-      final on = asBool(sw) ?? false;
+      final on = asBool(sw) ?? ((asNum(dim) ?? 0) > 0);
       final pct = (asNum(dim) ?? (on ? 100 : 0)).round().clamp(0, 100);
       return LightDimmerEntry(device: device, on: on, percent: pct);
     case DeviceType.shading:

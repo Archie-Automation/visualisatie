@@ -20,6 +20,12 @@ String? _tripleUrl;
 String? _armedUrl;
 Future<void>? _loading;
 
+double _volume = 0.55;
+
+void alarmDelaySetVolume(double volume) {
+  _volume = volume.clamp(0.0, 1.0);
+}
+
 Future<void> alarmDelayPrepare() {
   return _loading ??= _load();
 }
@@ -126,7 +132,7 @@ void _play(String url, {required bool loop}) {
   }
   var a = new Audio("$url");
   a.loop = $loopJs;
-  a.volume = 1;
+  a.volume = ${_volume.clamp(0.0, 1.0)};
   slot.a = a;
   var p = a.play();
   if (p && p.catch) p.catch(function(){});

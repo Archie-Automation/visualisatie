@@ -1,5 +1,7 @@
 Future<void> alarmDelayPrepare() async {}
 
+void alarmDelaySetVolume(double volume) {}
+
 /// Satel inloop: 2 korte piepen per seconde.
 Future<void> alarmDelayEntry() async {}
 

@@ -124,7 +124,12 @@ import {
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
 import { rewriteHlsPlaylist } from "./hlsRewrite";
 import { doorbirdMakeCall } from "./doorbirdRelease";
-import { iceBundleFor, remoteUrl, serverId } from "./remoteAccess";
+import {
+  detectLanInterface,
+  iceBundleFor,
+  remoteUrl,
+  serverId
+} from "./remoteAccess";
 import { invitedGateId, isLoopbackAddress, isRemoteFacing } from "./remoteGate";
 import {
   claimPairCode,
@@ -1627,6 +1632,12 @@ export function buildRouter(
     clearAllIntercomCaptures();
     clearSpotifyStore();
     await resetSatelFactoryConfig();
+    // Geen vast SIP-LAN-IP meenemen uit template/backup-paden: na verhuizing
+    // moeten clients via live detectie of lege host naar de nieuwe NUC.
+    if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+      const voip = (raw as { voip?: { host?: unknown } }).voip;
+      if (voip && typeof voip === "object") delete voip.host;
+    }
     await replaceHouse(raw, res, "factory-reset");
   });
 
@@ -2357,7 +2368,7 @@ export function buildRouter(
   const advertisedSipHost = (
     req: import("express").Request,
     cfg: HouseConfig
-  ): string => parseVoipHost(cfg.voip?.host) || lanHost(req);
+  ): string => sipAdvertiseHost(cfg) || lanHost(req);
 
   const voipWebSocketUrl = (req: import("express").Request, cfg: HouseConfig): string => {
     const host = advertisedSipHost(req, cfg);
@@ -2393,8 +2404,8 @@ export function buildRouter(
       enabled: cfg.voip?.enabled === true,
       amiUp: voipAmiUp(),
       pbx: asteriskProcessStatus(),
-      host: parseVoipHost(cfg.voip?.host) ?? "",
-      suggestedHost: lanHost(req),
+      host: sipAdvertiseHost(cfg) ?? parseVoipHost(cfg.voip?.host) ?? "",
+      suggestedHost: detectLanInterface()?.address ?? lanHost(req),
       sipPort: cfg.voip?.sipPort ?? 5060,
       endpoints: (cfg.voip?.endpoints ?? []).map((e) => ({
         id: e.id,

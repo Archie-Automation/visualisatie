@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { HouseConfig, VoipCallGroup, VoipEndpoint } from "../types";
+import { healStaleVoipHost } from "./host";
 import { randomAmiSecret, randomSipPassword } from "./secrets";
 
 function usedExts(cfg: HouseConfig): Set<string> {
@@ -41,6 +42,8 @@ export function hasConfiguredSipIntercom(cfg: HouseConfig): boolean {
 export function normalizeVoip(cfg: HouseConfig): void {
   if (!cfg.voip) cfg.voip = { enabled: false };
   const v = cfg.voip;
+  // Verhuizing / oude backup: privé-IP in voip.host dat niet meer klopt.
+  healStaleVoipHost(cfg);
   if (v.enabled !== true && hasConfiguredSipIntercom(cfg)) {
     v.enabled = true;
   }

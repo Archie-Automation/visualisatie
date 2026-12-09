@@ -459,17 +459,39 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
         _status = jsonDecode(res.body) as Map<String, dynamic>;
         _statusErr = null;
       });
-      _prefillHostFromStatus();
+      // Sync bij status: leeg of ander LAN-IP na verhuizing.
+      _syncHostFromStatus(force: false);
     } catch (e) {
       if (!mounted) return;
       setState(() => _statusErr = '$e');
     }
   }
 
-  void _prefillHostFromStatus() {
-    if (voipSipHost(widget.house).isNotEmpty) return;
+  bool _isPrivateLanIp(String host) {
+    final h = host.trim().toLowerCase();
+    if (RegExp(r'^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(h)) return true;
+    if (RegExp(r'^192\.168\.\d{1,3}\.\d{1,3}$').hasMatch(h)) return true;
+    if (RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$').hasMatch(h)) {
+      return true;
+    }
+    return false;
+  }
+
+  void _syncHostFromStatus({required bool force}) {
     final suggested = (_status?['suggestedHost'] as String?)?.trim() ?? '';
     if (isLoopbackSipHost(suggested)) return;
+    final current = voipSipHost(widget.house);
+    if (!force) {
+      if (current.isEmpty) {
+        // nieuw / factory: vul eenmalig
+      } else if (!_isPrivateLanIp(current)) {
+        // hostname of publiek IP: met rust laten
+        return;
+      } else if (current == suggested) {
+        return;
+      }
+      // privé-IP ≠ live LAN → verhuizing: herschrijven
+    }
     setVoipSipHost(widget.house, suggested);
     widget.onChanged();
     if (mounted) setState(() {});
@@ -479,6 +501,8 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
   Widget build(BuildContext context) {
     final enabled = _voip['enabled'] == true;
     final ami = _status?['amiUp'] == true;
+    final host = voipSipHost(widget.house);
+    final suggested = (_status?['suggestedHost'] as String?)?.trim() ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -492,8 +516,10 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
             title: 'Deurbel-oproepen',
             body:
                 'Zet dit aan om belknoppen naar tablets en telefoons te sturen. '
-                'Elke gebruiker in een belgroep krijgt automatisch een eigen account. '
-                'STUN, poorten en serveradres blijven op de achtergrond.\n\n'
+                'Elke gebruiker in een belgroep krijgt automatisch een eigen account.\n\n'
+                'SIP-serveradres is het LAN-IP van deze NUC. Na fabrieksreset of '
+                'verhuizing wordt dat opnieuw gedetecteerd; je kunt het hier ook '
+                'handmatig zetten.\n\n'
                 'Zet uit als dit huis alleen beeld of KNX-deur gebruikt, zonder bellen.',
           ),
         ),
@@ -506,17 +532,36 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
           onChanged: (v) {
             _voip['enabled'] = v;
             widget.onChanged();
-            if (v) _prefillHostFromStatus();
+            if (v) _syncHostFromStatus(force: true);
           },
         ),
         if (enabled) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: LuxePrimaryButton(
-              label: ami ? 'Server bereikbaar' : 'Verbinding controleren',
-              icon: Icons.refresh,
-              onPressed: _refreshStatus,
-            ),
+          VoipSipHostField(
+            house: widget.house,
+            onChanged: widget.onChanged,
+            helper: suggested.isNotEmpty && suggested != host
+                ? 'Gedetecteerd: $suggested — tik “Opnieuw detecteren” na verhuizing.'
+                : 'LAN-IP of hostname van deze server (SIP-registrar).',
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              LuxePrimaryButton(
+                label: ami ? 'Server bereikbaar' : 'Verbinding controleren',
+                icon: Icons.refresh,
+                onPressed: _refreshStatus,
+              ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await _refreshStatus();
+                  _syncHostFromStatus(force: true);
+                },
+                icon: const Icon(Icons.wifi_find, size: 18),
+                label: const Text('Opnieuw detecteren'),
+              ),
+            ],
           ),
           if (_statusErr != null)
             Text(
