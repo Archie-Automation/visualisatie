@@ -62,7 +62,27 @@ function main() {
   const bus = new KnxBus(host, port, cfg.knx?.physicalAddress, !knxEnabled);
 
   const app = express();
-  app.use(cors());
+  const corsOrigins = (process.env.CORS_ORIGINS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  app.use(
+    cors({
+      origin: (origin, cb) => {
+        // Same-origin / native apps sturen geen Origin.
+        if (!origin) return cb(null, true);
+        if (corsOrigins.length === 0) {
+          // Dev/default: reflect request origin (credentials-safe).
+          return cb(null, true);
+        }
+        if (corsOrigins.includes(origin) || corsOrigins.includes("*")) {
+          return cb(null, true);
+        }
+        return cb(new Error("CORS origin niet toegestaan"));
+      },
+      credentials: true
+    })
+  );
   app.use(express.json({ limit: "10mb" }));
 
   // ── Serve Flutter web build ────────────────────────────────────────────────

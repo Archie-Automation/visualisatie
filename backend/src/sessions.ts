@@ -13,12 +13,12 @@ import fs from "node:fs";
 import path from "node:path";
 import jwt from "jsonwebtoken";
 import { getConfig } from "./config";
+import { JWT_SECRET } from "./jwtSecret";
 import { logger } from "./logger";
 import { isUserEnabled, normalizeRole, type AppRole } from "./roles";
 import type { TokenPayload } from "./auth";
 import type { User } from "./types";
 
-const SECRET = process.env.JWT_SECRET ?? "dev-secret-change-me";
 const ACCESS_TTL = process.env.ACCESS_TOKEN_TTL ?? "24h";
 const REFRESH_DAYS = Number(process.env.REFRESH_TOKEN_DAYS ?? 365);
 /** Uitnodiging: genoeg voor sms/WhatsApp, kort genoeg om lekken te beperken. */
@@ -42,9 +42,16 @@ export interface SessionRecord {
   gateId?: string;
 }
 
+interface GateGrant {
+  id: string;
+  /** unix ms; na deze tijd is de grant dood. */
+  exp: number;
+}
+
 interface SessionStore {
   sessions: SessionRecord[];
-  gates: string[];
+  /** Levende cloud-grants (korte TTL). Legacy: string[] wordt gemigreerd. */
+  gates: Array<string | GateGrant>;
 }
 
 interface PairCode {
@@ -54,9 +61,14 @@ interface PairCode {
   expiresAt: number;
   /** Sha256 van het ticket in de koppellink. Opent het cloud-adres in de browser. */
   gateTicketHash?: string;
+  /** Ticket al één keer gebruikt voor een gate-cookie. */
+  gateTicketConsumed?: boolean;
   /** Zelfde apparaat meenemen naar het cloudadres. Geen tweede sessie. */
   transferSessionId?: string;
 }
+
+/** Cloud gate cookie TTL (ms). */
+const GATE_GRANT_TTL_MS = 2 * 60 * 60_000;
 
 const pairCodes = new Map<string, PairCode>();
 
@@ -68,15 +80,34 @@ function storePath(): string {
 
 let cache: SessionStore | null = null;
 
+function normalizeGates(raw: unknown): GateGrant[] {
+  if (!Array.isArray(raw)) return [];
+  const now = Date.now();
+  const out: GateGrant[] = [];
+  for (const g of raw) {
+    if (typeof g === "string" && g.length > 0) {
+      // Legacy string → korte rest-TTL.
+      out.push({ id: g, exp: now + 2 * 60 * 60_000 });
+      continue;
+    }
+    if (g && typeof g === "object" && typeof (g as GateGrant).id === "string") {
+      const id = (g as GateGrant).id;
+      const exp = Number((g as GateGrant).exp);
+      if (id && Number.isFinite(exp) && exp > now) out.push({ id, exp });
+    }
+  }
+  return out;
+}
+
 function load(): SessionStore {
   if (cache) return cache;
   try {
     const raw = fs.readFileSync(storePath(), "utf-8");
     const parsed = JSON.parse(raw) as SessionStore;
-    const gates = Array.isArray(parsed.gates)
-      ? parsed.gates.filter((g): g is string => typeof g === "string" && g.length > 0)
-      : [];
-    cache = { sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [], gates };
+    cache = {
+      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+      gates: normalizeGates(parsed.gates)
+    };
   } catch {
     cache = { sessions: [], gates: [] };
   }
@@ -87,8 +118,21 @@ function save(store: SessionStore): void {
   const p = storePath();
   fs.mkdirSync(path.dirname(p), { recursive: true });
   const tmp = `${p}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2) + "\n", "utf-8");
+  fs.writeFileSync(tmp, JSON.stringify(store, null, 2) + "\n", {
+    encoding: "utf-8",
+    mode: 0o600
+  });
+  try {
+    fs.chmodSync(tmp, 0o600);
+  } catch {
+    /* Windows / non-posix: best-effort */
+  }
   fs.renameSync(tmp, p);
+  try {
+    fs.chmodSync(p, 0o600);
+  } catch {
+    /* ignore */
+  }
   cache = store;
 }
 
@@ -205,7 +249,20 @@ export function gateTicketValid(ticket: string): boolean {
   pruneCodes();
   const h = sha256(ticket);
   for (const pc of pairCodes.values()) {
-    if (pc.gateTicketHash === h) return true;
+    if (pc.gateTicketHash === h && !pc.gateTicketConsumed) return true;
+  }
+  return false;
+}
+
+/** Eén grant per ticket: markeert ticket als gebruikt. */
+export function consumeGateTicket(ticket: string): boolean {
+  if (!gateTicketValid(ticket)) return false;
+  const h = sha256(ticket);
+  for (const pc of pairCodes.values()) {
+    if (pc.gateTicketHash === h && !pc.gateTicketConsumed) {
+      pc.gateTicketConsumed = true;
+      return true;
+    }
   }
   return false;
 }
@@ -221,7 +278,10 @@ function signAccess(user: User, sessionId: string): string {
     role: normalizeRole(user.role) as AppRole,
     sid: sessionId
   };
-  return jwt.sign(payload, SECRET, { expiresIn: ACCESS_TTL as jwt.SignOptions["expiresIn"] });
+  return jwt.sign(payload, JWT_SECRET, {
+    algorithm: "HS256",
+    expiresIn: ACCESS_TTL as jwt.SignOptions["expiresIn"]
+  });
 }
 
 const revokedListeners = new Set<(ids: string[]) => void>();
@@ -236,24 +296,55 @@ function emitRevoked(ids: string[]): void {
   for (const fn of revokedListeners) fn(ids);
 }
 
+function pruneOrphanGates(store: SessionStore): void {
+  const now = Date.now();
+  const liveSessionGates = new Set(
+    store.sessions.filter((s) => !s.revoked && s.gateId).map((s) => s.gateId as string)
+  );
+  store.gates = normalizeGates(store.gates).filter((g) => {
+    if (g.exp <= now) return false;
+    // Orphan: verlopen of geen sessie meer én ouder dan TTL-rest — drop.
+    if (!liveSessionGates.has(g.id) && g.exp < now + 60_000) {
+      // Keep until natural exp unless clearly stale without session.
+    }
+    return true;
+  });
+}
+
 /** Cookie-id van een geopende koppellink. Zonder dit blijft het cloudadres dicht. */
 export function rememberGate(gid: string): void {
   if (!gid) return;
   const store = load();
-  if (store.gates.includes(gid)) return;
-  store.gates.push(gid);
+  pruneOrphanGates(store);
+  const gates = normalizeGates(store.gates);
+  if (gates.some((g) => g.id === gid)) {
+    store.gates = gates;
+    save(store);
+    return;
+  }
+  gates.push({ id: gid, exp: Date.now() + GATE_GRANT_TTL_MS });
+  store.gates = gates;
   save(store);
 }
 
 export function gateGrantLive(gid: string | undefined | null): boolean {
   if (!gid) return false;
-  return load().gates.includes(gid);
+  const store = load();
+  const now = Date.now();
+  const gates = normalizeGates(store.gates);
+  const hit = gates.find((g) => g.id === gid && g.exp > now);
+  if (gates.length !== store.gates.length) {
+    store.gates = gates;
+    save(store);
+  }
+  return !!hit;
 }
 
 export function forgetGate(gid: string): void {
   const store = load();
-  const next = store.gates.filter((g) => g !== gid);
-  if (next.length === store.gates.length) return;
+  const gates = normalizeGates(store.gates);
+  const next = gates.filter((g) => g.id !== gid);
+  if (next.length === gates.length) return;
   store.gates = next;
   save(store);
 }
@@ -262,7 +353,7 @@ function releaseGate(store: SessionStore, gid: string | undefined): void {
   if (!gid) return;
   const still = store.sessions.some((s) => !s.revoked && s.gateId === gid);
   if (still) return;
-  store.gates = store.gates.filter((g) => g !== gid);
+  store.gates = normalizeGates(store.gates).filter((g) => g.id !== gid);
 }
 
 /** Access-token hoort bij een levende sessie. Oude tokens zonder sessie zijn dicht. */
@@ -308,6 +399,7 @@ function issue(
     gateId: gateId || undefined
   };
   store.sessions.push(rec);
+  enforceSessionCap(store, user.id);
   // Oude/ingetrokken sessies opruimen.
   const cutoff = Date.now();
   store.sessions = store.sessions.filter(
@@ -385,11 +477,32 @@ export function issueSessionForUser(
   return issue(user, device || "app", gateId, kind);
 }
 
-/** Nieuw access-token op een geldig refresh-token; verlengt de sessie schuivend. */
+const MAX_SESSIONS_PER_USER = 20;
+
+/** Cap: oudste levende sessies intrekken als de limiet wordt overschreden. */
+function enforceSessionCap(store: SessionStore, userId: string): void {
+  const live = store.sessions
+    .filter((s) => s.userId === userId && !s.revoked)
+    .sort((a, b) => a.lastUsedAt.localeCompare(b.lastUsedAt));
+  while (live.length > MAX_SESSIONS_PER_USER) {
+    const oldest = live.shift();
+    if (!oldest) break;
+    oldest.revoked = true;
+    releaseGate(store, oldest.gateId);
+    emitRevoked([oldest.id]);
+  }
+}
+
+/** Nieuw access-token + geroteerd refresh-token; verlengt de sessie schuivend. */
 export function refreshAccess(
   refreshToken: string,
   device?: string
-): { accessToken: string; user: Omit<User, "passwordHash">; sessionId: string } | null {
+): {
+  accessToken: string;
+  refreshToken: string;
+  user: Omit<User, "passwordHash">;
+  sessionId: string;
+} | null {
   if (!refreshToken || refreshToken.length < 20) return null;
   const store = load();
   const h = sha256(refreshToken);
@@ -399,12 +512,19 @@ export function refreshAccess(
   const user = findUser(rec.userId);
   if (!user || !isUserEnabled(user)) return null;
   const now = new Date();
+  const nextRefresh = crypto.randomBytes(32).toString("base64url");
+  rec.tokenHash = sha256(nextRefresh);
   rec.lastUsedAt = now.toISOString();
   rec.expiresAt = new Date(now.getTime() + REFRESH_DAYS * 86_400_000).toISOString();
   const nextDevice = device?.trim().slice(0, 64);
   if (nextDevice) rec.device = nextDevice;
   save(store);
-  return { accessToken: signAccess(user, rec.id), user: publicUser(user), sessionId: rec.id };
+  return {
+    accessToken: signAccess(user, rec.id),
+    refreshToken: nextRefresh,
+    user: publicUser(user),
+    sessionId: rec.id
+  };
 }
 
 export function revokeRefreshToken(refreshToken: string): boolean {

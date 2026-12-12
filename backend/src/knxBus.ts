@@ -486,9 +486,20 @@ export class KnxBus extends EventEmitter {
     }
 
     const added: GA[] = [];
+    let dptChanged = false;
     for (const ga of wanted) {
-      if (this.datapoints.has(ga)) continue;
       const dpt = this.gaToDpt.get(ga) ?? "DPT1.001";
+      const existing = this.datapoints.get(ga) as { dpt?: string } | undefined;
+      if (existing) {
+        // Role/DPT change: drop and rebind (anders blijft oude encoding hangen).
+        const prevDpt = String(existing.dpt ?? "");
+        if (prevDpt && prevDpt !== dpt) {
+          this.datapoints.delete(ga);
+          dptChanged = true;
+        } else {
+          continue;
+        }
+      }
       try {
         const dp = new knx.Datapoint({ ga, dpt }, this.connection as never);
         this.datapoints.set(ga, dp);
@@ -499,6 +510,12 @@ export class KnxBus extends EventEmitter {
     }
 
     if (added.length > 0) this.scheduleGroupReads(added);
+    if (dptChanged && added.length === 0) {
+      // Geen nieuwe binds maar wel DPT-wissels die mislukten → force reconnect.
+      logger.warn("KNX DPT role-change zonder rebind — reconnect");
+      await this.reconnect();
+      return;
+    }
     logger.info({ count: this.datapoints.size }, "KNX group addresses refreshed");
   }
 

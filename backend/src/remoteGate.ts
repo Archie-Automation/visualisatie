@@ -9,11 +9,13 @@
  */
 import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
+import { JWT_SECRET } from "./jwtSecret";
 import { remoteUrl } from "./remoteAccess";
-import { gateGrantLive, gateTicketValid, rememberGate } from "./sessions";
+import { consumeGateTicket, gateGrantLive, gateTicketValid, rememberGate } from "./sessions";
 
 const COOKIE = "archie_gate";
-const GATE_MAX_AGE_SEC = 400 * 24 * 60 * 60;
+/** Korte TTL: ticket/cookie openen cloud toegang; daarna opnieuw via koppellink. */
+const GATE_MAX_AGE_SEC = 2 * 60 * 60;
 
 export function normalizeIp(raw: string | undefined | null): string {
   if (!raw) return "";
@@ -63,7 +65,7 @@ export function isRemoteFacing(req: Request): boolean {
 }
 
 function gateSecret(): string {
-  return process.env.JWT_SECRET ?? "dev-secret-change-me";
+  return JWT_SECRET;
 }
 
 export function signGate(secret: string, expSec: number, gid: string): string {
@@ -160,7 +162,7 @@ export function remoteApiAllowed(method: string, pathname: string): boolean {
   const p = pathname.split("?")[0];
   if (
     method === "GET" &&
-    (p === "/api/health" || p === "/api/version" || p === "/api/app/android.apk" || p === "/api/media-art")
+    (p === "/api/health" || p === "/api/version" || p === "/api/app/android.apk")
   ) {
     return true;
   }
@@ -213,6 +215,12 @@ export function remoteGate(req: Request, res: Response, next: NextFunction): voi
   if (path === "/ws") return next();
 
   if (path === "/pair" && gateTicketValid(queryTicket(req))) {
+    const ticket = queryTicket(req);
+    // Eén grant per ticket — hergebruik van dezelfde link geeft geen nieuwe cookie.
+    if (!consumeGateTicket(ticket)) {
+      closedPage(req, res);
+      return;
+    }
     setGateCookie(res);
     return next();
   }

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api.dart';
+import '../display_panel_config.dart';
 import '../kiosk_mode.dart';
 import '../energy_state.dart';
 import '../demo/demo_session.dart';
@@ -17,6 +18,7 @@ import '../log_api.dart';
 import '../media_api.dart';
 import '../melding_active.dart';
 import '../models.dart';
+import 'widgets/confirm_dialog.dart';
 import '../room_control_category.dart';
 import '../knx_alarm.dart';
 import '../satel_api.dart';
@@ -1785,6 +1787,17 @@ Widget _header(
         _GlassIconButton(
           icon: Icons.logout_outlined,
           onTap: () async {
+            if (wallTabletDeviceSettingsApply) {
+              final ok = await maybeConfirm(
+                context,
+                const ConfirmPrompt(
+                  title: 'Afmelden op dit paneel?',
+                  message:
+                      'Alleen doen bij onderhoud. Daarna moet opnieuw worden ingelogd.',
+                ),
+              );
+              if (!ok) return;
+            }
             await ref.read(authProvider.notifier).logout();
             if (context.mounted) context.go('/login');
           },

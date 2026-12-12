@@ -3,12 +3,15 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'token_store.dart';
+
 /// Lokale lijst van NUC's die deze telefoon al kent.
 ///
 /// Een woning is een server, geen tweede app-build. De lijst komt alleen uit
 /// een adres dat de gebruiker zelf invult of uit een koppelcode. Er is geen
 /// server die alle huizen van een persoon teruggeeft.
 const _kPrefKey = 'saved_houses_v1';
+const _kSessionsSecureKey = 'house_sessions_v1';
 
 /// UI (login, instellingen) herlaadt de lijst als dit oploopt.
 final ValueNotifier<int> savedHousesEpoch = ValueNotifier<int>(0);
@@ -270,11 +273,17 @@ class HouseStore {
         }
       }
       final sessions = <String, HouseSession>{};
-      final sess = map['sessions'];
-      if (sess is Map) {
-        for (final e in sess.entries) {
-          final parsed = HouseSession.fromJson(e.value);
-          if (parsed != null) sessions['${e.key}'] = parsed;
+      // Prefer encrypted store; migrate legacy plaintext sessions once.
+      final secureRaw = await TokenStore.read(_kSessionsSecureKey);
+      final sessSource = secureRaw ??
+          (map['sessions'] is Map ? jsonEncode(map['sessions']) : null);
+      if (sessSource != null && sessSource.isNotEmpty) {
+        final sess = jsonDecode(sessSource);
+        if (sess is Map) {
+          for (final e in sess.entries) {
+            final parsed = HouseSession.fromJson(e.value);
+            if (parsed != null) sessions['${e.key}'] = parsed;
+          }
         }
       }
       return _Vault(
@@ -289,14 +298,18 @@ class HouseStore {
 
   static Future<void> _write(_Vault v) async {
     final sp = await SharedPreferences.getInstance();
+    // Huizen-metadata blijft in prefs; tokens in secure storage.
     await sp.setString(
       _kPrefKey,
       jsonEncode({
         'active': v.active,
         'houses': [for (final h in v.houses) h.toJson()],
-        'sessions': {
-          for (final e in v.sessions.entries) e.key: e.value.toJson(),
-        },
+      }),
+    );
+    await TokenStore.write(
+      _kSessionsSecureKey,
+      jsonEncode({
+        for (final e in v.sessions.entries) e.key: e.value.toJson(),
       }),
     );
     savedHousesEpoch.value++;

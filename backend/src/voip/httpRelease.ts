@@ -2,13 +2,19 @@ import http from "node:http";
 import https from "node:https";
 import type { IntercomDevice } from "../types";
 import { logger } from "../logger";
+import { isLanAddress, isLoopbackAddress, normalizeIp } from "../remoteGate";
 
+/**
+ * HTTP deuropen: alleen http(s) naar private/LAN hosts die in de
+ * geconfigureerde URL staan. TLS-verify staat standaard aan.
+ */
 export async function releaseDoorViaHttp(ic: IntercomDevice): Promise<void> {
   const spec = ic.intercom.httpRelease;
   const url = spec?.url?.trim();
   if (!spec || !url) throw new Error("intercom has no HTTP release URL");
+  assertHttpReleaseUrlAllowed(url);
   const method = (spec.method ?? "GET").toUpperCase() === "POST" ? "POST" : "GET";
-  const insecure = spec.insecureTls !== false;
+  const insecure = spec.insecureTls === true;
   logger.info({ id: ic.id, method, url: redactUrl(url) }, "intercom door release (HTTP)");
   await httpRequest(url, {
     method,
@@ -16,6 +22,35 @@ export async function releaseDoorViaHttp(ic: IntercomDevice): Promise<void> {
     body: method === "POST" ? spec.body : undefined,
     insecureTls: insecure
   });
+}
+
+export function assertHttpReleaseUrlAllowed(urlStr: string): void {
+  let u: URL;
+  try {
+    u = new URL(urlStr);
+  } catch {
+    throw new Error("ongeldige HTTP-URL voor deuropen");
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    throw new Error("HTTP-deuropen: alleen http(s)");
+  }
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  const ip = normalizeIp(host);
+  // Hostname (niet-IP): alleen privé-DNS / .local / expliciete LAN-namen toestaan.
+  const looksIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":");
+  if (looksIp) {
+    if (isLoopbackAddress(ip)) {
+      throw new Error("HTTP-deuropen: loopback niet toegestaan");
+    }
+    if (!isLanAddress(ip)) {
+      throw new Error("HTTP-deuropen: alleen LAN-adressen");
+    }
+  } else {
+    const low = host.toLowerCase();
+    if (low === "localhost" || low.endsWith(".local")) return;
+    // Publieke FQDN: weigeren (SSRF / open internet).
+    throw new Error("HTTP-deuropen: alleen LAN-host of .local");
+  }
 }
 
 function redactUrl(url: string): string {

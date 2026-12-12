@@ -16,7 +16,7 @@ services:
     environment:
       - PORT=4000
       - CONFIG_PATH=/config/house.json
-      - JWT_SECRET=${JWT_SECRET:-change-me-to-a-long-random-string}
+      - JWT_SECRET=${JWT_SECRET}
       - LOG_LEVEL=info
       - KNX_SIMULATE=0
       - MEDIA_BASE_URL=${MEDIA_BASE_URL:-http://127.0.0.1:1984}

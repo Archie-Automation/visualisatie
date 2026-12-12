@@ -98,10 +98,14 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
   Timer? _tick;
   String? _greeting;
   Timer? _greetTimer;
+  DateTime? _lockUntil;
+  int _failStreak = 0;
 
   static const _minPin = 4;
   static const _maxPin = 8;
   static const _greetFor = Duration(seconds: 6);
+  static const _lockAfterFails = 5;
+  static const _lockFor = Duration(seconds: 60);
 
   @override
   void initState() {
@@ -135,9 +139,18 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
     return left < 0 ? 0 : left;
   }
 
+  bool get _locked {
+    final until = _lockUntil;
+    return until != null && until.isAfter(DateTime.now());
+  }
+
   Future<({bool ok, String? message, Map<String, dynamic>? status})?> _run(
     Future<({bool ok, String? message, Map<String, dynamic>? status})> call,
   ) async {
+    if (_locked) {
+      setState(() => _feedback = 'Te veel foute codes. Wacht even.');
+      return null;
+    }
     setState(() {
       _busy = true;
       _feedback = null;
@@ -150,19 +163,39 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
     setState(() {
       _busy = false;
       _pin = '';
-      _feedback = result.ok ? null : result.message;
+      if (result.ok) {
+        _failStreak = 0;
+        _lockUntil = null;
+        _feedback = null;
+      } else {
+        final msg = result.message ?? 'Mislukt.';
+        final looksBadPin = msg.toLowerCase().contains('code') ||
+            msg.toLowerCase().contains('pin');
+        if (looksBadPin) {
+          _failStreak += 1;
+          if (_failStreak >= _lockAfterFails) {
+            _failStreak = 0;
+            _lockUntil = DateTime.now().add(_lockFor);
+            _feedback = 'Te vaak een verkeerde code. Wacht een minuut.';
+          } else {
+            _feedback = msg;
+          }
+        } else {
+          _feedback = msg;
+        }
+      }
     });
     if (result.ok) HapticFeedback.lightImpact();
     return result;
   }
 
   Future<void> _armKnx(String mode) async {
-    if (_pin.length < _minPin || _busy) return;
+    if (_pin.length < _minPin || _busy || _locked) return;
     await _run(knxAlarmArm(mode, _pin, ref.read(authProvider).token));
   }
 
   Future<void> _disarmKnx() async {
-    if (_pin.length < _minPin || _busy) return;
+    if (_pin.length < _minPin || _busy || _locked) return;
     final result =
         await _run(knxAlarmDisarm(_pin, ref.read(authProvider).token));
     if (result != null && result.ok && mounted) {
@@ -172,10 +205,9 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
   }
 
   Future<void> _bypass(SatelZone zone) async {
-    if (_busy) return;
-    final status = ref.read(knxAlarmStatusProvider);
-    if (status.phase != 'off' && _pin.length < _minPin) {
-      setState(() => _feedback = 'Code nodig om te overbruggen terwijl het alarm aan staat.');
+    if (_busy || _locked) return;
+    if (_pin.length < _minPin) {
+      setState(() => _feedback = 'Code nodig om te overbruggen.');
       return;
     }
     final id = zone.roomId;

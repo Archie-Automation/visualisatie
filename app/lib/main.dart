@@ -29,7 +29,20 @@ Future<void> main() async {
   };
   ErrorWidget.builder = (details) {
     if (kDebugMode) return ErrorWidget(details.exception);
-    return const SizedBox.shrink();
+    // Release: toon een minimale fout i.p.v. een onzichtbaar gat op het paneel.
+    return Material(
+      color: LuxeColors.canvas,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Dit scherm kon niet geladen worden.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: LuxeColors.inkSoft, fontSize: 14),
+          ),
+        ),
+      ),
+    );
   };
 
   debugPrint('[boot] kiosk-ui');

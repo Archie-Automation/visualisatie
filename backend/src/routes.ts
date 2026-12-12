@@ -7,6 +7,7 @@ import {
   factoryPasswordActive,
   peekToken,
   setOwnPassword,
+  setOwnPasswordAndRevoke,
   canEditScenes,
   canLearnKnxScenes,
   canReleaseIntercom,
@@ -18,6 +19,9 @@ import {
   writeSessionCookie,
   type AuthedRequest
 } from "./auth";
+import { loginAllowed, loginFailed, loginSucceeded } from "./loginRateLimit";
+import { scenePayloadAllowed, schedulePayloadAllowed } from "./sceneAcl";
+import { filterStatesForUser } from "./stateAcl";
 import { isInstallerRole, isStaffRole, normalizeRole } from "./roles";
 import { proxySatel, resetSatelFactoryConfig, satelOpLevel } from "./satelBridge";
 import {
@@ -123,6 +127,7 @@ import {
 } from "./cameraSnapshot";
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
 import { rewriteHlsPlaylist } from "./hlsRewrite";
+import { hlsUpstreamPathAllowed } from "./hlsPathGuard";
 import { doorbirdMakeCall } from "./doorbirdRelease";
 import {
   detectLanInterface,
@@ -376,6 +381,7 @@ function publicConfig(cfg: HouseConfig, role: string, userId?: string) {
       const safeIntercom = {
         ...restIc,
         sipPassword: "",
+        webhookPasscode: undefined,
         ...(doorbird && typeof doorbird === "object"
           ? { doorbird: { ...doorbird, password: "" } }
           : {}),
@@ -408,6 +414,10 @@ function publicConfig(cfg: HouseConfig, role: string, userId?: string) {
       }))
     }))
   } as unknown as HouseConfig;
+  if (scrubbed.knxAlarm) {
+    const set = Boolean(scrubbed.knxAlarm.pinHash);
+    scrubbed.knxAlarm = { ...scrubbed.knxAlarm, pinHash: undefined, pinSet: set };
+  }
   if (isStaffRole(role) || isStaffRole(me?.role) || !me?.access) return scrubbed;
   return filterConfigForUser(scrubbed, me);
 }
@@ -467,29 +477,32 @@ function parseIntRange(
 
 /** Cloud metadata, loopback and the rest of the LAN stay closed. */
 function isBlockedArtHost(parsed: URL): boolean {
-  const host = parsed.hostname.toLowerCase();
-  return (
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
     host === "localhost" ||
     host.endsWith(".local") ||
-    host === "[::1]" ||
-    /^(127\.|10\.|0\.|192\.168\.|169\.254\.)/.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^(fc|fd)/i.test(host)
-  );
-}
-
-/** Sonos and BluOS serve cover art from the player on the LAN. */
-function isPlayerArtworkUrl(parsed: URL): boolean {
-  const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
-  const path = parsed.pathname;
-  if (port === "1400" && /^\/getaa$/i.test(path)) return true;
-  if (
-    port === "11000" &&
-    /art|image|cover/i.test(path)
+    host === "::1" ||
+    host === "0:0:0:0:0:0:0:1"
   ) {
     return true;
   }
-  const host = parsed.hostname.toLowerCase();
+  // IPv6-mapped IPv4 loopback / RFC1918
+  if (host.startsWith("::ffff:")) {
+    return isBlockedArtHost(new URL(parsed.href.replace(parsed.hostname, host.slice(7))));
+  }
+  return (
+    /^(127\.|10\.|0\.|192\.168\.|169\.254\.)/.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^(fc|fd)/i.test(host) ||
+    host.includes(":") // overige IPv6 privé/link-local → blokkeer; allowlist via device-match
+  );
+}
+
+/** Sonos and BluOS serve cover art from the player on the LAN — alleen bij device-match. */
+function isPlayerArtworkUrl(parsed: URL): boolean {
+  const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+  const path = parsed.pathname;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   let allowed = false;
   walkDevices(getConfig(), (d) => {
     if (allowed) return;
@@ -980,8 +993,17 @@ export function buildRouter(
     const { username, password } = req.body ?? {};
     if (!username || !password)
       return res.status(400).json({ error: "username & password required" });
+    const peer = String(req.socket.remoteAddress ?? "unknown");
+    const userKey = String(username);
+    if (!loginAllowed(peer, userKey)) {
+      return res.status(429).json({ error: "te veel pogingen, wacht even" });
+    }
     const result = await authenticate(username, password, { remote: isRemoteFacing(req) });
-    if (!result) return res.status(401).json({ error: "invalid credentials" });
+    if (!result) {
+      loginFailed(peer, userKey);
+      return res.status(401).json({ error: "invalid credentials" });
+    }
+    loginSucceeded(peer, userKey);
     // Naast het lange login-token ook een refresh-token, zodat de app stil kan
     // vernieuwen en per apparaat ingetrokken kan worden.
     const device = String(req.body?.device ?? req.get("user-agent") ?? "app").slice(0, 64);
@@ -1025,7 +1047,8 @@ export function buildRouter(
   /** Eerste login: vervangt het fabriekswachtwoord. Daarna werkt admin/admin niet meer. */
   r.post("/auth/password", requireAuth, async (req: AuthedRequest, res) => {
     const password = typeof req.body?.password === "string" ? req.body.password : "";
-    const result = await setOwnPassword(req.user!.sub, password);
+    const keep = req.user?.sid ?? null;
+    const result = await setOwnPasswordAndRevoke(req.user!.sub, password, keep);
     if (!result.ok) return res.status(400).json({ error: result.error });
     res.json({ ok: true, mustChangePassword: false });
   });
@@ -1065,8 +1088,18 @@ export function buildRouter(
           message: "Kies eerst een gebruiker (Gebruikers → Uitnodigen)."
         });
       }
-      const exists = (getConfig().users ?? []).some((u) => u.id === wanted);
-      if (!exists) return res.status(404).json({ error: "unknown user" });
+      const target = (getConfig().users ?? []).find((u) => u.id === wanted);
+      if (!target) return res.status(404).json({ error: "unknown user" });
+      // Superuser mag geen installer-uitnodiging minten.
+      if (
+        normalizeRole(me.role) === "superuser" &&
+        isInstallerRole(target.role)
+      ) {
+        return res.status(403).json({
+          error: "forbidden",
+          message: "Super user mag geen installer uitnodigen."
+        });
+      }
       userId = wanted;
     }
 
@@ -1177,7 +1210,12 @@ export function buildRouter(
     if (!out) return res.status(401).json({ error: "refresh invalid" });
     res.setHeader("cache-control", "no-store");
     writeSessionCookie(req, res, out.accessToken);
-    res.json({ token: out.accessToken, user: out.user, sessionId: out.sessionId });
+    res.json({
+      token: out.accessToken,
+      refreshToken: out.refreshToken,
+      user: out.user,
+      sessionId: out.sessionId
+    });
   });
 
   r.post("/auth/logout", (req, res) => {
@@ -1344,9 +1382,24 @@ export function buildRouter(
       const removed = !next;
       const disabled = !!next && next.enabled === false && prev.enabled !== false;
       const hashChanged = !!next && !!prev.passwordHash && next.passwordHash !== prev.passwordHash;
-      if (!removed && !disabled && !hashChanged && !changedPw.has(prev.id)) continue;
+      const roleChanged =
+        !!next && normalizeRole(next.role) !== normalizeRole(prev.role);
+      if (
+        !removed &&
+        !disabled &&
+        !hashChanged &&
+        !roleChanged &&
+        !changedPw.has(prev.id)
+      ) {
+        continue;
+      }
       const n = revokeAllForUser(prev.id, prev.id === actor.id && !removed ? keep : null);
-      if (n > 0) logger.info({ user: prev.username, n, removed, disabled }, "sessies ingetrokken");
+      if (n > 0) {
+        logger.info(
+          { user: prev.username, n, removed, disabled, roleChanged },
+          "sessies ingetrokken"
+        );
+      }
     }
 
     const users = (getConfig().users ?? []).map((u) =>
@@ -1405,7 +1458,7 @@ export function buildRouter(
    * is niet genoeg — de NUC moet de GA abonneren (DPT 9.001) anders blijft
    * de screensaver zonder waarde (alleen klok).
    */
-  r.put("/display-panel/outdoor-temperature", requireAuth, async (req, res) => {
+  r.put("/display-panel/outdoor-temperature", requireAuth, requireStaff, async (req, res) => {
     const body = z
       .object({
         enabled: z.boolean(),
@@ -1596,7 +1649,8 @@ export function buildRouter(
   });
 
   r.get("/installer/house", requireAuth, requireInstaller, (_req, res) => {
-    res.json(installerHouseForClient(getConfig()));
+    const house = installerHouseForClient(getConfig());
+    res.json({ ...house, configVersion: getConfigVersion() });
   });
 
   /**
@@ -1761,7 +1815,34 @@ export function buildRouter(
 
   r.put("/installer/house", requireAuth, requireInstaller, async (req, res) => {
     keepUpdateChannel(req.body);
-    const incomingUsers = (req.body as { users?: unknown })?.users;
+    const previous = getConfig();
+    const bodyRec = req.body as Record<string, unknown>;
+    // Optimistic concurrency: If-Match / body.configVersion.
+    const ifMatchRaw =
+      req.get("if-match") ??
+      (typeof bodyRec.configVersion === "number" || typeof bodyRec.configVersion === "string"
+        ? String(bodyRec.configVersion)
+        : null);
+    if (ifMatchRaw != null && ifMatchRaw.trim() !== "") {
+      const expected = Number(String(ifMatchRaw).replace(/"/g, "").trim());
+      const current = getConfigVersion();
+      if (Number.isFinite(expected) && expected !== current) {
+        return res.status(409).json({
+          error: "version conflict",
+          message: "Huisconfig is elders gewijzigd — herlaad en probeer opnieuw.",
+          version: current
+        });
+      }
+    }
+    delete bodyRec.configVersion;
+    const usersKeyPresent = Object.prototype.hasOwnProperty.call(bodyRec, "users");
+    // Zonder `users` in de body: bestaande accounts behouden (geen stille wipe).
+    if (!usersKeyPresent) {
+      bodyRec.users = structuredClone(previous.users ?? []);
+    } else if (!Array.isArray(bodyRec.users)) {
+      return res.status(400).json({ error: "users must be an array (empty = wipe)" });
+    }
+    const incomingUsers = bodyRec.users;
     const credErr = assertUserLoginCredentials(
       Array.isArray(incomingUsers)
         ? (incomingUsers as Array<{
@@ -1770,7 +1851,7 @@ export function buildRouter(
             password?: unknown;
           }>)
         : undefined,
-      getConfig().users ?? []
+      previous.users ?? []
     );
     if (credErr) return res.status(400).json({ error: credErr });
 
@@ -1785,11 +1866,11 @@ export function buildRouter(
         .json({ error: "validation failed", issues: parsed.errors });
     }
     const next = parsed.data;
-    mergePasswordHashes(next, getConfig());
-    mergeKnxAlarmPin(next, getConfig());
-    exclusiveAlarm(next, getConfig());
-    mergeLutronTelnetPasswords(next, getConfig());
-    mergeVoipSecrets(next, getConfig());
+    mergePasswordHashes(next, previous);
+    mergeKnxAlarmPin(next, previous);
+    exclusiveAlarm(next, previous);
+    mergeLutronTelnetPasswords(next, previous);
+    mergeVoipSecrets(next, previous);
     normalizeVoip(next);
     const userErr = assertUsersHaveHashes(next);
     if (userErr) return res.status(400).json({ error: userErr });
@@ -1818,6 +1899,15 @@ export function buildRouter(
       return res.status(400).json({ error: "validation failed", issues: lutronLoadIssues });
     }
     persistConfig(next);
+    // Verwijderde users: sessies intrekken (ook bij expliciete lege users[]).
+    const nextIds = new Set((next.users ?? []).map((u) => u.id));
+    for (const prev of previous.users ?? []) {
+      if (nextIds.has(prev.id)) continue;
+      const n = revokeAllForUser(prev.id);
+      if (n > 0) {
+        logger.info({ user: prev.username, n }, "house save: sessies ingetrokken");
+      }
+    }
     syncGo2rtcProcessAfterConfigWritten(writeGo2rtcConfig(getConfig()));
     void syncVoipFromConfig(getConfig());
     scheduler.reschedule();
@@ -2108,7 +2198,9 @@ export function buildRouter(
     const cfg = getConfig();
     const base = clientApiBase(req);
     const media = mediaBase();
-    const cams = collectCameras(cfg).map((c) => publicCamera(c, media, base));
+    const cams = collectCameras(cfg)
+      .filter((c) => mayUseOverviewCamera(req, c))
+      .map((c) => publicCamera(c, media, base));
     const extra = collectListedIntercoms(cfg)
       .filter((ic) => mayUseOverviewCamera(req, ic))
       .map((ic) => publicOverviewCamera(ic, media, base));
@@ -2174,6 +2266,9 @@ export function buildRouter(
     const q = req.originalUrl.includes("?")
       ? req.originalUrl.slice(req.originalUrl.indexOf("?"))
       : "";
+    if (!hlsUpstreamPathAllowed(rest, q, cam)) {
+      return res.status(403).json({ error: "hls path rejected" });
+    }
     const upstreamUrl = `${mediaBase()}/api/${rest}${q}`;
     try {
       await proxyHlsBody(res, upstreamUrl, cam.id, hlsClientBase(req));
@@ -2340,6 +2435,9 @@ export function buildRouter(
     const q = req.originalUrl.includes("?")
       ? req.originalUrl.slice(req.originalUrl.indexOf("?"))
       : "";
+    if (!hlsUpstreamPathAllowed(rest, q, ic)) {
+      return res.status(403).json({ error: "hls path rejected" });
+    }
     const upstreamUrl = `${mediaBase()}/api/${rest}${q}`;
     try {
       await proxyHlsBody(res, upstreamUrl, ic.id, hlsClientBase(req), "intercoms");
@@ -2581,7 +2679,12 @@ export function buildRouter(
       ""
     ).trim();
 
-    if (expected.length > 0 && provided !== expected) {
+    // Lege passcode = open webhook → weigeren.
+    if (expected.length < 8) {
+      logger.warn({ id: ic.id, ip: req.ip }, "ring-webhook: passcode ontbreekt of te kort");
+      return res.status(403).json({ error: "webhook passcode required" });
+    }
+    if (provided !== expected) {
       logger.warn({ id: ic.id, ip: req.ip }, "ring-webhook: ongeldige passcode");
       return res.status(403).json({ error: "invalid passcode" });
     }
@@ -2780,6 +2883,8 @@ export function buildRouter(
       } else if (!aclAllows(u?.access?.scenes, hit.scene.id)) {
         return res.status(403).json({ error: "scene not allowed" });
       }
+      const deny = scenePayloadAllowed(u, req.user?.role, cfg, hit.scene);
+      if (deny) return res.status(403).json({ error: deny });
     }
     try {
       await runScene(hit.scene, bus, cfg, media);
@@ -2908,8 +3013,13 @@ export function buildRouter(
     const parsed = z.object({ scenes: z.array(SceneSchema).max(32) }).safeParse(req.body);
     if (!parsed.success)
       return res.status(400).json({ error: "bad scenes", issues: parsed.error.issues });
+    const cfg = getConfig();
+    const u = currentUser(req);
+    for (const scene of parsed.data.scenes as Scene[]) {
+      const deny = scenePayloadAllowed(u, req.user?.role, cfg, scene);
+      if (deny) return res.status(403).json({ error: deny });
+    }
     updateConfig((draft) => {
-      const u = currentUser(req);
       const incoming = parsed.data.scenes as Scene[];
       const list = u?.access?.scenes;
       if (
@@ -2951,6 +3061,13 @@ export function buildRouter(
       .safeParse(req.body);
     if (!parsed.success)
       return res.status(400).json({ error: "bad scenes", issues: parsed.error.issues });
+
+    const cfg = getConfig();
+    const u = currentUser(req);
+    for (const scene of parsed.data.scenes as Scene[]) {
+      const deny = scenePayloadAllowed(u, req.user?.role, cfg, scene);
+      if (deny) return res.status(403).json({ error: deny });
+    }
 
     updateConfig((draft) => {
       for (const f of draft.floors) {
@@ -3062,6 +3179,11 @@ export function buildRouter(
       return res
         .status(400)
         .json({ error: "bad schedules", issues: parsed.error.issues });
+    const cfg = getConfig();
+    for (const sch of parsed.data.schedules as Schedule[]) {
+      const deny = schedulePayloadAllowed(req, cfg, sch);
+      if (deny) return res.status(403).json({ error: deny });
+    }
     updateConfig((draft) => {
       draft.schedules = parsed.data.schedules as Schedule[];
     });
@@ -3076,6 +3198,11 @@ export function buildRouter(
     async (req: AuthedRequest, res) => {
       if (!canEditScenes(req))
         return res.status(403).json({ error: "not allowed" });
+      const cfg = getConfig();
+      const sch = (cfg.schedules ?? []).find((s) => s.id === req.params.id);
+      if (!sch) return res.status(404).json({ error: "unknown schedule" });
+      const deny = schedulePayloadAllowed(req, cfg, sch);
+      if (deny) return res.status(403).json({ error: deny });
       try {
         await scheduler.runNow(req.params.id);
         res.json({ ok: true });
@@ -3111,9 +3238,10 @@ export function buildRouter(
 
   /* ------------------------------ State ------------------------------ */
 
-  r.get("/state", requireAuth, (_req, res) => {
+  r.get("/state", requireAuth, (req: AuthedRequest, res) => {
+    const u = currentUser(req);
     res.json({
-      states: bus.getAll(),
+      states: filterStatesForUser(bus.getAll(), u, req.user?.role),
       hvacLocks: hvacSwitchLock.getAll(),
       fireplaceVirtual: fireplaceVirtual.getAll(),
       wtwLogics: wtwRuntime.getAll(),
@@ -3122,9 +3250,11 @@ export function buildRouter(
     });
   });
 
-  r.get("/state/:ga", requireAuth, (req, res) => {
+  r.get("/state/:ga", requireAuth, (req: AuthedRequest, res) => {
     const s = bus.getState(req.params.ga);
     if (!s) return res.status(404).json({ error: "unknown GA" });
+    const filtered = filterStatesForUser([s], currentUser(req), req.user?.role);
+    if (filtered.length === 0) return res.status(404).json({ error: "unknown GA" });
     res.json(s);
   });
 
@@ -3251,7 +3381,7 @@ export function buildRouter(
   });
 
   /** Save the OAuth app credentials entered in the app (no server restart). */
-  r.post("/media/spotify/config", requireAuth, (req, res) => {
+  r.post("/media/spotify/config", requireAuth, requireStaff, (req, res) => {
     const body = req.body as {
       clientId?: unknown;
       clientSecret?: unknown;
@@ -3394,11 +3524,14 @@ function mayUseOverviewCamera(
   req: AuthedRequest,
   d: CameraDevice | IntercomDevice
 ): boolean {
-  if (d.type === "camera") return true;
-  if (!intercomListedAsCamera(d)) return false;
   const u = currentUser(req);
   if (!u) return isStaffRole(req.user?.role);
   if (isStaffRole(u.role)) return true;
+  if (d.type === "camera") {
+    if (!houseFunctionAllowed(u.access, "cameras")) return false;
+    return userMayUseDevice(u, req.user?.role, getConfig(), d.id);
+  }
+  if (!intercomListedAsCamera(d)) return false;
   if (!aclAllows(u.access?.devices, d.id)) return false;
   return (
     houseFunctionAllowed(u.access, "cameras") || canViewIntercom(req, d.id)

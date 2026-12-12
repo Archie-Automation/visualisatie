@@ -124,9 +124,10 @@ class _ScreensaverOverlayState extends ConsumerState<ScreensaverOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    // Tijdens load: idle uit — voorkomt meteen screensaver na 1 min default.
     final settings = ref.watch(displayPanelSettingsProvider).maybeWhen(
           data: (s) => s,
-          orElse: () => const DisplayPanelSettings(),
+          orElse: () => const DisplayPanelSettings(enabled: false),
         );
     final cfg = ref.watch(configProvider).maybeWhen(
           data: (c) => c,
@@ -464,7 +465,7 @@ class _InactivityLayerState extends ConsumerState<InactivityLayer> {
 
     final settings = ref.read(displayPanelSettingsProvider).maybeWhen(
           data: (s) => s,
-          orElse: () => const DisplayPanelSettings(),
+          orElse: () => const DisplayPanelSettings(enabled: false),
         );
     if (!settings.enabled) {
       ref.read(inactivityControllerProvider.notifier).hideScreensaver();

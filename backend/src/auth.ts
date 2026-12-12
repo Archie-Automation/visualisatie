@@ -3,8 +3,9 @@ import jwt from "jsonwebtoken";
 import type { NextFunction, Request, Response } from "express";
 import type { User } from "./types";
 import { getConfig, updateConfig } from "./config";
-import { aclAllows } from "./userAccess";
+import { aclAllows, accessIsRestricted } from "./userAccess";
 import { logger } from "./logger";
+import { JWT_SECRET, JWT_VERIFY_OPTS } from "./jwtSecret";
 import {
   isInstallerRole,
   isStaffRole,
@@ -12,18 +13,8 @@ import {
   normalizeRole,
   type AppRole
 } from "./roles";
-import { sessionLive } from "./sessions";
+import { findLiveSession, revokeAllForUser } from "./sessions";
 
-const SECRET = process.env.JWT_SECRET ?? "dev-secret-change-me";
-if (
-  SECRET === "dev-secret-change-me" &&
-  process.env.NODE_ENV === "production"
-) {
-  throw new Error(
-    "JWT_SECRET env niet gezet — weiger te starten in production. " +
-      "Stel JWT_SECRET in als Docker env of in .env."
-  );
-}
 const TTL = process.env.TOKEN_TTL ?? "365d";
 
 export interface TokenPayload {
@@ -82,6 +73,21 @@ export async function setOwnPassword(
   return { ok: true };
 }
 
+/**
+ * Wachtwoord zetten + overige sessies intrekken.
+ * `keepSessionId` blijft staan (apparaat dat net het wachtwoord wijzigde).
+ */
+export async function setOwnPasswordAndRevoke(
+  userId: string,
+  password: string,
+  keepSessionId?: string | null
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const result = await setOwnPassword(userId, password);
+  if (!result.ok) return result;
+  revokeAllForUser(userId, keepSessionId ?? null);
+  return result;
+}
+
 export async function authenticate(
   username: string,
   password: string,
@@ -115,7 +121,10 @@ export async function authenticate(
     username: user.username,
     role
   };
-  const token = jwt.sign(payload, SECRET, { expiresIn: TTL as jwt.SignOptions["expiresIn"] });
+  const token = jwt.sign(payload, JWT_SECRET, {
+    algorithm: "HS256",
+    expiresIn: TTL as jwt.SignOptions["expiresIn"]
+  });
   const { passwordHash: _ph, alarmPinHash: _alarmPin, alarmPinSet: _alarmSet, ...rest } = user;
   const publicUser: Omit<User, "passwordHash"> = {
     ...rest,
@@ -174,16 +183,33 @@ export function writeSessionCookie(req: Request, res: Response, token: string | 
   res.append("Set-Cookie", parts.join("; "));
 }
 
-export function peekToken(req: Request): TokenPayload | null {
-  const token = requestToken(req);
-  if (!token) return null;
+/**
+ * Bearer/cookie → gebonden sessie + verse rol uit de user-row.
+ * JWT-rol wordt nooit vertrouwd; token.sub moet bij de sessie horen.
+ */
+export function resolveAuthedPayload(token: string): TokenPayload | null {
   try {
-    const decoded = jwt.verify(token, SECRET) as TokenPayload;
-    if (!sessionLive(decoded.sid)) return null;
-    return decoded;
+    const decoded = jwt.verify(token, JWT_SECRET, JWT_VERIFY_OPTS) as TokenPayload;
+    if (!decoded?.sub || !decoded.sid) return null;
+    const session = findLiveSession(decoded.sid);
+    if (!session || session.userId !== decoded.sub) return null;
+    const live = (getConfig().users ?? []).find((u) => u.id === decoded.sub);
+    if (!live || !isUserEnabled(live)) return null;
+    return {
+      sub: live.id,
+      username: live.username,
+      role: normalizeRole(live.role),
+      sid: session.id
+    };
   } catch {
     return null;
   }
+}
+
+export function peekToken(req: Request): TokenPayload | null {
+  const token = requestToken(req);
+  if (!token) return null;
+  return resolveAuthedPayload(token);
 }
 
 export function requireAuth(
@@ -195,29 +221,22 @@ export function requireAuth(
   if (!token) {
     return res.status(401).json({ error: "missing token" });
   }
-  try {
-    const decoded = jwt.verify(token, SECRET) as TokenPayload;
-    if (!sessionLive(decoded.sid)) {
-      return res.status(401).json({ error: "session revoked" });
-    }
-    req.user = decoded;
-    const live = (getConfig().users ?? []).find((u) => u.id === decoded.sub);
-    if (live && !isUserEnabled(live)) {
-      return res.status(401).json({ error: "account disabled" });
-    }
-    if (live && factoryPasswordActive(live.passwordHash)) {
-      const path = req.originalUrl.split("?")[0];
-      const allow =
-        req.method === "POST" &&
-        (path.endsWith("/auth/password") || path.endsWith("/auth/logout"));
-      if (!allow) {
-        return res.status(403).json({ error: "password_change_required" });
-      }
-    }
-    next();
-  } catch {
+  const payload = resolveAuthedPayload(token);
+  if (!payload) {
     return res.status(401).json({ error: "invalid token" });
   }
+  req.user = payload;
+  const live = (getConfig().users ?? []).find((u) => u.id === payload.sub);
+  if (live && factoryPasswordActive(live.passwordHash)) {
+    const path = req.originalUrl.split("?")[0];
+    const allow =
+      req.method === "POST" &&
+      (path.endsWith("/auth/password") || path.endsWith("/auth/logout"));
+    if (!allow) {
+      return res.status(403).json({ error: "password_change_required" });
+    }
+  }
+  next();
 }
 
 /** Technical configuration (KNX house editor, server update, …). */
@@ -293,10 +312,13 @@ export function canLearnKnxScenes(req: AuthedRequest): boolean {
 }
 
 /** Can this caller create / rename / delete scenes?
- *  Installer and superuser always. Users unless `access.editScenes === false`. */
+ *  Installer and superuser always.
+ *  Explicit `editScenes` wins; anders false bij beperkte access, true bij vol huis. */
 export function canEditScenes(req: AuthedRequest): boolean {
   if (isStaffRole(req.user?.role)) return true;
   const u = currentUser(req);
   if (!u) return false;
-  return u.access?.editScenes !== false;
+  if (u.access?.editScenes === true) return true;
+  if (u.access?.editScenes === false) return false;
+  return !accessIsRestricted(u.access);
 }

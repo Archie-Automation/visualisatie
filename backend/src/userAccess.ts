@@ -61,6 +61,17 @@ export function aclAllows(
   return list.includes(id);
 }
 
+/** Access is beperkt (niet vol huis) → o.a. editScenes default false. */
+export function accessIsRestricted(access: User["access"] | undefined): boolean {
+  if (!access) return false;
+  const lists = [access.floors, access.rooms, access.devices, access.functions, access.scenes];
+  for (const list of lists) {
+    if (Array.isArray(list)) return true;
+  }
+  if (access.roomFunctions && Object.keys(access.roomFunctions).length > 0) return true;
+  return false;
+}
+
 function functionsForRoom(
   access: NonNullable<User["access"]>,
   roomId: string | null

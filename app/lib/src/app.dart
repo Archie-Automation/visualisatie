@@ -30,6 +30,7 @@ import 'installer/house_editor_screen.dart';
 import 'intercom/intercom_sip_providers.dart';
 import 'ui/alarm_screen.dart';
 import 'ui/energy_screen.dart';
+import 'display_panel_config.dart';
 import 'ui/widgets/inactivity_layer.dart';
 import 'ui/widgets/media_tile.dart';
 import 'ui/widgets/knx_sabotage_notice.dart';
@@ -108,10 +109,16 @@ class _ArchieOsAppState extends ConsumerState<ArchieOsApp>
         final onSplash = loc == '/splash';
         final onLogin = loc == '/login';
         final onPassword = loc == '/wachtwoord';
-        // Koppelen via QR/code mag altijd, ook al is er al een sessie
-        // (ander account op dezelfde telefoon).
+        // Koppelen via QR/code mag op telefoon ook met bestaande sessie.
+        // Native wandpaneel: weiger deep-link zodra er al is ingelogd.
         final onPair = loc == '/pair';
         final installer = loc == '/installer';
+        if (onPair &&
+            auth.isAuthed &&
+            auth.restoreComplete &&
+            wallTabletDeviceSettingsApply) {
+          return '/';
+        }
         // Splash beheert zijn eigen navigatie; router mag nooit van splash wegsturen.
         if (onSplash || onPair) return null;
         // Zolang restore niet klaar is, terug naar splash.

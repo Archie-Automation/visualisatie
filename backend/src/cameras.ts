@@ -337,10 +337,12 @@ export function buildGo2rtcYaml(
     "log:",
     "  level: info",
     "",
+    // API alleen localhost — clients gaan via Archie /api/cameras proxy.
     "api:",
-    "  listen: :1984",
-    "  origin: '*'",
+    "  listen: 127.0.0.1:1984",
+    "  origin: ''",
     "",
+    // RTSP/WebRTC blijven host-breed; install.sh firewallt ze naar LAN.
     "rtsp:",
     "  listen: :8554",
     "",

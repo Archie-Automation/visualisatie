@@ -24,7 +24,7 @@ const ajv = new Ajv({ allErrors: true, strict: false });
 addFormats(ajv);
 const validate = ajv.compile(schemaJson);
 
-export const MIN_USER_CODE_LENGTH = 4;
+export const MIN_USER_CODE_LENGTH = 8;
 
 type UserLoginDraft = {
   id?: string;

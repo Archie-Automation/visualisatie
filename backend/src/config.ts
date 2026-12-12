@@ -282,6 +282,35 @@ export function collectAllGAs(cfg: HouseConfig): GA[] {
     }
   }
 
+  // Schedules: action-GAs + condition-GAs.
+  for (const sch of cfg.schedules ?? []) {
+    if (sch.action?.kind === "actions") {
+      for (const a of sch.action.actions) add(a.ga);
+    }
+    for (const c of sch.conditions ?? []) {
+      if (c.kind === "device") {
+        for (const a of c.actions) add(a.ga);
+      }
+    }
+  }
+
+  // House logics: trigger/condition/step GAs.
+  for (const rule of cfg.logics ?? []) {
+    const triggers = [
+      rule.trigger,
+      ...(Array.isArray(rule.triggers) ? rule.triggers : [])
+    ];
+    for (const t of triggers) {
+      if (t?.kind === "knx") add(t.ga);
+    }
+    for (const c of rule.conditions ?? []) {
+      if (c.kind === "knxStatus") add(c.ga);
+    }
+    for (const step of rule.steps ?? []) {
+      if (step.kind === "knx" && "ga" in step) add(step.ga);
+    }
+  }
+
   for (const ga of catalogSceneAddresses()) add(ga);
   for (const ga of configuredSceneAddresses(cfg)) add(ga);
 
@@ -290,11 +319,14 @@ export function collectAllGAs(cfg: HouseConfig): GA[] {
   for (const sensor of cfg.knxAlarm?.sensors ?? []) add(sensor.ga);
   add(cfg.knxAlarm?.sirenGa);
 
-  // Huis-brede display-GAs (screensaver). Legacy: displayPanel.temperatureGa.
+  // Huis-brede display-GAs (screensaver). Index alleen knx.*; legacy panel-GA
+  // blijft lezen voor oude configs maar hoort niet meer in de installer.
   add(cfg.knx?.outdoorTemperatureGa?.trim() || undefined);
   add(cfg.knx?.timeGa?.trim() || undefined);
   add(cfg.knx?.dateGa?.trim() || undefined);
-  add(cfg.displayPanel?.temperatureGa?.trim() || undefined);
+  if (!cfg.knx?.outdoorTemperatureGa?.trim()) {
+    add(cfg.displayPanel?.temperatureGa?.trim() || undefined);
+  }
 
   return [...out];
 }

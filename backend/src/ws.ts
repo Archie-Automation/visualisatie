@@ -1,13 +1,12 @@
 import type { Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
-import jwt from "jsonwebtoken";
 import { logger } from "./logger";
 import type { KnxBus } from "./knxBus";
 import type { GAState, HouseConfig, MediaState } from "./types";
 import { getConfig, getConfigVersion } from "./config";
 import { buildDoorbellIndex } from "./intercoms";
-import { factoryPasswordActive, type TokenPayload } from "./auth";
-import { onSessionsRevoked, sessionLive } from "./sessions";
+import { factoryPasswordActive, resolveAuthedPayload } from "./auth";
+import { onSessionsRevoked } from "./sessions";
 import { collectIntercoms } from "./cameras";
 import type { IntercomDevice } from "./types";
 import type { MediaManager } from "./media/manager";
@@ -35,16 +34,6 @@ function ringTimeoutSec(
   const n = g?.timeoutSec ?? 30;
   if (!Number.isFinite(n) || n < 5) return 30;
   return Math.min(180, Math.round(n));
-}
-
-const SECRET = process.env.JWT_SECRET ?? "dev-secret-change-me";
-if (
-  SECRET === "dev-secret-change-me" &&
-  process.env.NODE_ENV === "production"
-) {
-  throw new Error(
-    "JWT_SECRET env niet gezet — weiger te starten in production."
-  );
 }
 
 type LutronZoneMsg = {
@@ -205,23 +194,18 @@ export function attachWebSocket(
       ws.close(4401, "missing token");
       return;
     }
-    try {
-      const decoded = jwt.verify(token, SECRET) as TokenPayload;
-      if (!sessionLive(decoded.sid)) {
-        ws.close(4401, "session revoked");
-        return;
-      }
-      if (decoded.sid) trackSession(ws, decoded.sid);
-      const live = (getConfig().users ?? []).find((u) => u.id === decoded.sub);
-      if (live && factoryPasswordActive(live.passwordHash)) {
-        ws.close(4403, "password change required");
-        return;
-      }
-      if (decoded.sub) wsUser.set(ws, decoded.sub);
-    } catch {
+    const decoded = resolveAuthedPayload(token);
+    if (!decoded) {
       ws.close(4401, "invalid token");
       return;
     }
+    if (decoded.sid) trackSession(ws, decoded.sid);
+    const live = (getConfig().users ?? []).find((u) => u.id === decoded.sub);
+    if (live && factoryPasswordActive(live.passwordHash)) {
+      ws.close(4403, "password change required");
+      return;
+    }
+    if (decoded.sub) wsUser.set(ws, decoded.sub);
 
     logger.info({ ip: req.socket.remoteAddress }, "WS client connected");
     send(ws, { type: "snapshot", payload: bus.getAll() });

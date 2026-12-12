@@ -282,6 +282,8 @@ if $DOCKER image inspect luxe-knx-stack:latest >/dev/null 2>&1; then
 fi
 
 # Spotify-callback op :4443 (HTTPS). Zonder deze regel blokkeert UFW de terugkeer.
+# go2rtc API (1984) en RTSP/WebRTC (8554/8555): niet vanaf internet; API bindt
+# al op 127.0.0.1 — deny-in vanuit niet-LAN als ufw actief is.
 if command -v ufw >/dev/null 2>&1; then
   SUDO_UFW=""
   if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
@@ -293,6 +295,18 @@ if command -v ufw >/dev/null 2>&1; then
     $SUDO_UFW ufw allow 5060/udp comment "Archie OS SIP" >/dev/null 2>&1 || true
   $SUDO_UFW ufw status 2>/dev/null | grep -q "Status: active" && \
     $SUDO_UFW ufw allow 8089/tcp comment "Archie OS SIP WSS" >/dev/null 2>&1 || true
+  # go2rtc: API is 127.0.0.1; RTSP/WebRTC alleen vanaf privé-LAN.
+  if $SUDO_UFW ufw status 2>/dev/null | grep -q "Status: active"; then
+    $SUDO_UFW ufw deny 1984/tcp comment "Archie OS go2rtc API" >/dev/null 2>&1 || true
+    for cidr in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+      $SUDO_UFW ufw allow from "$cidr" to any port 8554 proto tcp comment "Archie OS RTSP LAN" >/dev/null 2>&1 || true
+      $SUDO_UFW ufw allow from "$cidr" to any port 8555 proto tcp comment "Archie OS WebRTC LAN" >/dev/null 2>&1 || true
+      $SUDO_UFW ufw allow from "$cidr" to any port 8555 proto udp comment "Archie OS WebRTC LAN" >/dev/null 2>&1 || true
+    done
+    $SUDO_UFW ufw deny 8554/tcp comment "Archie OS RTSP lock" >/dev/null 2>&1 || true
+    $SUDO_UFW ufw deny 8555/tcp comment "Archie OS WebRTC lock" >/dev/null 2>&1 || true
+    $SUDO_UFW ufw deny 8555/udp comment "Archie OS WebRTC lock" >/dev/null 2>&1 || true
+  fi
 fi
 
 # Asterisk draait in knx-stack; --remove-orphans ruimt de oude losse container op.

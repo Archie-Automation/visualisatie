@@ -1,8 +1,12 @@
 import http from "node:http";
 import https from "node:https";
-import { resolvedDoorbird } from "./intercomReleaseMode";
+import { resolvedDoorbird, resolvedDoorbirdRelays } from "./intercomReleaseMode";
 import { logger } from "./logger";
 import type { IntercomDevice } from "./types";
+
+function allowedDoorbirdRelayIds(ic: IntercomDevice): Set<string> {
+  return new Set(resolvedDoorbirdRelays(ic).map((r) => r.id));
+}
 
 /**
  * Triggers DoorBird `open-door.cgi` (LAN API). Uses `http-user` / `http-password`
@@ -25,6 +29,10 @@ export async function releaseDoorViaDoorbird(
       : fromLegacy.length > 0
         ? fromLegacy
         : "1";
+  const allowed = allowedDoorbirdRelayIds(ic);
+  if (!allowed.has(relay)) {
+    throw new Error(`DoorBird: relais "${relay}" is niet geconfigureerd`);
+  }
   const host = db.host.trim();
 
   const qs = new URLSearchParams({
@@ -44,7 +52,8 @@ export async function releaseDoorViaDoorbird(
     };
     const mod = useTls ? https : http;
     if (useTls) {
-      (opts as https.RequestOptions).rejectUnauthorized = db.insecureTls !== false;
+      // TLS verify default on; self-signed LAN → insecureTls: true in config.
+      (opts as https.RequestOptions).rejectUnauthorized = db.insecureTls !== true;
     }
     const req = mod.request(opts, (res) => {
       res.resume();
@@ -133,7 +142,7 @@ async function doorbirdGet(
     };
     const mod = useTls ? https : http;
     if (useTls) {
-      (opts as https.RequestOptions).rejectUnauthorized = db.insecureTls !== false;
+      (opts as https.RequestOptions).rejectUnauthorized = db.insecureTls !== true;
     }
     const req = mod.request(opts, (res) => {
       res.resume();

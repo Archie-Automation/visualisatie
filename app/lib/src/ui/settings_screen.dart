@@ -212,7 +212,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           setState(() => _topic = _SettingsTopic.tablet),
                     ),
                   ],
-                  if (auth.isStaff) ...[
+                  if (auth.isStaff && !wallTabletDeviceSettingsApply) ...[
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                     _SettingsMenuTile(
                       icon: Icons.library_music_outlined,
@@ -2558,6 +2558,18 @@ class _KioskModeTile extends ConsumerWidget {
           LuxeOnOffSwitch(
             value: on,
             onChanged: (next) async {
+              // Kiosk uitzetten: bevestiging (voorkomt per ongeluk verlaten).
+              if (!next) {
+                final ok = await maybeConfirm(
+                  context,
+                  const ConfirmPrompt(
+                    title: 'Kioskmodus uitzetten?',
+                    message:
+                        'Dit tablet kan dan weer de Android-home openen. Doorgaan?',
+                  ),
+                );
+                if (!ok) return;
+              }
               await ref.read(kioskModeProvider.notifier).setEnabled(next);
               if (!next) return;
               // Kiosk op de muur ⇒ ook geen uitnodigingen vanaf dit scherm.

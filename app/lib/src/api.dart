@@ -24,6 +24,7 @@ import 'knx_alarm.dart';
 import 'models.dart';
 import 'roles.dart';
 import 'schedule_api.dart' show schedulesProvider;
+import 'token_store.dart';
 
 export 'device_label.dart' show deviceLabel;
 
@@ -180,16 +181,16 @@ Future<bool> openSavedHouse(SavedHouse house, AuthController auth) async {
 }
 
 Future<HouseSession?> _sessionFromPrefs() async {
-  final sp = await SharedPreferences.getInstance();
-  final token = sp.getString('token');
+  final token = await TokenStore.read('token');
   if (token == null || token.isEmpty || isDemoToken(token)) return null;
+  final sp = await SharedPreferences.getInstance();
   final role = sp.getString('role')?.trim();
   return HouseSession(
     token: token,
     username: sp.getString('username') ?? '',
     role: (role == null || role.isEmpty) ? null : role,
-    refreshToken: _blank(sp.getString('refresh_token')),
-    sessionId: _blank(sp.getString(kSessionIdPrefKey)),
+    refreshToken: _blank(await TokenStore.read(kRefreshPrefKey)),
+    sessionId: _blank(await TokenStore.read(kSessionIdPrefKey)),
   );
 }
 
@@ -324,7 +325,7 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> _restore() async {
     final sp = await SharedPreferences.getInstance();
-    var t = sp.getString('token');
+    var t = await TokenStore.read('token');
     var u = sp.getString('username');
     var r = sp.getString('role')?.trim();
     if (r != null && r.isEmpty) r = null;
@@ -334,7 +335,7 @@ class AuthController extends Notifier<AuthState> {
     }
     // Re-read after any await: login may have completed during restore and
     // written prefs; do not overwrite that session with a stale null snapshot.
-    t = sp.getString('token');
+    t = await TokenStore.read('token');
     u = sp.getString('username');
     r = sp.getString('role')?.trim();
     if (r != null && r.isEmpty) r = null;
@@ -358,7 +359,7 @@ class AuthController extends Notifier<AuthState> {
           await logout();
           return;
         }
-        t = sp.getString('token');
+        t = await TokenStore.read('token');
         u = sp.getString('username');
         r = sp.getString('role')?.trim();
         if (r != null && r.isEmpty) r = null;
@@ -382,11 +383,11 @@ class AuthController extends Notifier<AuthState> {
   /// Prospectsessie: het demohuis staat in de app, er is geen server.
   Future<void> enterDemo() async {
     final sp = await SharedPreferences.getInstance();
-    await sp.setString('token', kDemoToken);
+    await TokenStore.write('token', kDemoToken);
     await sp.setString('username', 'Demo');
     await sp.setString('role', 'user');
-    await sp.remove(_kRefreshPrefKey);
-    await sp.remove(kSessionIdPrefKey);
+    await TokenStore.remove(kRefreshPrefKey);
+    await TokenStore.remove(kSessionIdPrefKey);
     state = const AuthState(
       token: kDemoToken,
       username: 'Demo',
@@ -502,7 +503,7 @@ class AuthController extends Notifier<AuthState> {
     }
     final refresh = (body['refreshToken'] as String?)?.trim();
     final sp = await SharedPreferences.getInstance();
-    await sp.setString('token', token);
+    await TokenStore.write('token', token);
     await sp.setString('username', storedUsername);
     if (roleStr != null && roleStr.isNotEmpty) {
       await sp.setString('role', roleStr);
@@ -513,11 +514,11 @@ class AuthController extends Notifier<AuthState> {
       await sp.setString(kLastUsernamePrefKey, storedUsername);
     }
     if (refresh != null && refresh.isNotEmpty) {
-      await sp.setString(_kRefreshPrefKey, refresh);
+      await TokenStore.write(kRefreshPrefKey, refresh);
     }
     final sid = (body['sessionId'] as String?)?.trim();
     if (sid != null && sid.isNotEmpty) {
-      await sp.setString(kSessionIdPrefKey, sid);
+      await TokenStore.write(kSessionIdPrefKey, sid);
     }
     if (mustChangePassword) {
       await sp.setBool('must_change_password', true);
@@ -534,7 +535,6 @@ class AuthController extends Notifier<AuthState> {
     _scheduleRefreshCheck();
   }
 
-  static const _kRefreshPrefKey = 'refresh_token';
   Timer? _refreshTimer;
   Future<RefreshOutcome>? _refreshing;
 
@@ -554,8 +554,7 @@ class AuthController extends Notifier<AuthState> {
   Future<RefreshOutcome> _tryRefresh() async {
     if (isDemoToken(state.token)) return RefreshOutcome.renewed;
     try {
-      final sp = await SharedPreferences.getInstance();
-      final rt = sp.getString(_kRefreshPrefKey);
+      final rt = await TokenStore.read(kRefreshPrefKey);
       if (rt == null || rt.isEmpty) return RefreshOutcome.dead;
       final res = await http
           .post(
@@ -568,12 +567,17 @@ class AuthController extends Notifier<AuthState> {
           )
           .timeout(const Duration(seconds: 6));
       if (res.statusCode == 401) {
-        await sp.remove(_kRefreshPrefKey);
+        await TokenStore.remove(kRefreshPrefKey);
         return RefreshOutcome.dead;
       }
       if (res.statusCode != 200) return RefreshOutcome.offline;
       final body = jsonDecode(res.body) as Map<String, dynamic>;
-      await applySession({...body, 'refreshToken': rt});
+      // Server roteert refresh-token; gebruik het nieuwe, anders blijft oude.
+      final nextRt = (body['refreshToken'] as String?)?.trim();
+      await applySession({
+        ...body,
+        'refreshToken': (nextRt != null && nextRt.isNotEmpty) ? nextRt : rt,
+      });
       return RefreshOutcome.renewed;
     } catch (_) {
       return RefreshOutcome.offline;
@@ -611,11 +615,9 @@ class AuthController extends Notifier<AuthState> {
   Future<void> clearLocal() async {
     _refreshTimer?.cancel();
     final sp = await SharedPreferences.getInstance();
-    await sp.remove('token');
+    await TokenStore.clearSessionSecrets();
     await sp.remove('username');
     await sp.remove('role');
-    await sp.remove(_kRefreshPrefKey);
-    await sp.remove(kSessionIdPrefKey);
     await sp.remove('must_change_password');
     state = const AuthState(restoreComplete: true);
   }
@@ -624,12 +626,10 @@ class AuthController extends Notifier<AuthState> {
     _refreshTimer?.cancel();
     final houseKey = kIsWeb ? null : await HouseStore.activeKey();
     final sp = await SharedPreferences.getInstance();
-    final rt = sp.getString(_kRefreshPrefKey);
-    await sp.remove('token');
+    final rt = await TokenStore.read(kRefreshPrefKey);
+    await TokenStore.clearSessionSecrets();
     await sp.remove('username');
     await sp.remove('role');
-    await sp.remove(_kRefreshPrefKey);
-    await sp.remove(kSessionIdPrefKey);
     await sp.remove('must_change_password');
     if (houseKey != null) await HouseStore.dropSession(houseKey);
     state = const AuthState(restoreComplete: true);
@@ -650,6 +650,9 @@ class AuthController extends Notifier<AuthState> {
 /// Pref-sleutel van de server-sessie-id van dit apparaat (zie `/api/auth/sessions`).
 const kSessionIdPrefKey = 'session_id';
 
+/// Refresh-token (encrypted via [TokenStore] op native).
+const kRefreshPrefKey = 'refresh_token';
+
 /// Laatst gebruikte inlognaam. Blijft staan na uitloggen, zodat het veld gevuld is.
 const kLastUsernamePrefKey = 'last_username';
 
@@ -665,8 +668,7 @@ Future<String?> rememberedUsername() async {
 
 /// Sessie-id van dit apparaat op de server, of null (oude login zonder refresh).
 Future<String?> storedSessionId() async {
-  final sp = await SharedPreferences.getInstance();
-  final v = sp.getString(kSessionIdPrefKey);
+  final v = await TokenStore.read(kSessionIdPrefKey);
   return (v == null || v.isEmpty) ? null : v;
 }
 
@@ -1302,7 +1304,21 @@ class BusController extends Notifier<BusState> {
       _applyDemoCommand(command);
       return;
     }
-    await _postCommand(command);
+    final res = await _postCommand(command);
+    if (res.statusCode == 401) {
+      debugPrint('bus send 401 — sessie verlopen');
+      return;
+    }
+    if (res.statusCode >= 400) {
+      String msg = 'Opdracht mislukt (${res.statusCode})';
+      try {
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        if (body['error'] is String && (body['error'] as String).isNotEmpty) {
+          msg = body['error'] as String;
+        }
+      } catch (_) {}
+      debugPrint('bus send failed: $msg');
+    }
   }
 
   /// Like [send] but verifies the response and throws the backend error

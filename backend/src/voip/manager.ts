@@ -464,10 +464,18 @@ function onAmiEvent(ev: AmiFields): void {
     if (event === "DTMFBegin") return;
     const digit = ev.Digit ?? "";
     const uid = ev.Uniqueid || ev.Linkedid || "";
-    const icId = ev.INTERCOM_ID || channelIntercom.get(uid) || lastRingIntercomId;
+    // Alleen channel→intercom mapping of dialplan INTERCOM_ID — nooit lastRing
+    // (anders opent een willekeurige DTMF de vorige deur).
+    const icId = ev.INTERCOM_ID || (uid ? channelIntercom.get(uid) : undefined);
     if (!icId || !digit) return;
     const ic = collectIntercoms(getConfig()).find((i) => i.id === icId);
     if (!ic) return;
+    // Kanaal moet bij dit gesprek horen (deur- of panel-leg).
+    const ch = (ev.Channel || "").trim();
+    const doors = doorChannels.get(icId);
+    const mapped = uid ? channelIntercom.get(uid) === icId : false;
+    const onDoorLeg = !!(ch && doors?.has(ch));
+    if (!mapped && !onDoorLeg && !ev.INTERCOM_ID) return;
     const want = (ic.intercom.dtmfDigit ?? "#").trim();
     if (!want || digit !== want) return;
     // Eigen PlayDTMF naar de deur niet opnieuw als KNX/HTTP-deuropen.

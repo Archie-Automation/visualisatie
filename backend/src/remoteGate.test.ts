@@ -4,10 +4,13 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import type { NextFunction, Request, Response } from "express";
 
+process.env.NODE_ENV = "test";
+process.env.JWT_SECRET = "archie-os-test-jwt-secret-do-not-use-in-prod!!";
 process.env.SESSIONS_STORE_PATH = path.join(
   os.tmpdir(),
   `archie-sessions-test-${process.pid}.json`
 );
+process.env.REMOTE_URL = "https://huis.example";
 
 import { remoteLoginBlocked } from "./auth";
 import {
@@ -20,9 +23,6 @@ import {
   verifyGate
 } from "./remoteGate";
 import { claimPairCode, createPairCode, forgetGate, gateTicketValid, rememberGate } from "./sessions";
-
-process.env.REMOTE_URL = "https://huis.example";
-process.env.JWT_SECRET = "test-gate-secret";
 
 function run(
   peer: string,
@@ -116,7 +116,7 @@ describe("remote gate middleware", () => {
 
     const exp = Math.floor(Date.now() / 1000) + 60;
     rememberGate("invite-browser");
-    const cookie = `archie_gate=${encodeURIComponent(signGate("test-gate-secret", exp, "invite-browser"))}`;
+    const cookie = `archie_gate=${encodeURIComponent(signGate(process.env.JWT_SECRET!, exp, "invite-browser"))}`;
     assert.equal(run("10.80.0.1", "/api/auth/login", { method: "POST", cookie }).nexted, true);
   });
 
@@ -153,7 +153,7 @@ describe("gate cookie and factory password", () => {
   it("closes the cloud page when that invite is withdrawn", () => {
     const exp = Math.floor(Date.now() / 1000) + 60;
     rememberGate("phone-gate");
-    const cookie = `archie_gate=${encodeURIComponent(signGate("test-gate-secret", exp, "phone-gate"))}`;
+    const cookie = `archie_gate=${encodeURIComponent(signGate(process.env.JWT_SECRET!, exp, "phone-gate"))}`;
     assert.equal(run("10.80.0.1", "/", { cookie }).nexted, true);
     forgetGate("phone-gate");
     const closed = run("10.80.0.1", "/", { cookie });

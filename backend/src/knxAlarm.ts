@@ -142,10 +142,9 @@ export async function knxAlarmBypass(
   if (!cfg.enabled) return fail(409, "disabled", "KNX-alarm staat uit.");
   const sensor = (cfg.sensors ?? []).find((s) => s.id === id);
   if (!sensor) return fail(404, "unknown_sensor", "Die sensor bestaat niet.");
-  if (phase !== "off") {
-    const pinErr = await checkPin(pin);
-    if (pinErr) return pinErr;
-  }
+  // Altijd PIN (ook in rust) — geen stille bypass zonder code.
+  const pinErr = await checkPin(pin);
+  if (pinErr) return pinErr;
   if (bypass) bypassed.add(id);
   else bypassed.delete(id);
   if (phase === "armed" || phase === "entry") reactToOpenSensors();
