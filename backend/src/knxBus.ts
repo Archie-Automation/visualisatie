@@ -44,6 +44,9 @@ export const ROLE_DPT: Record<string, string> = {
   byte: "DPT5.010", // 0..255 unsigned int
   percent: "DPT5.001", // 0..100
   temperature: "DPT9.001", // 2-byte float – also used for all DPT9.x
+  /** Clock / calendar from the bus (huis-brede knx.timeGa / dateGa). */
+  time: "DPT10.001",
+  date: "DPT11.001",
   raw_int: "DPT5.010",
   /** DPT 18.001 scene control as 1 byte (bit7=store, bits0–5=scene−1). knx.js has no DPT18. */
   scene: "DPT5.010",

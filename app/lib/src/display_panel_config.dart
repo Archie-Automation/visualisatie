@@ -2,11 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
-import 'demo/demo_session.dart';
 import 'media_api.dart';
 import 'models.dart';
 
@@ -54,6 +52,7 @@ class DisplayPanelSettings {
       : null;
 
   bool get showTemperature =>
+      useOutdoorTemperature ||
       (temperatureGa != null && temperatureGa!.trim().isNotEmpty) ||
       (temperatureRoomId != null && temperatureRoomId!.trim().isNotEmpty);
 
@@ -199,13 +198,18 @@ class DisplayPanelSettingsNotifier extends AsyncNotifier<DisplayPanelSettings> {
         merged = house;
       }
     }
-    // Oude panelen hadden de GA alleen lokaal → NUC abonneerde niet → alleen klok.
-    final token = ref.read(authProvider).token;
-    if (token != null &&
-        merged.useOutdoorTemperature &&
-        (merged.temperatureGa?.trim().isNotEmpty ?? false)) {
-      // ignore: unawaited_futures
-      syncOutdoorTemperatureToServerWithToken(token: token, settings: merged);
+    // Buitentemp-GA komt uit house.knx — niet meer lokaal syncen naar de NUC.
+    final houseOutdoor = ref.watch(configProvider).maybeWhen(
+          data: (cfg) => cfg.outdoorTemperatureGa,
+          orElse: () => null,
+        );
+    if (merged.useOutdoorTemperature &&
+        (houseOutdoor == null || houseOutdoor.isEmpty)) {
+      // GA weggehaald in technische config → terug naar ruimte (of niets).
+      return merged.copyWith(
+        useOutdoorTemperature: false,
+        clearTemperatureGa: true,
+      );
     }
     return merged;
   }
@@ -214,14 +218,6 @@ class DisplayPanelSettingsNotifier extends AsyncNotifier<DisplayPanelSettings> {
     state = AsyncData(settings);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsKey, jsonEncode(settings.toPrefsJson()));
-    // Zonder server-subscribe blijft bus.values leeg voor dit GA → alleen klok.
-    final token = ref.read(authProvider).token;
-    if (token != null) {
-      await syncOutdoorTemperatureToServerWithToken(
-        token: token,
-        settings: settings,
-      );
-    }
   }
 
   Future<void> resetToHouseDefaults() async {
@@ -235,31 +231,6 @@ final displayPanelSettingsProvider =
     AsyncNotifierProvider<DisplayPanelSettingsNotifier, DisplayPanelSettings>(
   DisplayPanelSettingsNotifier.new,
 );
-
-/// Zorgt dat de NUC de buitentemp-GA abonneert (DPT 9.001) voor de screensaver.
-Future<void> syncOutdoorTemperatureToServerWithToken({
-  required String token,
-  required DisplayPanelSettings settings,
-}) async {
-  if (isDemoToken(token)) return;
-  final outdoor = settings.useOutdoorTemperature;
-  final ga = settings.temperatureGa?.trim() ?? '';
-  try {
-    await http.put(
-      Uri.parse('$apiBase/api/display-panel/outdoor-temperature'),
-      headers: {
-        'authorization': 'Bearer $token',
-        'content-type': 'application/json',
-      },
-      body: jsonEncode({
-        'enabled': outdoor && ga.isNotEmpty,
-        if (outdoor && ga.isNotEmpty) 'temperatureGa': ga,
-      }),
-    );
-  } catch (_) {
-    /* offline — paneel-prefs blijven staan */
-  }
-}
 
 Room? roomById(HouseConfig cfg, String roomId) {
   for (final f in cfg.floors) {
@@ -275,9 +246,14 @@ String? resolveDisplayTemperatureGa({
   required HouseConfig? cfg,
   required DisplayPanelSettings settings,
 }) {
-  final explicit = settings.temperatureGa?.trim();
-  if (explicit != null && explicit.isNotEmpty) return explicit;
-  if (settings.useOutdoorTemperature) return null;
+  if (settings.useOutdoorTemperature) {
+    final houseGa = cfg?.outdoorTemperatureGa?.trim();
+    if (houseGa != null && houseGa.isNotEmpty) return houseGa;
+    // Legacy: lokaal of displayPanel.temperatureGa.
+    final legacy = settings.temperatureGa?.trim();
+    if (legacy != null && legacy.isNotEmpty) return legacy;
+    return null;
+  }
   final roomId = settings.temperatureRoomId?.trim();
   if (roomId == null || roomId.isEmpty || cfg == null) return null;
   final room = roomById(cfg, roomId);

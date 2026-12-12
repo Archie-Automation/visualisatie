@@ -1754,6 +1754,15 @@ export interface HouseConfig {
     enabled?: boolean;
     gateway: GatewayConfig;
     physicalAddress?: string;
+    /**
+     * Huis-brede GAs (screensaver / klok). Niet aan een device gekoppeld.
+     * Tablet mag buitentemp alleen tonen als outdoorTemperatureGa gezet is.
+     */
+    outdoorTemperatureGa?: string;
+    /** DPT 10.001 — optioneel. */
+    timeGa?: string;
+    /** DPT 11.001 — optioneel. */
+    dateGa?: string;
   };
   /** Lutron Homeworks telnet + optionele knop→KNX mappings. */
   lutron?: HouseLutronConfig;

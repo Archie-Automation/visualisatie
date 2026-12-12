@@ -892,7 +892,11 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
           error: (e, _) => Text('Wandtablet-instellingen: $e'),
           data: (settings) {
             final rooms = cfg != null ? _roomOptions(cfg) : const [];
-            final useOutdoor = settings.useOutdoorTemperature;
+            final houseOutdoorGa = cfg?.outdoorTemperatureGa?.trim();
+            final outdoorAvailable =
+                houseOutdoorGa != null && houseOutdoorGa.isNotEmpty;
+            final useOutdoor =
+                settings.useOutdoorTemperature && outdoorAvailable;
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -909,8 +913,10 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                       'Na inactiviteit gaat dit scherm terug naar home, daarna een screensaver met klok. '
                       'Op een slaapkamer kun je standby aanzetten: dan gaat het scherm uit, backlight uit.\n\n'
                       'Koppel de locatie waar dit tablet hangt. Optioneel toont '
-                      'de screensaver de temperatuur van een ruimte of buitentemperatuur '
-                      'via groepadres. Zet screensaver uit als de muziekspeler van '
+                      'de screensaver de temperatuur van een ruimte. '
+                      'Buitentemperatuur alleen als in Technische configuratie → '
+                      'KNX → Weergave op bus een buitentemp-GA staat.\n\n'
+                      'Zet screensaver uit als de muziekspeler van '
                       'die ruimte fullscreen open staat.',
                   trailing: _saving
                       ? const SizedBox(
@@ -1034,66 +1040,70 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(
-                              value: false,
-                              label: Text('Ruimte'),
-                            ),
-                            ButtonSegment(
-                              value: true,
-                              label: Text('Buitentemperatuur'),
-                            ),
-                          ],
-                          selected: {useOutdoor},
-                          onSelectionChanged: settings.enabled && !_saving
-                              ? (sel) {
-                                  if (sel.first) {
-                                    _save(settings.copyWith(
-                                      useOutdoorTemperature: true,
-                                      clearTemperatureRoom: true,
-                                    ));
-                                  } else {
-                                    final fallbackId =
-                                        settings.temperatureRoomId ??
-                                            (rooms.isNotEmpty
-                                                ? rooms.first.id
-                                                : null);
-                                    String? fallbackName;
-                                    if (fallbackId != null) {
-                                      for (final r in rooms) {
-                                        if (r.id == fallbackId) {
-                                          fallbackName = r.label;
-                                          break;
+                      if (outdoorAvailable) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<bool>(
+                            segments: const [
+                              ButtonSegment(
+                                value: false,
+                                label: Text('Ruimte'),
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                label: Text('Buitentemperatuur'),
+                              ),
+                            ],
+                            selected: {useOutdoor},
+                            onSelectionChanged: settings.enabled && !_saving
+                                ? (sel) {
+                                    if (sel.first) {
+                                      _save(settings.copyWith(
+                                        useOutdoorTemperature: true,
+                                        clearTemperatureRoom: true,
+                                        clearTemperatureGa: true,
+                                      ));
+                                    } else {
+                                      final fallbackId =
+                                          settings.temperatureRoomId ??
+                                              (rooms.isNotEmpty
+                                                  ? rooms.first.id
+                                                  : null);
+                                      String? fallbackName;
+                                      if (fallbackId != null) {
+                                        for (final r in rooms) {
+                                          if (r.id == fallbackId) {
+                                            fallbackName = r.label;
+                                            break;
+                                          }
                                         }
                                       }
+                                      _save(settings.copyWith(
+                                        useOutdoorTemperature: false,
+                                        clearTemperatureGa: true,
+                                        clearTemperatureRoom:
+                                            fallbackId == null,
+                                        temperatureRoomId: fallbackId,
+                                        temperatureRoomName: fallbackName,
+                                      ));
                                     }
-                                    _save(settings.copyWith(
-                                      useOutdoorTemperature: false,
-                                      clearTemperatureGa: true,
-                                      clearTemperatureRoom: fallbackId == null,
-                                      temperatureRoomId: fallbackId,
-                                      temperatureRoomName: fallbackName,
-                                    ));
                                   }
-                                }
-                              : null,
+                                : null,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (useOutdoor)
-                        _TemperatureGaField(
-                          enabled: settings.enabled && !_saving,
-                          initialGa: settings.temperatureGa ?? '',
-                          onSave: (v) => _save(settings.copyWith(
-                            useOutdoorTemperature: true,
-                            temperatureGa: v.trim(),
-                            clearTemperatureRoom: true,
-                          )),
-                        )
-                      else
+                        if (useOutdoor) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'GA $houseOutdoorGa (KNX → Weergave op bus)',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: LuxeColors.inkSoft),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                      ],
+                      if (!useOutdoor)
                         DropdownButtonFormField<String>(
                           value: settings.temperatureRoomId != null &&
                                   rooms.any(
@@ -1142,65 +1152,6 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
             );
           },
         ),
-    );
-  }
-}
-
-class _TemperatureGaField extends StatefulWidget {
-  const _TemperatureGaField({
-    required this.enabled,
-    required this.initialGa,
-    required this.onSave,
-  });
-
-  final bool enabled;
-  final String initialGa;
-  final ValueChanged<String> onSave;
-
-  @override
-  State<_TemperatureGaField> createState() => _TemperatureGaFieldState();
-}
-
-class _TemperatureGaFieldState extends State<_TemperatureGaField> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialGa);
-  }
-
-  @override
-  void didUpdateWidget(covariant _TemperatureGaField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialGa != widget.initialGa &&
-        _ctrl.text != widget.initialGa) {
-      _ctrl.text = widget.initialGa;
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _LabeledBox(
-      label: 'Groepadres buitentemperatuur',
-      child: TextField(
-        enabled: widget.enabled,
-        controller: _ctrl,
-        decoration: _kSettingsBox.copyWith(
-          hintText: 'bijv. 4/1/10 — Enter of klaar om op te slaan',
-        ),
-        textInputAction: TextInputAction.done,
-        onEditingComplete: widget.enabled
-            ? () => widget.onSave(_ctrl.text)
-            : null,
-        onSubmitted: widget.enabled ? widget.onSave : null,
-      ),
     );
   }
 }

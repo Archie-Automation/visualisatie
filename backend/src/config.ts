@@ -290,7 +290,10 @@ export function collectAllGAs(cfg: HouseConfig): GA[] {
   for (const sensor of cfg.knxAlarm?.sensors ?? []) add(sensor.ga);
   add(cfg.knxAlarm?.sirenGa);
 
-  // Screensaver buitentemperatuur (niet aan een device gekoppeld).
+  // Huis-brede display-GAs (screensaver). Legacy: displayPanel.temperatureGa.
+  add(cfg.knx?.outdoorTemperatureGa?.trim() || undefined);
+  add(cfg.knx?.timeGa?.trim() || undefined);
+  add(cfg.knx?.dateGa?.trim() || undefined);
   add(cfg.displayPanel?.temperatureGa?.trim() || undefined);
 
   return [...out];
@@ -536,15 +539,25 @@ export function buildGAIndex(cfg: HouseConfig): Map<GA, GARole[]> {
     pushGA(index, cfg.knxAlarm.sirenGa.trim(), "switch", "knx-alarm:siren", "universal");
   }
 
-  const outdoorTempGa = cfg.displayPanel?.temperatureGa?.trim();
+  const outdoorTempGa =
+    cfg.knx?.outdoorTemperatureGa?.trim() ||
+    cfg.displayPanel?.temperatureGa?.trim();
   if (outdoorTempGa) {
     pushGA(
       index,
       outdoorTempGa,
       "temperature",
-      "displayPanel:outdoorTemp",
+      "knx:outdoorTemp",
       "universal"
     );
+  }
+  const timeGa = cfg.knx?.timeGa?.trim();
+  if (timeGa) {
+    pushGA(index, timeGa, "time", "knx:time", "universal");
+  }
+  const dateGa = cfg.knx?.dateGa?.trim();
+  if (dateGa) {
+    pushGA(index, dateGa, "date", "knx:date", "universal");
   }
 
   return index;

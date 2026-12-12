@@ -6848,6 +6848,57 @@ class _KnxForm extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const LuxeSectionTitle(
+                  icon: Icons.thermostat_outlined,
+                  title: 'Weergave op bus',
+                  trailing: LuxeInfoIconButton(
+                    title: 'Weergave op bus',
+                    body:
+                        'Huis-brede groepadressen, niet gekoppeld aan een apparaat.\n\n'
+                        'Buitentemperatuur (DPT 9.001): de NUC abonneert dit adres. '
+                        'Pas daarna kun je op een wandtablet bij Screensaver '
+                        '“Buitentemperatuur” kiezen.\n\n'
+                        'Tijd (DPT 10.001) en datum (DPT 11.001): optioneel, '
+                        'voor later gebruik (klok vanaf de bus).',
+                  ),
+                ),
+                _BoundStrField(
+                  'outdoorTemperatureGa',
+                  knx,
+                  onChanged,
+                  labelOverride: 'Buitentemperatuur (GA)',
+                  hintText: 'bijv. 4/1/10',
+                  gaSearch: true,
+                  gaDptHint: 'DPT9.001',
+                  emptyMeansRemove: true,
+                ),
+                _BoundStrField(
+                  'timeGa',
+                  knx,
+                  onChanged,
+                  labelOverride: 'Tijd (GA, optioneel)',
+                  hintText: 'DPT 10.001',
+                  gaSearch: true,
+                  gaDptHint: 'DPT10.001',
+                  emptyMeansRemove: true,
+                ),
+                _BoundStrField(
+                  'dateGa',
+                  knx,
+                  onChanged,
+                  labelOverride: 'Datum (GA, optioneel)',
+                  hintText: 'DPT 11.001',
+                  gaSearch: true,
+                  gaDptHint: 'DPT11.001',
+                  emptyMeansRemove: true,
+                ),
+              ],
+            ),
+          ),
+          LuxeListCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const LuxeSectionTitle(
                   icon: Icons.file_download_outlined,
                   title: 'Import',
                   trailing: LuxeInfoIconButton(

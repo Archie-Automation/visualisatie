@@ -935,6 +935,11 @@ class HouseConfig {
   final CurrentUser? me;
   /// Wandtablet idle / screensaver defaults uit house.json (`displayPanel`).
   final Map<String, dynamic>? displayPanelJson;
+  /// `house.knx.outdoorTemperatureGa` — vereist voor screensaver buitentemp.
+  final String? outdoorTemperatureGa;
+  /// Optioneel `house.knx.timeGa` / `dateGa`.
+  final String? knxTimeGa;
+  final String? knxDateGa;
   /// Satel / inbraakalarm aanwezig en aangezet in house.json.
   final bool satelEnabled;
   /// `house.knxAlarm.enabled` — KNX-alarm onder Systemen, naast of zonder Satel.
@@ -961,6 +966,9 @@ class HouseConfig {
     required this.scenes,
     this.me,
     this.displayPanelJson,
+    this.outdoorTemperatureGa,
+    this.knxTimeGa,
+    this.knxDateGa,
     this.satelEnabled = false,
     this.knxAlarmEnabled = false,
     this.energyEnabled = false,
@@ -1009,6 +1017,22 @@ class HouseConfig {
           .toList(),
       me: me,
       displayPanelJson: j['displayPanel'] as Map<String, dynamic>?,
+      outdoorTemperatureGa: () {
+        final knx = j['knx'] as Map?;
+        final fromKnx = (knx?['outdoorTemperatureGa'] as String?)?.trim();
+        if (fromKnx != null && fromKnx.isNotEmpty) return fromKnx;
+        final panel = j['displayPanel'] as Map?;
+        final legacy = (panel?['temperatureGa'] as String?)?.trim();
+        return (legacy != null && legacy.isNotEmpty) ? legacy : null;
+      }(),
+      knxTimeGa: () {
+        final t = ((j['knx'] as Map?)?['timeGa'] as String?)?.trim();
+        return (t != null && t.isNotEmpty) ? t : null;
+      }(),
+      knxDateGa: () {
+        final t = ((j['knx'] as Map?)?['dateGa'] as String?)?.trim();
+        return (t != null && t.isNotEmpty) ? t : null;
+      }(),
       satelEnabled: (j['satel'] as Map?)?['enabled'] == true,
       knxAlarmEnabled: (j['knxAlarm'] as Map?)?['enabled'] == true,
       energyEnabled: (j['energy'] as Map?)?['enabled'] == true,
