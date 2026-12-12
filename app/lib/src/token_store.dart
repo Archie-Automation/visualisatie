@@ -6,8 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 class TokenStore {
   TokenStore._();
 
+  // v11+: encryptedSharedPreferences is weg; default = RSA-OAEP + AES-GCM.
   static const _secure = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(),
   );
 
   static const _keys = ['token', 'refresh_token', 'session_id'];

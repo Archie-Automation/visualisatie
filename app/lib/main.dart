@@ -31,7 +31,7 @@ Future<void> main() async {
     if (kDebugMode) return ErrorWidget(details.exception);
     // Release: toon een minimale fout i.p.v. een onzichtbaar gat op het paneel.
     return Material(
-      color: LuxeColors.canvas,
+      color: LuxeColors.cream,
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
