@@ -215,8 +215,14 @@ class _VoipSipAccountFieldsState extends State<VoipSipAccountFields> {
           VoipSipHostField(house: widget.house, onChanged: widget.onChanged),
           const SizedBox(height: 8),
         ],
+        const LuxeFieldLabel(
+          'SIP-nummer',
+          tooltip:
+              'Intern nummer op de Archie PBX. Het volledige SIP-adres is '
+              'nummer@SIP-serveradres.',
+        ),
         _VoipLine(
-          label: 'SIP-nummer',
+          label: 'bijv. 201',
           value: ext,
           helper: extClash ? 'Dit nummer is al in gebruik.' : null,
           onChanged: (s) {
@@ -224,8 +230,12 @@ class _VoipSipAccountFieldsState extends State<VoipSipAccountFields> {
             widget.onChanged();
           },
         ),
+        const LuxeFieldLabel(
+          'SIP-wachtwoord',
+          tooltip: 'Wachtwoord van dit account op de Archie PBX.',
+        ),
         _VoipLine(
-          label: 'SIP-wachtwoord',
+          label: 'Wachtwoord',
           value: (widget.ep['password'] as String?) ?? '',
           obscure: true,
           onChanged: (s) {
@@ -233,16 +243,25 @@ class _VoipSipAccountFieldsState extends State<VoipSipAccountFields> {
             widget.onChanged();
           },
         ),
-        if (uri.isNotEmpty)
+        if (uri.isNotEmpty) ...[
+          const LuxeFieldLabel(
+            'SIP-adres',
+            tooltip:
+                'Volledig adres: nummer@SIP-serveradres. Dit zet je op het '
+                'deurstation of gebruik je om te controleren of de app goed '
+                'geregistreerd is op de Archie PBX.',
+          ),
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: SelectableText(
               uri,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontFamily: 'monospace',
+                    letterSpacing: 0.2,
                   ),
             ),
           ),
+        ],
         TextButton.icon(
           onPressed: () {
             Clipboard.setData(ClipboardData(
@@ -269,7 +288,7 @@ class _VoipSipAccountFieldsState extends State<VoipSipAccountFields> {
   }
 }
 
-/// House-level registrar. Shown on every user/phone; editing changes all toestellen.
+/// House-level registrar (Archie PBX op de NUC).
 class VoipSipHostField extends StatelessWidget {
   const VoipSipHostField({
     super.key,
@@ -284,15 +303,29 @@ class VoipSipHostField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _VoipLine(
-      label: 'SIP-serveradres (NUC)',
-      value: voipSipHost(house),
-      helper: helper,
-      helperMaxLines: 2,
-      onChanged: (s) {
-        setVoipSipHost(house, s);
-        onChanged();
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const LuxeFieldLabel(
+          'SIP-serveradres',
+          tooltip:
+              'Dit is het adres van de Archie PBX op deze NUC — het LAN-IP '
+              'waar deurstations en apps zich als SIP-client registreren.\n\n'
+              'Voorbeeld: 192.168.1.10\n\n'
+              'Een volledig SIP-adres van een toestel is dan '
+              'nummer@dit-adres (bijv. 201@192.168.1.10).',
+        ),
+        _VoipLine(
+          label: 'bijv. 192.168.1.10',
+          value: voipSipHost(house),
+          helper: helper,
+          helperMaxLines: 2,
+          onChanged: (s) {
+            setVoipSipHost(house, s);
+            onChanged();
+          },
+        ),
+      ],
     );
   }
 }
@@ -509,24 +542,25 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
         const LuxeSectionTitle(
           icon: Icons.notifications_outlined,
           title: 'Intercom',
-          subtitle:
-              'Koppel een IP-deurstation aan tablets en telefoons. '
-              'Indoor-accounts worden automatisch aangemaakt.',
           trailing: LuxeInfoIconButton(
-            title: 'Deurbel-oproepen',
+            title: 'Archie PBX (intercom)',
             body:
-                'Zet dit aan om belknoppen naar tablets en telefoons te sturen. '
-                'Elke gebruiker in een belgroep krijgt automatisch een eigen account.\n\n'
-                'SIP-serveradres is het LAN-IP van deze NUC. Na fabrieksreset of '
-                'verhuizing wordt dat opnieuw gedetecteerd; je kunt het hier ook '
-                'handmatig zetten.\n\n'
-                'Zet uit als dit huis alleen beeld of KNX-deur gebruikt, zonder bellen.',
+                'De NUC draait een eigen SIP-centrale (Archie PBX).\n\n'
+                'SIP-serveradres = IP van deze NUC op het LAN '
+                '(waar deurstations en apps zich registreren).\n\n'
+                'SIP-adres van een toestel = nummer@serveradres, '
+                'bijvoorbeeld 201@192.168.1.10.\n\n'
+                'Zet oproepen aan om belknoppen naar tablets/telefoons te '
+                'sturen. Elke gebruiker in een belgroep krijgt automatisch '
+                'een account. Zet uit bij alleen beeld of KNX-deur, zonder gesprek.\n\n'
+                'Na fabrieksreset of verhuizing: “Opnieuw detecteren”.',
           ),
         ),
         LuxeSwitchRow(
           title: 'Deurbel-oproepen naar tablets en telefoons',
-          subtitle: enabled
-              ? 'Toestellen in een belgroep gaan over bij aanbellen.'
+          infoTitle: 'Oproepen',
+          infoBody: enabled
+              ? 'Aan: toestellen in een belgroep gaan over bij aanbellen.'
               : 'Uit: alleen live beeld en deuropener, geen gesprek.',
           value: enabled,
           onChanged: (v) {
@@ -540,8 +574,8 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
             house: widget.house,
             onChanged: widget.onChanged,
             helper: suggested.isNotEmpty && suggested != host
-                ? 'Gedetecteerd: $suggested — tik “Opnieuw detecteren” na verhuizing.'
-                : 'LAN-IP of hostname van deze server (SIP-registrar).',
+                ? 'Gedetecteerd: $suggested'
+                : null,
           ),
           const SizedBox(height: 8),
           Wrap(

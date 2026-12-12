@@ -178,15 +178,19 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             step: 1,
             icon: Icons.notifications_outlined,
             title: 'Deurstation',
-            subtitle: 'Gegevens zoals ingesteld op het fysieke toestel '
-                '(2N, DoorBird, Axis).',
             trailing: LuxeInfoIconButton(
               title: 'Deurstation',
               body:
-                  'Vul hier in wat er op het deurstation zelf staat. '
-                  'Tablets en telefoons krijgen automatisch een eigen account; '
-                  'die instellingen hoef je niet over te nemen.\n\n'
-                  'De camerastream (RTSP) is hetzelfde adres als je in VLC zou openen.',
+                  'Vul in wat op het fysieke toestel staat (2N, DoorBird, Axis).\n\n'
+                  'SIP-gebruiker + wachtwoord = account van het deurstation op '
+                  'de Archie PBX. Het volledige SIP-adres is '
+                  'gebruiker@SIP-serveradres (serveradres stel je bovenaan in '
+                  'bij Intercom).\n\n'
+                  'Tablets en telefoons krijgen automatisch een eigen account '
+                  'via de belgroep — die hoef je hier niet over te nemen.\n\n'
+                  'Camerastream (RTSP) = hetzelfde adres als in VLC.\n\n'
+                  'Merk bepaalt beeld (o.a. DoorBird) en deuropener. Een RTSP-pad '
+                  'met /mpeg/media.amp zet merk automatisch op DoorBird.',
             ),
           ),
           _WizardTextField(
@@ -200,11 +204,14 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             },
           ),
           _WizardTextField(
-            label: 'SIP-gebruiker / account',
+            label: 'SIP-gebruiker',
             value: sipUser,
             hint: 'Zoals op het deurstation',
             tooltip:
-                'De inlognaam van het deurstation. Staat in de webinterface van 2N, DoorBird of Axis, vaak onder SIP of Telefoon.',
+                'Accountnaam van het deurstation op de Archie PBX '
+                '(vaak onder SIP/Telefoon in de webinterface).\n\n'
+                'Volledig SIP-adres = deze gebruiker + @ + SIP-serveradres, '
+                'bijv. deur@192.168.1.10.',
             errorText: clash
                 ? 'Dit account is al in gebruik. Kies hetzelfde als op het toestel, maar uniek in dit huis.'
                 : validateIntercomSipUser(sipUser),
@@ -218,7 +225,8 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             value: sipPass,
             hint: 'Zoals op het deurstation',
             tooltip:
-                'Het wachtwoord dat bij het SIP-account op het deurstation hoort. Niet het wachtwoord van de webinterface, tenzij die hetzelfde is.',
+                'Wachtwoord van het SIP-account op het deurstation — niet '
+                'per se het wachtwoord van de webinterface.',
             obscure: true,
             errorText: validateIntercomSipPassword(sipPass),
             onChanged: (s) {
@@ -226,12 +234,36 @@ class IntercomDeviceSetupCard extends StatelessWidget {
               onChanged();
             },
           ),
+          if (sipUser.trim().isNotEmpty && voipSipHost(house).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const LuxeFieldLabel(
+                    'SIP-adres',
+                    tooltip:
+                        'Volledig adres op de Archie PBX: '
+                        'SIP-gebruiker@SIP-serveradres. Dit programmeer je '
+                        'op het deurstation als registrar/account.',
+                  ),
+                  SelectableText(
+                    '${sipUser.trim()}@${voipSipHost(house)}',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontFamily: 'monospace',
+                          letterSpacing: 0.2,
+                        ),
+                  ),
+                ],
+              ),
+            ),
           _WizardTextField(
             label: 'Camerastream (RTSP)',
             value: rtsp,
             hint: 'rtsp://...',
             tooltip:
-                'Adres van het live beeld van de deurbelcamera. Begint altijd met rtsp:// of rtsps://. Je vindt het in de handleiding of de camera-instellingen van het deurstation.',
+                'Live beeld van de deurbelcamera. Begint met rtsp:// of rtsps://. '
+                'Zelfde link als in VLC.',
             maxLines: 3,
             errorText: validateRtspUrl(rtsp),
             onChanged: (s) {
@@ -243,20 +275,12 @@ class IntercomDeviceSetupCard extends StatelessWidget {
           const SizedBox(height: 4),
           _RtspTestButton(rtsp: rtsp, getToken: getToken),
           const SizedBox(height: 8),
-          Text(
+          const LuxeFieldLabel(
             'Merk',
-            style: Theme.of(context).textTheme.labelLarge,
+            tooltip:
+                'Bepaalt beeld (o.a. DoorBird zonder backchannel) en deuropener. '
+                'Een RTSP-pad met /mpeg/media.amp zet dit automatisch op DoorBird.',
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Bepaalt beeld (o.a. DoorBird zonder backchannel) en deuropener. '
-            'Een RTSP-pad met /mpeg/media.amp zet dit automatisch op DoorBird.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w400,
-                  color: LuxeColors.inkSoft,
-                ),
-          ),
-          const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             initialValue: _intercomKinds.containsKey(kind) ? kind : 'other',
             decoration: luxeFilledDecoration(),
@@ -281,7 +305,8 @@ class IntercomDeviceSetupCard extends StatelessWidget {
           const SizedBox(height: 8),
           LuxeSwitchRow(
             title: 'Toon bij Camera\'s',
-            subtitle:
+            infoTitle: 'Camera\'s',
+            infoBody:
                 'Live beeld van deze deurbel ook op de Camera\'s-pagina. '
                 'Alleen kijken, geen microfoon.',
             value: o['showInCameras'] == true,
@@ -296,7 +321,8 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             value: dtmf,
             hint: defaultDtmfDigit,
             tooltip:
-                'Toets die tijdens het gesprek naar het deurstation gaat om het slot te openen. Meestal #. Eén teken: 0–9, #, * of A–D.',
+                'Toets die tijdens het gesprek naar het deurstation gaat om '
+                'het slot te openen. Meestal #. Eén teken: 0–9, #, * of A–D.',
             errorText: validateDtmfDigit(dtmf),
             inputFormatters: [
               LengthLimitingTextInputFormatter(1),
@@ -309,21 +335,14 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             },
           ),
           const SizedBox(height: 16),
-          Text(
+          LuxeFieldLabel(
             'Open-knop',
-            style: Theme.of(context).textTheme.labelLarge,
+            tooltip: doorbird
+                ? 'Naam en icoon per DoorBird-relais. Bij twee relais vraagt '
+                    'de app welke je wilt openen.'
+                : 'Icoon in de app: deur, poort of garage.',
           ),
           const SizedBox(height: 4),
-          Text(
-            doorbird
-                ? 'Naam en icoon per DoorBird-relais. Bij twee relais vraagt de app welke je wilt openen.'
-                : 'Icoon en opschrift in de app (deur, poort of garage).',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w400,
-                  color: LuxeColors.inkSoft,
-                ),
-          ),
-          const SizedBox(height: 8),
           if (doorbird)
             DoorbirdRelaysEditor(intercom: o, onChanged: onChanged)
           else
@@ -585,6 +604,17 @@ class _DoorbirdRelayRow extends StatelessWidget {
   }
 }
 
+String _belgroepSipAddress(
+  Map<String, dynamic> house,
+  Map<String, dynamic> group,
+) {
+  final ext = ((group['ext'] as String?) ?? '').trim();
+  final host = voipSipHost(house);
+  if (ext.isEmpty) return '';
+  if (host.isEmpty) return ext;
+  return '$ext@$host';
+}
+
 class BelgroepSetupCard extends StatelessWidget {
   const BelgroepSetupCard({
     super.key,
@@ -611,22 +641,26 @@ class BelgroepSetupCard extends StatelessWidget {
             step: 2,
             icon: Icons.groups_outlined,
             title: 'Belgroep',
-            subtitle: 'Welke tablets en telefoons overgaan bij aanbellen.',
             trailing: LuxeInfoIconButton(
               title: 'Belgroep',
               body:
-                  'Een belgroep is een lijst toestellen die tegelijk overgaan. '
-                  'Wie als eerste opneemt, stopt het rinkelen op de andere toestellen.\n\n'
-                  'Elke aangevinkte gebruiker krijgt automatisch een account. '
-                  'Log op het tablet of de telefoon in met die gebruiker.',
+                  'Welke tablets en telefoons overgaan bij aanbellen.\n\n'
+                  'Een belgroep rinkelt tegelijk; wie als eerste opneemt, stopt '
+                  'de rest.\n\n'
+                  'Voeg eerst gebruikers toe onder Gebruikers. Vink hier aan '
+                  'welke accounts overgaan — die krijgen automatisch een '
+                  'SIP-account op de Archie PBX. Log op het tablet/telefoon '
+                  'in met die gebruiker.\n\n'
+                  'Afringduur = hoe lang het rinkelt als niemand opneemt.\n\n'
+                  'Intern nummer van de groep programmeer je op de belknop '
+                  'van het deurstation (stap 3).',
             ),
           ),
           if (users.isEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                'Voeg eerst gebruikers toe onder Gebruikers. '
-                'Tablets en telefoons loggen in met die accounts.',
+                'Nog geen gebruikers — voeg die toe onder Gebruikers.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -634,7 +668,7 @@ class BelgroepSetupCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'Nog geen belgroep. Voeg er één toe en vink de toestellen aan.',
+                'Nog geen belgroep — voeg er één toe.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -738,19 +772,27 @@ class _BelgroepEditor extends StatelessWidget {
               onChanged();
             },
           ),
-          if (((group['ext'] as String?) ?? '').trim().isNotEmpty)
+          if (((group['ext'] as String?) ?? '').trim().isNotEmpty) ...[
+            const LuxeFieldLabel(
+              'Intern nummer (belgroep)',
+              tooltip:
+                  'Dit nummer programmeer je op de belknop van het deurstation '
+                  '(stap 3). Het SIP-adres is nummer@SIP-serveradres.',
+            ),
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                'Intern nummer ${(group['ext'] as String).trim()} — '
-                'dit nummer zet je op de bijbehorende knop van het deurstation.',
-                style: Theme.of(context).textTheme.bodySmall,
+              child: SelectableText(
+                _belgroepSipAddress(house, group),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontFamily: 'monospace',
+                    ),
               ),
             ),
+          ],
           const LuxeFieldLabel(
             'Doeltoestellen',
             tooltip:
-                'Vink elk tablet, iPhone of Android-toestel aan dat moet overgaan. '
+                'Vink elk tablet of telefoon aan dat moet overgaan. '
                 'Het toestel hoort bij de gebruiker die erop is ingelogd.',
           ),
           if (users.isEmpty)
@@ -758,12 +800,13 @@ class _BelgroepEditor extends StatelessWidget {
               'Geen gebruikers om te kiezen.',
               style: Theme.of(context).textTheme.bodySmall,
             )
-          else
-            Text(
-              selectedCount == 0
-                  ? 'Nog geen toestel aangevinkt.'
-                  : '$selectedCount toestel${selectedCount == 1 ? '' : 'len'} in deze groep.',
-              style: Theme.of(context).textTheme.bodySmall,
+          else if (selectedCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '$selectedCount toestel${selectedCount == 1 ? '' : 'len'}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           const SizedBox(height: 4),
           for (final u in users)
@@ -877,14 +920,14 @@ class IntercomActionMappingCard extends StatelessWidget {
             step: 3,
             icon: Icons.alt_route_outlined,
             title: 'Koppeling belknoppen',
-            subtitle:
-                'Elke knop op het deurstation belt een belgroep via SIP. '
-                'Deur open blijft hetzelfde.',
             trailing: LuxeInfoIconButton(
               title: 'Belknoppen',
               body:
-                  'Geen KNX-drukker. Op 2N, DoorBird of Axis programmeer je per knop '
-                  'het intern nummer van de belgroep.\n\n'
+                  'Elke knop op het deurstation belt een belgroep via SIP '
+                  '(Archie PBX). Deur open blijft hetzelfde.\n\n'
+                  'Geen KNX-drukker: op 2N, DoorBird of Axis programmeer je per '
+                  'knop het intern nummer van de belgroep '
+                  '(nummer@SIP-serveradres).\n\n'
                   'Knop 1 is de hoofdbel. Extra knoppen (praktijk, poort) krijgen '
                   'een andere belgroep; camera en slot blijven van dit toestel.',
             ),

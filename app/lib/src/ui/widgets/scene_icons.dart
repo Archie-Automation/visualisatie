@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Named icon → Material icon. The keys are stored verbatim in house.json
+import 'heater_icon.dart';
+import 'outline_extra_icons.dart';
+
+/// Named icon → Material/custom icon. The keys are stored verbatim in house.json
 /// so this needs to stay stable – add but avoid renaming.
 IconData sceneIconFor(String? name) => switch (name) {
       'door' => Icons.door_front_door_outlined,
@@ -27,8 +30,25 @@ IconData sceneIconFor(String? name) => switch (name) {
       'dinner' => Icons.restaurant_outlined,
       'coffee' => Icons.coffee_outlined,
       'music' => Icons.music_note_outlined,
+      // Aanwezig / afwezig (Jung-stijl), tuin, reclame, kerst
+      'present' || 'aanwezig' => aanwezigIconData,
+      'away' || 'afwezig' => afwezigIconData,
+      'garden_light' || 'tuinverlichting' => tuinverlichtingIconData,
+      'billboard' || 'reklamebord' => reklamebordIconData,
+      'christmas_tree' || 'kerstboom' => kerstboomIconData,
       _ => Icons.auto_awesome_outlined,
     };
+
+/// Scene-icoon als widget (custom outlines + Material).
+Widget sceneIconWidget(
+  String? name, {
+  required double size,
+  required Color color,
+}) {
+  final data = sceneIconFor(name);
+  return iconWidgetForData(data, size: size, color: color) ??
+      Icon(data, size: size, color: color);
+}
 
 /// Stable list of icon names exposed in the scene editor picker.
 const kSceneIconPalette = <String>[
@@ -38,6 +58,8 @@ const kSceneIconPalette = <String>[
   'sun',
   'bed',
   'home',
+  'present',
+  'away',
   'star',
   'movie',
   'book',
@@ -51,6 +73,9 @@ const kSceneIconPalette = <String>[
   'fan',
   'drop',
   'lamp',
+  'garden_light',
+  'billboard',
+  'christmas_tree',
   'blinds',
   'thermo',
   'dinner',

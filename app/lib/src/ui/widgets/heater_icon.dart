@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'campfire_icon.dart';
+import 'outline_extra_icons.dart';
 import 'pool_icons.dart';
 
 /// Sentinel — render via [iconWidgetForData] / [universalIconGlyph], niet [Icon].
@@ -114,6 +115,15 @@ Widget? iconWidgetForData(
   }
   if (icon == poolCoverIconData) return PoolCoverIcon(size: size, color: color);
   if (icon == jetstreamIconData) return JetstreamIcon(size: size, color: color);
+  if (icon == aanwezigIconData) return AanwezigIcon(size: size, color: color);
+  if (icon == afwezigIconData) return AfwezigIcon(size: size, color: color);
+  if (icon == kerstboomIconData) return KerstboomIcon(size: size, color: color);
+  if (icon == reklamebordIconData) {
+    return ReklamebordIcon(size: size, color: color);
+  }
+  if (icon == tuinverlichtingIconData) {
+    return TuinverlichtingIcon(size: size, color: color);
+  }
   return null;
 }
 

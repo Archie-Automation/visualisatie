@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'ui/widgets/campfire_icon.dart';
 import 'ui/widgets/heater_icon.dart';
+import 'ui/widgets/outline_extra_icons.dart';
 import 'ui/widgets/pool_icons.dart';
 
 /// Curated icon set for universal device groups.
@@ -47,6 +48,9 @@ const Map<String, IconData> kUniversalIconMap = {
   'spotlight': Icons.highlight_outlined,
   /// Buitenverlichting (schemerlamp / daglicht)
   'outdoor_light': Icons.wb_twilight_outlined,
+  /// Pad-/tuinspot (custom)
+  'garden_light': tuinverlichtingIconData,
+  'tuinverlichting': tuinverlichtingIconData,
   'emergency_light': Icons.emergency_outlined,
   'led_strip': Icons.linear_scale_outlined,
   /// Bureaulamp (gloeilamp warm licht)
@@ -185,6 +189,9 @@ const Map<String, IconData> kUniversalIconMap = {
   'spa': Icons.spa_outlined,
   'gym': Icons.fitness_center_outlined,
   'cinema': Icons.movie_outlined,
+  /// Reclamebord / lichtbak
+  'billboard': reklamebordIconData,
+  'reklamebord': reklamebordIconData,
 
   // ── Audio & Video ─────────────────────────────────────────────────────────
   'speaker': Icons.speaker_outlined,
@@ -212,6 +219,14 @@ const Map<String, IconData> kUniversalIconMap = {
   'bike': Icons.directions_bike_outlined,
   'person': Icons.person_outline,
   'group': Icons.group_outlined,
+  /// Jung-stijl aanwezig / afwezig
+  'present': aanwezigIconData,
+  'aanwezig': aanwezigIconData,
+  'away': afwezigIconData,
+  'afwezig': afwezigIconData,
+  /// Kerstboom
+  'christmas_tree': kerstboomIconData,
+  'kerstboom': kerstboomIconData,
   'phone': Icons.phone_outlined,
   'mail': Icons.mail_outline,
   'print': Icons.print_outlined,
@@ -236,6 +251,17 @@ const Map<String, String> kSwitchActuatorIconLabels = {
   'water': 'Water',
   'irrigation': 'Beregening',
   'garden': 'Tuin',
+  'garden_light': 'Tuinverlichting',
+  'tuinverlichting': 'Tuinverlichting',
+  'outdoor_light': 'Buitenverlichting',
+  'billboard': 'Reclamebord',
+  'reklamebord': 'Reclamebord',
+  'present': 'Aanwezig',
+  'aanwezig': 'Aanwezig',
+  'away': 'Afwezig',
+  'afwezig': 'Afwezig',
+  'christmas_tree': 'Kerstboom',
+  'kerstboom': 'Kerstboom',
   'heater': 'Terrasverwarmer',
   'terras_heater': 'Straalkachel',
   'fireplace': 'Open haard',
@@ -334,9 +360,11 @@ String? deviceControlNumericLabel(String label) {
   return null;
 }
 
-/// Vaste volgorde op het dashboard: verlichting → klimaat → zonwering → audio → lutron → openhaard.
+/// Vaste volgorde: verlichting → schakelen → klimaat → zonwering → audio → lutron → openhaard.
 enum RoomControlCategory {
   lighting,
+  /// KNX aan/uit (geen lamp) — zelfde groep als Systemen → Schakelen.
+  schakelen,
   climate,
   shading,
   position,
@@ -351,7 +379,7 @@ enum RoomControlCategory {
     return null;
   }
 
-  /// True for fixed categories and per-device panels (universal / melding / switch).
+  /// True for fixed categories and per-device panels (universal / melding / oude switch__).
   static bool isNavigableSlug(String slug) {
     if (tryParseSlug(slug) != null) return true;
     return slug.startsWith('universal__') ||
@@ -361,6 +389,7 @@ enum RoomControlCategory {
 
   String get labelUpper => switch (this) {
         RoomControlCategory.lighting => 'VERLICHTING',
+        RoomControlCategory.schakelen => 'SCHAKELEN',
         RoomControlCategory.climate => 'KLIMAAT',
         RoomControlCategory.shading => 'ZONWERING',
         RoomControlCategory.position => 'POSITIE',
@@ -371,6 +400,7 @@ enum RoomControlCategory {
 
   String get labelTitle => switch (this) {
         RoomControlCategory.lighting => 'Verlichting',
+        RoomControlCategory.schakelen => 'Schakelen',
         RoomControlCategory.climate => 'Klimaat',
         RoomControlCategory.shading => 'Zonwering',
         RoomControlCategory.position => 'Positie-aansturing',
@@ -381,6 +411,7 @@ enum RoomControlCategory {
 
   IconData get icon => switch (this) {
         RoomControlCategory.lighting => Icons.lightbulb_outline_rounded,
+        RoomControlCategory.schakelen => Icons.power_outlined,
         RoomControlCategory.climate => Icons.thermostat_rounded,
         RoomControlCategory.shading => Icons.blinds_rounded,
         RoomControlCategory.position => Icons.vertical_split_outlined,
@@ -395,6 +426,8 @@ enum RoomControlCategory {
         return d.type == DeviceType.lightSwitch ||
             d.type == DeviceType.lightDimmer ||
             d.type == DeviceType.rgbwWw;
+      case RoomControlCategory.schakelen:
+        return d.type == DeviceType.switchActuator;
       case RoomControlCategory.climate:
         return d.type == DeviceType.climate ||
             d.type == DeviceType.ac ||
@@ -465,7 +498,7 @@ class RoomSegment {
         devices: [device],
       );
 
-  /// Schakelaar (geen lamp): eigen kamertegel, niet onder Verlichting.
+  /// Oude favoriet `switch__{id}` — nieuwe chips gebruiken categorie [schakelen].
   factory RoomSegment.fromSwitchActuator(Device device) => RoomSegment._(
         slug: 'switch__${device.id}',
         labelUpper: device.name.toUpperCase(),
@@ -487,7 +520,7 @@ class RoomSegment {
 }
 
 /// Returns all segments for a room in display order:
-/// fixed categories (non-empty) followed by one entry per universal device.
+/// fixed categories (non-empty) followed by one entry per universal/melding.
 List<RoomSegment> roomControlSegments(List<Device> devices) {
   final out = <RoomSegment>[];
 
@@ -498,14 +531,12 @@ List<RoomSegment> roomControlSegments(List<Device> devices) {
     if (list.isNotEmpty) out.add(RoomSegment.fromCategory(c, list));
   }
 
-  // Each universal / melding / schakelaar device gets its own segment.
+  // Universal / melding blijven per apparaat (eigen naam + icoon).
   for (final d in devices) {
     if (d.type == DeviceType.universal) {
       out.add(RoomSegment.fromUniversal(d));
     } else if (d.type == DeviceType.melding) {
       out.add(RoomSegment.fromMelding(d));
-    } else if (d.type == DeviceType.switchActuator) {
-      out.add(RoomSegment.fromSwitchActuator(d));
     }
   }
 

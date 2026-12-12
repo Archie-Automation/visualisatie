@@ -441,8 +441,8 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
                 subtitle: _draft.icon == null || _draft.icon!.isEmpty
                     ? 'Geen icoon'
                     : 'Gekozen',
-                leading: Icon(
-                  sceneIconFor(_draft.icon),
+                leading: sceneIconWidget(
+                  _draft.icon,
                   size: 22,
                   color: LuxeColors.ink,
                 ),
@@ -995,8 +995,8 @@ class _IconPicker extends StatelessWidget {
                   color: name == selected ? LuxeColors.brass : LuxeColors.line,
                 ),
               ),
-              child: Icon(
-                sceneIconFor(name),
+              child: sceneIconWidget(
+                name,
                 size: 20,
                 color: name == selected ? LuxeColors.brassGlow : LuxeColors.ink,
               ),

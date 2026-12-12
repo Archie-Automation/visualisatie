@@ -2664,7 +2664,12 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   trailing: LuxeInfoIconButton(
                     title: 'Deurstations',
                     body:
-                        'Stap 1: toestel. Stap 2: belgroep. Stap 3: belknoppen.',
+                        'Drie stappen per toestel:\n'
+                        '1. Deurstation — SIP-account en camerastream zoals op '
+                        'het fysieke toestel. SIP-adres = gebruiker@SIP-serveradres '
+                        '(Archie PBX op deze NUC).\n'
+                        '2. Belgroep — welke tablets/telefoons overgaan.\n'
+                        '3. Belknoppen — welk intern nummer elke knop belt.',
                   ),
                 ),
               ),
@@ -6772,27 +6777,52 @@ class _KnxForm extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const LuxeSectionTitle(
+                icon: Icons.settings_ethernet_outlined,
+                title: 'KNX-gateway',
+                trailing: LuxeInfoIconButton(
+                  title: 'KNX-gateway',
+                  body:
+                      'Verbinding met de KNX IP-interface of router.\n\n'
+                      'Host: IP van de interface op het LAN.\n'
+                      'Poort: meestal 3671.\n'
+                      'Mode: tunneling (één interface) of routing (KNXnet/IP router).\n'
+                      'Fysiek adres: het adres waarmee deze NUC op de bus verschijnt '
+                      '(zoals in ETS toegewezen).\n\n'
+                      'Zet KNX uit als er geen bus is — de app start dan zonder '
+                      'verbindingspogingen.',
+                ),
+              ),
               LuxeSwitchRow(
                 title: 'KNX ingeschakeld',
-                subtitle:
-                    'Schakel uit als er geen KNX-bus aanwezig is. '
-                    'De app start dan direct op zonder verbindingspogingen.',
+                infoTitle: 'KNX in-/uitschakelen',
+                infoBody:
+                    'Uit: geen KNX-bus. De app start direct zonder '
+                    'verbindingspogingen. Aan: gateway hieronder gebruiken.',
                 value: enabled,
                 onChanged: (v) {
                   knx['enabled'] = v;
                   onChanged();
                 },
               ),
-              if (!enabled)
-                Text(
-                  'KNX is uitgeschakeld. Schakel in om de gateway in te stellen.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
               if (enabled) ...[
-                _BoundStrField('host', gwm, onChanged),
-                _BoundStrField('port', gwm, onChanged, number: true),
+                _BoundStrField(
+                  'host',
+                  gwm,
+                  onChanged,
+                  labelOverride: 'Host (IP)',
+                  hintText: 'bijv. 192.168.1.10',
+                ),
+                _BoundStrField(
+                  'port',
+                  gwm,
+                  onChanged,
+                  number: true,
+                  labelOverride: 'Poort',
+                  hintText: '3671',
+                ),
                 _DropdownField(
-                  label: 'mode',
+                  label: 'Mode',
                   value: gwm['mode'] as String? ?? 'tunneling',
                   options: const ['tunneling', 'routing'],
                   onChanged: (v) {
@@ -6801,7 +6831,13 @@ class _KnxForm extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 12),
-                _BoundStrField('physicalAddress', knx, onChanged),
+                _BoundStrField(
+                  'physicalAddress',
+                  knx,
+                  onChanged,
+                  labelOverride: 'Fysiek adres (NUC)',
+                  hintText: '1.1.250',
+                ),
               ],
             ],
           ),
@@ -6843,21 +6879,23 @@ class _KnxForm extends StatelessWidget {
                 const LuxeSectionTitle(
                   icon: Icons.auto_awesome_outlined,
                   title: 'Zelf in te leren scene-knoppen',
-                  subtitle: 'Knoppen waarop de klant zelf een scene kan inleren.',
                   trailing: LuxeInfoIconButton(
                     title: 'Zelf in te leren scene-knoppen',
                     body:
-                        'Hier maak je de KNX-scene-knoppen aan die de klant in '
-                        'Instellingen zelf kan inleren.\n\n'
-                        'Per knop: ruimte, fysiek adres en positie van de schakelaar, '
-                        'knopnaam, optioneel de scenenaam (avond, dag, sfeer) en het '
-                        'scene-groepsadres (DPT 18.001).\n\n'
-                        'De klant ziet alleen positie, knop en scenenaam, geen '
+                        'Knoppen waarop de klant zelf een scene kan inleren '
+                        '(Instellingen → KNX-scenes).\n\n'
+                        'Per knop:\n'
+                        '• Ruimte — waar de schakelaar hangt\n'
+                        '• Fysiek adres — ETS-adres van de drukker (controle bij inlezen)\n'
+                        '• Positie in de ruimte — bijv. “bij de deur”\n'
+                        '• Knopnaam — bijv. “boven”\n'
+                        '• Scenenaam — optioneel (avond, dag, sfeer)\n'
+                        '• Scene-adres (GA) — DPT 18.001\n\n'
+                        'De klant ziet alleen positie, knop en scenenaam — geen '
                         'adressen of scenenummers.\n\n'
                         'Meerdere schakelaars in één ruimte mogen hetzelfde groepsadres '
-                        'delen. Bij inlezen wordt het fysieke adres van de drukker '
-                        'gecontroleerd, zodat de juiste schakelaar wordt herkend.\n\n'
-                        'In Instellingen verschijnt het overzicht per ruimte. '
+                        'delen. Bij inlezen checkt de NUC het fysieke adres van de '
+                        'drukker.\n\n'
                         'Scene opslaan in KNX werkt alleen als store/leren in ETS is vrijgegeven.',
                   ),
                 ),
@@ -8876,9 +8914,10 @@ class _DeviceForm extends StatelessWidget {
                 ),
               LuxeSwitchRow(
                 title: 'Toon als favoriet op het dashboard',
-                subtitle:
-                    'Standaard-instelling voor alle gebruikers. '
-                    'Gebruikers kunnen dit daarna zelf aanpassen met de ster-knop.',
+                infoTitle: 'Favoriet',
+                infoBody:
+                    'Standaard voor alle gebruikers. Iedereen kan dit daarna '
+                    'zelf aanpassen met de ster-knop.',
                 value: device['favorite'] as bool? ?? false,
                 onChanged: (v) {
                   device['favorite'] = v;
@@ -8888,10 +8927,12 @@ class _DeviceForm extends StatelessWidget {
               if (type == 'position_actuator')
                 LuxeSwitchRow(
                   title: 'Toon bij Zonwering / gordijn',
-                  subtitle:
-                      'Standaard aan: zelfde tegel als zonwering, geen eigen '
-                      'POSITIE-tegel. Uit: verdwijnt uit die visualisatie; zet '
-                      'het dan op een eigen systeemtegel.',
+                  infoTitle: 'Zonwering-tegel',
+                  infoBody:
+                      'Aan (standaard): zelfde tegel als zonwering, geen eigen '
+                      'POSITIE-tegel.\n\n'
+                      'Uit: verdwijnt uit die visualisatie — zet het dan op '
+                      'een eigen systeemtegel.',
                   value: device['showInShading'] != false,
                   onChanged: (v) {
                     if (v) {
@@ -8928,27 +8969,10 @@ class _DeviceForm extends StatelessWidget {
               LuxeSectionTitle(
                 icon: Icons.tune_outlined,
                 title: _deviceConfigTitle(type),
-                subtitle: _deviceConfigSubtitle(type),
-                trailing: switch (type) {
-                  'wtw' => const LuxeInfoIconButton(
-                    title: 'WTW',
-                    body:
-                        'Kies eerst het type. Zehnder ComfoConnect: standen en boost '
-                        'als 1-bit met eigen status-GA. Boost-tijd: set-GA en '
-                        'status-set-GA (minuten in de app, seconden op de bus). '
-                        'De afteller loopt in de app.',
-                  ),
-                  'melding' => const LuxeInfoIconButton(
-                    title: 'Meldingen',
-                    body:
-                        'Eén regel per KNX-punt. Urgentie kleurt de app. '
-                        'Reset: 0 op hetzelfde groepsadres of 1 op een eigen adres. '
-                        'Zet in ETS cyclisch zenden op het meldingsadres. '
-                        'Zoek groepadressen in de catalogus. Extra velden: '
-                        'actief bij (gelijk, hoger of lager dan), teksten aan/uit, icoon.',
-                  ),
-                  _ => null,
-                },
+                trailing: LuxeInfoIconButton(
+                  title: _deviceConfigTitle(type),
+                  body: _deviceConfigInfoBody(type),
+                ),
               ),
               if (type == 'switch_actuator')
                 _SwitchActuatorIconSection(
@@ -9142,26 +9166,39 @@ String _deviceConfigTitle(String type) => switch (type) {
       _ => 'Groepadressen & opties',
     };
 
-String _deviceConfigSubtitle(String type) => switch (type) {
+/// Uitleg bij apparaat-config — altijd via het brass-i, niet als subtitel.
+String _deviceConfigInfoBody(String type) => switch (type) {
       'light_switch' || 'light_dimmer' || 'switch_actuator' =>
-        'Zelfde velden als bij zonwering: schrijven, optioneel status, zoeken in de GA-catalogus.',
+        'Schrijf-GA verplicht, status optioneel. Zoek adressen in de '
+            'geïmporteerde GA-catalogus.',
       'rgbw_ww' =>
-        'Modus en groepadressen. Zoek elk adres in de geïmporteerde catalogus.',
+        'Kies de stuurmodus en vul per kanaal de groepadressen in. '
+            'Zoek elk adres in de catalogus.',
       'shading' || 'position_actuator' =>
-        'Jaloezie-object: schrijf- en statusadressen, plus weergave in de app.',
-      'climate' || 'ac' || 'fan' || 'fireplace' || 'wtw' =>
+        'Jaloezie-/positie-object: schrijf- en statusadressen, plus hoe het '
+            'in de app zichtbaar is (zonweringtegel).',
+      'wtw' =>
+        'Kies eerst het type. Zehnder ComfoConnect: standen en boost als 1-bit '
+            'met eigen status-GA. Boost-tijd: set-GA en status-set-GA '
+            '(minuten in de app, seconden op de bus). De afteller loopt in de app.',
+      'melding' =>
+        'Eén regel per KNX-punt. Urgentie kleurt de app. Reset: 0 op hetzelfde '
+            'groepsadres of 1 op een eigen adres. Zet in ETS cyclisch zenden op '
+            'het meldingsadres. Extra: actief bij, teksten aan/uit, icoon.',
+      'climate' || 'ac' || 'fan' || 'fireplace' =>
         'Vul per functie het groepadres in. Status-GA\'s zijn optioneel.',
-      'universal' || 'melding' =>
+      'universal' =>
         'Zelfde opbouw: label, groepadres, DPT/waarde — met zoeken in de catalogus.',
       'media_sonos' || 'media_bluesound' || 'media_heos' =>
         'Host en poort, plus optioneel KNX-drukknoppen voor play, volume en skip.',
       'camera' =>
         'Alleen de stream-URL is nodig — dezelfde link als in VLC.',
       'intercom' =>
-        'RTSP/URL en optionele KNX-groepadressen voor bel of deuropener.',
+        'RTSP/URL en optionele KNX-groepadressen voor bel of deuropener. '
+            'SIP en belgroep stel je in de intercom-wizard in.',
       'lutron_homeworks' =>
         'Optionele extra mappings. Telnet staat onder de Lutron-processor.',
-      _ => 'Type-specifieke instellingen.',
+      _ => 'Type-specifieke instellingen voor dit apparaat.',
     };
 
 /// Camera: naam staat in de apparaatkaart; hier alleen de stream-URL.

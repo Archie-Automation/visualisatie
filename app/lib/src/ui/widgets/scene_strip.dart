@@ -283,8 +283,8 @@ class _SceneChipState extends State<_SceneChip>
                   children: [
                     Opacity(
                       opacity: 1 - ack,
-                      child: Icon(
-                        sceneIconFor(widget.scene.icon),
+                      child: sceneIconWidget(
+                        widget.scene.icon,
                         size: iconSize,
                         color: accent,
                       ),

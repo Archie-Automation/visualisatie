@@ -30,45 +30,75 @@ BoxDecoration _brassInfoCircle(BuildContext context, {bool shadowed = true}) {
 }
 
 /// Brass circular “i”. Same 48px hit target as [BackPill], circle not square.
+/// [compact] = klein icoon naast een veldlabel (zelfde dialoog).
 class LuxeInfoIconButton extends StatelessWidget {
   const LuxeInfoIconButton({
     super.key,
     required this.title,
     required this.body,
     this.tooltip = 'Uitleg',
+    this.compact = false,
   });
 
   final String title;
   final String body;
   final String tooltip;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return Semantics(
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => showLuxeInfoDialog(context, title: title, message: body),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: DecoratedBox(
+                decoration: _brassInfoCircle(context, shadowed: false),
+                child: Center(
+                  child: Icon(
+                    Icons.info_outline_rounded,
+                    size: 13,
+                    color: LuxeColors.brassOnCanvas,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final iconSize = context.isPhone ? 20.0 : 22.0;
     const size = HeaderIconButton.size;
     return Padding(
       padding: const EdgeInsets.only(left: 10),
       child: Semantics(
-      button: true,
-      label: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showLuxeInfoDialog(context, title: title, message: body),
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: DecoratedBox(
-            decoration: _brassInfoCircle(context),
-            child: Center(
-              child: Icon(
-                Icons.info_outline_rounded,
-                size: iconSize,
-                color: LuxeColors.brassOnCanvas,
+        button: true,
+        label: tooltip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => showLuxeInfoDialog(context, title: title, message: body),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: DecoratedBox(
+              decoration: _brassInfoCircle(context),
+              child: Center(
+                child: Icon(
+                  Icons.info_outline_rounded,
+                  size: iconSize,
+                  color: LuxeColors.brassOnCanvas,
+                ),
               ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

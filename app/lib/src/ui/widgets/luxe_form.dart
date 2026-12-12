@@ -72,7 +72,7 @@ InputDecoration luxeFilledDecoration({
 class LuxeFieldLabel extends StatelessWidget {
   const LuxeFieldLabel(this.label, {super.key, this.tooltip});
   final String label;
-  /// Hover (desktop) / long-press (touch) uitleg in gewone taal.
+  /// Uitleg via het brass-i (zelfde dialoog als bij apparaten).
   final String? tooltip;
 
   @override
@@ -88,18 +88,12 @@ class LuxeFieldLabel extends StatelessWidget {
               style: Theme.of(context).textTheme.labelMedium,
             ),
           ),
-          if (tip != null && tip.isNotEmpty) ...[
-            const SizedBox(width: 6),
-            Tooltip(
-              message: tip,
-              waitDuration: const Duration(milliseconds: 250),
-              child: Icon(
-                Icons.help_outline,
-                size: 16,
-                color: LuxeColors.inkFaint,
-              ),
+          if (tip != null && tip.isNotEmpty)
+            LuxeInfoIconButton(
+              title: label,
+              body: tip,
+              compact: true,
             ),
-          ],
         ],
       ),
     );
@@ -165,11 +159,16 @@ class LuxeSwitchRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
+    this.infoTitle,
+    this.infoBody,
     this.beforeSwitch,
   });
 
   final String title;
   final String? subtitle;
+  /// Lange uitleg in het brass-i i.p.v. een dikke subtitel.
+  final String? infoTitle;
+  final String? infoBody;
   final bool value;
   final ValueChanged<bool>? onChanged;
   /// Staat direct links van de schakelaar, zodat die rechts uitlijnt.
@@ -177,6 +176,13 @@ class LuxeSwitchRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final info = (infoBody != null && infoBody!.trim().isNotEmpty)
+        ? LuxeInfoIconButton(
+            title: infoTitle ?? title,
+            body: infoBody!,
+            compact: true,
+          )
+        : null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
       child: Row(
@@ -185,7 +191,17 @@ class LuxeSwitchRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.bodyLarge),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                    ),
+                    if (info != null) info,
+                  ],
+                ),
                 if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
                   const SizedBox(height: 1),
                   Text(
