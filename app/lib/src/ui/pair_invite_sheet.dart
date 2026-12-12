@@ -79,8 +79,8 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
   }
 
   String _message(PairStart p) =>
-      'Archie OS – apparaat koppelen voor ${widget.label}.\n'
-      'Tik op deze link (10 minuten geldig):\n${p.qr}\n\n'
+      'Archie OS – uitnodiging voor ${widget.label}.\n'
+      'Tik op deze link (48 uur geldig, eenmalig):\n${p.qr}\n\n'
       'Of open de app, kies "Ik heb een koppelcode" en typ: ${p.code}\n\n'
       'Zonder deze link is het huis van buitenaf dicht.';
 
@@ -107,8 +107,9 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
     final t = Theme.of(context).textTheme;
     final p = _pair;
     final remaining = p == null ? Duration.zero : p.expiresAt.difference(DateTime.now());
-    final mm = remaining.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final ss = remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final ttlLabel = remaining.inHours >= 1
+        ? '${remaining.inHours} u ${remaining.inMinutes.remainder(60)} min'
+        : '${remaining.inMinutes.clamp(0, 59)}:${remaining.inSeconds.remainder(60).toString().padLeft(2, '0')}';
     final bottom = MediaQuery.of(context).viewInsets.bottom;
 
     return Padding(
@@ -128,15 +129,18 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text('Koppellink voor ${widget.label}',
+                      child: Text('Uitnodiging voor ${widget.label}',
                           style: t.titleLarge),
                     ),
                     const SizedBox(width: 4),
                     const LuxeInfoIconButton(
-                      title: 'Apparaat koppelen',
-                      body: 'Stuur de link naar een telefoon, tablet of computer. '
-                          'Tikken opent de app of de browser en logt in, thuis en onderweg. '
-                          'Staat de persoon naast je, laat dan de QR scannen.',
+                      title: 'Uitnodigen',
+                      body: 'Stuur de link naar die persoon. Tikken opent de app '
+                          'of browser en logt in op hun account, thuis en onderweg. '
+                          'Staat diegene naast je, laat dan de QR scannen.\n\n'
+                          'Geldig 48 uur, eenmalig. Een nieuwe uitnodiging trekt '
+                          'de vorige in. Alleen eigenaar of installer — ook vanaf '
+                          'een wandpaneel.',
                     ),
                     IconButton(
                       onPressed: () => Navigator.of(context).maybePop(),
@@ -230,7 +234,7 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                   const SizedBox(height: 4),
                   Center(
                     child: Text(
-                      'Nog $mm:$ss geldig · eenmalig',
+                      'Nog $ttlLabel geldig · eenmalig',
                       style: t.bodySmall?.copyWith(color: LuxeColors.inkSoft),
                     ),
                   ),

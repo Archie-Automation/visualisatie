@@ -1,13 +1,12 @@
 /**
  * Koppelcodes en refresh-tokens.
  *
- * - Een ingelogde gebruiker (of het wandpaneel) maakt een koppelcode (10 min,
- *   eenmalig). De QR/koppelcode zet een telefoon zonder wachtwoord op dit huis.
- * - Bij claim krijgt de telefoon een kort access-JWT (24 u) plus een opaque
- *   refresh-token (1 jaar, schuivend). Alleen de sha256 van het refresh-token
- *   staat op schijf; intrekken kan per apparaat.
- *
- * Bestaande 365-dagen-login-tokens blijven werken; dit komt ernaast.
+ * - Alleen staff (eigenaar/installer) maakt een uitnodiging voor een bestaande
+ *   gebruiker — ook vanaf een wandpaneel. Gewone users kunnen dat niet; een
+ *   openbaar paneel zonder staff-login is dus geen inlogbalie.
+ * - Code is eenmalig, 48 u geldig. Een nieuwe code voor dezelfde user trekt
+ *   oudere openstaande codes in.
+ * - Claim → access-JWT (24 u) + opaque refresh (1 jaar, schuivend).
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -22,7 +21,10 @@ import type { User } from "./types";
 const SECRET = process.env.JWT_SECRET ?? "dev-secret-change-me";
 const ACCESS_TTL = process.env.ACCESS_TOKEN_TTL ?? "24h";
 const REFRESH_DAYS = Number(process.env.REFRESH_TOKEN_DAYS ?? 365);
-const PAIR_TTL_MS = 10 * 60_000;
+/** Uitnodiging: genoeg voor sms/WhatsApp, kort genoeg om lekken te beperken. */
+const PAIR_TTL_MS = 48 * 60 * 60_000;
+
+export type SessionKind = "phone" | "panel" | "web";
 
 export interface SessionRecord {
   id: string;
@@ -30,6 +32,8 @@ export interface SessionRecord {
   username: string;
   tokenHash: string;
   device: string;
+  /** phone = privé; panel = muur (geen invites); web = browser. */
+  kind?: SessionKind;
   createdAt: string;
   lastUsedAt: string;
   expiresAt: string;
@@ -112,6 +116,61 @@ function pruneCodes(): void {
   for (const [k, v] of pairCodes) if (v.expiresAt < now) pairCodes.delete(k);
 }
 
+export function parseSessionKind(raw: unknown): SessionKind | undefined {
+  if (raw === "phone" || raw === "panel" || raw === "web") return raw;
+  return undefined;
+}
+
+function inferSessionKind(device: string): SessionKind {
+  const d = device.trim().toLowerCase();
+  if (d.includes("panel") || d.includes("wandpaneel") || d.includes("wandtablet")) {
+    return "panel";
+  }
+  if (
+    d.includes("mozilla") ||
+    d.includes("chrome") ||
+    d.includes("safari") ||
+    d.includes("firefox") ||
+    d.includes("browser") ||
+    d.startsWith("web")
+  ) {
+    return "web";
+  }
+  return "phone";
+}
+
+/** Levende sessie, of null. */
+export function findLiveSession(sessionId: string | undefined | null): SessionRecord | null {
+  if (!sessionId) return null;
+  const rec = load().sessions.find((s) => s.id === sessionId);
+  if (!rec || rec.revoked) return null;
+  if (new Date(rec.expiresAt).getTime() <= Date.now()) return null;
+  return rec;
+}
+
+export function sessionKindOf(sessionId: string | undefined | null): SessionKind | null {
+  const rec = findLiveSession(sessionId);
+  if (!rec) return null;
+  return rec.kind ?? inferSessionKind(rec.device);
+}
+
+/** Markeer dit apparaat als telefoon / wandpaneel / browser. */
+export function setSessionKind(sessionId: string, kind: SessionKind): boolean {
+  const store = load();
+  const rec = store.sessions.find((s) => s.id === sessionId && !s.revoked);
+  if (!rec || new Date(rec.expiresAt).getTime() <= Date.now()) return false;
+  rec.kind = kind;
+  if (kind === "panel") {
+    const label = rec.device.trim();
+    if (!/wandpaneel|panel/i.test(label)) {
+      rec.device = `Wandpaneel${label ? ` (${label})` : ""}`.slice(0, 64);
+    }
+  }
+  rec.lastUsedAt = new Date().toISOString();
+  save(store);
+  return true;
+}
+
 /** Koppelcode voor [userId], aangemaakt door [createdBy]. */
 export function createPairCode(
   userId: string,
@@ -119,6 +178,12 @@ export function createPairCode(
   transferSessionId?: string
 ): { code: string; expiresAt: number; gateTicket: string } {
   pruneCodes();
+  // Eén openstaande uitnodiging per gebruiker (transfers apart).
+  if (!transferSessionId) {
+    for (const [k, v] of pairCodes) {
+      if (v.userId === userId && !v.transferSessionId) pairCodes.delete(k);
+    }
+  }
   let code = randomCode();
   while (pairCodes.has(code)) code = randomCode();
   const expiresAt = Date.now() + PAIR_TTL_MS;
@@ -220,16 +285,23 @@ export interface IssuedSession {
   sessionId: string;
 }
 
-function issue(user: User, device: string, gateId?: string): IssuedSession {
+function issue(
+  user: User,
+  device: string,
+  gateId?: string,
+  kind?: SessionKind
+): IssuedSession {
   const store = load();
   const refreshToken = crypto.randomBytes(32).toString("base64url");
   const now = new Date();
+  const deviceLabel = device.slice(0, 64);
   const rec: SessionRecord = {
     id: crypto.randomBytes(6).toString("hex"),
     userId: user.id,
     username: user.username,
     tokenHash: sha256(refreshToken),
-    device: device.slice(0, 64),
+    device: deviceLabel,
+    kind: kind ?? inferSessionKind(deviceLabel),
     createdAt: now.toISOString(),
     lastUsedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + REFRESH_DAYS * 86_400_000).toISOString(),
@@ -277,7 +349,12 @@ function adoptSession(sessionId: string, device: string, gateId?: string): Issue
 }
 
 /** Koppelcode inwisselen. Null = ongeldig/verlopen/gebruiker uit. */
-export function claimPairCode(rawCode: string, device: string, gateId?: string): IssuedSession | null {
+export function claimPairCode(
+  rawCode: string,
+  device: string,
+  gateId?: string,
+  kind?: SessionKind
+): IssuedSession | null {
   pruneCodes();
   const code = normalizeCode(rawCode ?? "");
   const pc = pairCodes.get(code);
@@ -290,15 +367,22 @@ export function claimPairCode(rawCode: string, device: string, gateId?: string):
   }
   const user = findUser(pc.userId);
   if (!user || !isUserEnabled(user)) return null;
-  logger.info({ user: user.username, device, by: pc.createdBy }, "telefoon gekoppeld");
-  return issue(user, device || "telefoon", gateId);
+  // Uitnodiging is voor een privé-apparaat — nooit stilzwijgend als paneel.
+  const claimKind: SessionKind = kind === "web" ? "web" : "phone";
+  logger.info({ user: user.username, device, by: pc.createdBy, kind: claimKind }, "apparaat gekoppeld");
+  return issue(user, device || "telefoon", gateId, claimKind);
 }
 
 /** Sessie na wachtwoord-login (zelfde refresh-mechanisme als koppelen). */
-export function issueSessionForUser(userId: string, device: string, gateId?: string): IssuedSession | null {
+export function issueSessionForUser(
+  userId: string,
+  device: string,
+  gateId?: string,
+  kind?: SessionKind
+): IssuedSession | null {
   const user = findUser(userId);
   if (!user || !isUserEnabled(user)) return null;
-  return issue(user, device || "app", gateId);
+  return issue(user, device || "app", gateId, kind);
 }
 
 /** Nieuw access-token op een geldig refresh-token; verlengt de sessie schuivend. */

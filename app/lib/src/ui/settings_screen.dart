@@ -15,6 +15,7 @@ import '../proximity_wake.dart';
 import '../alarm_panel_volume.dart';
 import '../doorbell_ringer.dart';
 import '../push_service.dart';
+import '../session_kind_api.dart';
 import 'widgets/alarm_delay_sound.dart';
 import '../media_api.dart';
 import '../models.dart';
@@ -183,9 +184,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                   _SettingsMenuTile(
-                    icon: Icons.qr_code_2_outlined,
-                    title: 'Apparaat koppelen',
-                    subtitle: 'QR of code, zonder wachtwoord',
+                    icon: Icons.devices_outlined,
+                    title: 'Apparaten',
+                    subtitle: auth.isStaff
+                        ? 'Jouw sessies · uitnodigen via Gebruikers'
+                        : 'Jouw gekoppelde schermen',
                     onTap: () =>
                         setState(() => _topic = _SettingsTopic.pairing),
                   ),
@@ -279,7 +282,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _SettingsTopic.appearance => 'Weergave',
       _SettingsTopic.doorbell => 'Deurbel',
       _SettingsTopic.schedules => 'Automatisering',
-      _SettingsTopic.pairing => 'Apparaat koppelen',
+      _SettingsTopic.pairing => 'Apparaten',
       _SettingsTopic.tablet => 'Wandtablet',
       _SettingsTopic.spotify => 'Spotify',
       _SettingsTopic.knxScenes => 'KNX-scenes',
@@ -290,8 +293,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _SettingsTopic.houses =>
         'Elke woning is een eigen server. Deze telefoon onthoudt het adres '
             'en de sessie.\n\n'
-            'Een woning toevoegen is een adres invullen of een koppelcode uit '
-            'dat huis. Het huis zelf wordt niet hier aangemaakt.',
+            'Een woning toevoegen is een adres invullen of een uitnodiging uit '
+            'dat huis (Gebruikers → Uitnodigen). Het huis zelf wordt niet hier aangemaakt.',
       _SettingsTopic.appearance =>
         'Kies licht, donker of automatisch.\n\n${showThemeSchedules ? 'Auto wisselt volgens de licht- en donkertijden hieronder.' : 'Licht of donker blijft vast tot je Auto kiest.'}',
       _SettingsTopic.doorbell =>
@@ -307,16 +310,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'Met dit account mag u geen tijdschema\'s wijzigen. Vraag een beheerder.',
         ].join('\n\n'),
       _SettingsTopic.pairing =>
-        'Een koppelcode zet een apparaat op dit huis met jouw account, '
-            'zonder wachtwoord. Dat kan een telefoon, een tablet of een browser '
-            'op een computer zijn. De code is tien minuten geldig en eenmalig.\n\n'
-            'Scan de QR of typ de code in de app bij "Ik heb een koppelcode". '
-            'Het apparaat blijft daarna ingelogd, thuis en onderweg als Archie Cloud aanstaat.\n\n'
-            'Het adres buitenshuis is dicht. Alleen wie de link opent, komt in de browser.\n\n'
-            'Iemand anders koppelen? Ga naar Gebruikers, open die persoon en stuur de link.',
+        'Hier zie je welke apparaten bij jouw account horen en kun je er één '
+            'afmelden (bijvoorbeeld een kwijtgeraakte telefoon).\n\n'
+            'Iemand (of jezelf op een nieuwe telefoon) uitnodigen: ga naar '
+            'Gebruikers, open die persoon en tik Uitnodigen. Alleen de eigenaar '
+            'of installer mag dat — ook vanaf een wandpaneel.\n\n'
+            'De uitnodiging is 48 uur geldig en eenmalig. Zonder link blijft '
+            'het huis van buitenaf dicht.',
       _SettingsTopic.tablet =>
         'Deze instellingen gelden alleen voor dit apparaat. '
             'Op telefoon of in de browser hebben ze geen effect op het wandtablet.\n\n'
+            'Wandpaneel-modus: markeert dit scherm als muurtablet in de '
+            'apparatenlijst. Uitnodigen kan alleen met eigenaar- of '
+            'installer-login — een gewone user op dit scherm kan dat niet.\n\n'
             'Deurbel: volume, geluid en hoe lang dit paneel overgaat gelden alleen hier. '
             'Stilzetten geldt voor dit account op elk scherm.\n\n'
             'Alarm-piep: volume van in-/uitloop en arm-tonen op dit paneel. '
@@ -390,6 +396,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _SettingsTopic.tablet => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const _WallPanelKindSection(),
+                      const SizedBox(height: 16),
                       const _DisplayPanelSection(showTitle: false),
                       if (DoorbellRinger.supported) ...[
                         const SizedBox(height: 16),
@@ -683,8 +691,134 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-/// Lets the customer connect their own Spotify account (one-time OAuth).
-/// Search/play then works inside the player popups via Spotify Connect.
+/// Markeert dit Android-scherm als wandpaneel: geen uitnodigingen vanaf hier.
+class _WallPanelKindSection extends ConsumerStatefulWidget {
+  const _WallPanelKindSection();
+
+  @override
+  ConsumerState<_WallPanelKindSection> createState() =>
+      _WallPanelKindSectionState();
+}
+
+class _WallPanelKindSectionState extends ConsumerState<_WallPanelKindSection> {
+  SessionKind? _kind;
+  bool _loading = true;
+  bool _saving = false;
+  String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final token = ref.read(authProvider).token;
+    if (token == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    try {
+      final kind = await fetchMySessionKind(token);
+      if (!mounted) return;
+      setState(() {
+        _kind = kind ?? SessionKind.phone;
+        _loading = false;
+        _err = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _err = '$e'.replaceFirst('Bad state: ', '');
+      });
+    }
+  }
+
+  Future<void> _setPanel(bool on) async {
+    final token = ref.read(authProvider).token;
+    if (token == null) return;
+    setState(() {
+      _saving = true;
+      _err = null;
+    });
+    try {
+      final next = await setMySessionKind(
+        token: token,
+        kind: on ? SessionKind.panel : SessionKind.phone,
+      );
+      if (!mounted) return;
+      setState(() => _kind = next);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _err = '$e'.replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isPanel = _kind == SessionKind.panel;
+    final auth = ref.watch(authProvider);
+    return _SettingsCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SettingsSectionTitle(
+            icon: Icons.tablet_android_outlined,
+            title: 'WANDPANEEL',
+            subtitle: 'Dit scherm in de apparatenlijst',
+            infoTitle: 'Wandpaneel-modus',
+            infoBody:
+                'Zet dit aan op een tablet aan de muur. Het apparaat wordt '
+                'als wandpaneel getoond in de sessielijst.\n\n'
+                'Uitnodigen van telefoons: alleen met eigenaar- of '
+                'installer-login. Een gewone user op dit scherm kan dat niet.\n\n'
+                'Uitzetten mag alleen de eigenaar of installer.',
+          ),
+          const SizedBox(height: 10),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else
+            _SettingsToggle(
+              label: 'Dit is een wandpaneel',
+              hint: isPanel
+                  ? 'Getoond als wandpaneel · uitnodigen alleen met staff'
+                  : (auth.isStaff
+                      ? 'Aanbevolen in openbare ruimtes'
+                      : 'Vraag de eigenaar dit aan te zetten'),
+              value: isPanel,
+              onChanged: _saving
+                  ? null
+                  : (v) {
+                      if (!v && !auth.isStaff) {
+                        setState(() {
+                          _err =
+                              'Alleen de eigenaar of installer kan wandpaneel-modus uitzetten.';
+                        });
+                        return;
+                      }
+                      _setPanel(v);
+                    },
+            ),
+          if (_err != null) ...[
+            const SizedBox(height: 8),
+            Text(_err!, style: TextStyle(color: LuxeColors.danger)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _DisplayPanelSection extends ConsumerStatefulWidget {
   const _DisplayPanelSection({this.showTitle = true});
 
@@ -2472,8 +2606,17 @@ class _KioskModeTile extends ConsumerWidget {
           ),
           LuxeOnOffSwitch(
             value: on,
-            onChanged: (next) {
-              ref.read(kioskModeProvider.notifier).setEnabled(next);
+            onChanged: (next) async {
+              await ref.read(kioskModeProvider.notifier).setEnabled(next);
+              if (!next) return;
+              // Kiosk op de muur ⇒ ook geen uitnodigingen vanaf dit scherm.
+              final token = ref.read(authProvider).token;
+              if (token == null) return;
+              try {
+                await setMySessionKind(token: token, kind: SessionKind.panel);
+              } catch (_) {
+                /* lokaal kiosk blijft aan; kind synct later via Wandtablet */
+              }
             },
           ),
         ],

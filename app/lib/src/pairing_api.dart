@@ -1,10 +1,11 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'api.dart';
 
-/// Koppelcode (QR) om een telefoon zonder wachtwoord op dit huis te zetten.
+/// Uitnodiging (QR/link) om een telefoon zonder wachtwoord op dit huis te zetten.
 class PairStart {
   const PairStart({
     required this.code,
@@ -21,6 +22,16 @@ class PairStart {
   final String? remoteUrl;
 }
 
+String _pairErrorMessage(http.Response res, String fallback) {
+  try {
+    final e = jsonDecode(res.body) as Map<String, dynamic>;
+    final m = e['message'] ?? e['error'];
+    if (m is String && m.isNotEmpty) return m;
+  } catch (_) {}
+  return '$fallback (${res.statusCode})';
+}
+
+/// Staff nodigt een bestaande gebruiker uit. [transfer] = zelfde browser → cloud.
 Future<PairStart> startPairing({
   required String token,
   String? userId,
@@ -40,7 +51,7 @@ Future<PairStart> startPairing({
       )
       .timeout(const Duration(seconds: 8));
   if (res.statusCode != 200) {
-    throw StateError('koppelcode maken mislukt (${res.statusCode})');
+    throw StateError(_pairErrorMessage(res, 'uitnodiging maken mislukt'));
   }
   final b = jsonDecode(res.body) as Map<String, dynamic>;
   return PairStart(
@@ -102,20 +113,20 @@ Future<PairClaim> claimPairCode({
   required String base,
   required String code,
 }) async {
+  final kind = kIsWeb ? 'web' : 'phone';
   final res = await http
       .post(
         Uri.parse('$base/api/auth/pair/claim'),
         headers: {'content-type': 'application/json'},
-        body: jsonEncode({'code': code, 'device': deviceLabel()}),
+        body: jsonEncode({
+          'code': code,
+          'device': deviceLabel(),
+          'kind': kind,
+        }),
       )
       .timeout(const Duration(seconds: 8));
   if (res.statusCode != 200) {
-    String msg = 'koppelen mislukt (${res.statusCode})';
-    try {
-      final e = (jsonDecode(res.body) as Map)['error'];
-      if (e is String && e.isNotEmpty) msg = e;
-    } catch (_) {}
-    throw StateError(msg);
+    throw StateError(_pairErrorMessage(res, 'koppelen mislukt'));
   }
   final b = jsonDecode(res.body) as Map<String, dynamic>;
   return PairClaim(

@@ -136,11 +136,14 @@ import {
   createPairCode,
   issueSessionForUser,
   listSessions,
+  parseSessionKind,
   refreshAccess,
   revokeAllForUser,
   revokeRefreshToken,
   revokeSession,
-  sessionLive
+  sessionKindOf,
+  sessionLive,
+  setSessionKind
 } from "./sessions";
 import { pushClientConfig, pushEnabled, pushRing, registerToken, unregisterToken } from "./push";
 import { probeCameraStreams } from "./cameraProbe";
@@ -982,7 +985,13 @@ export function buildRouter(
     // Naast het lange login-token ook een refresh-token, zodat de app stil kan
     // vernieuwen en per apparaat ingetrokken kan worden.
     const device = String(req.body?.device ?? req.get("user-agent") ?? "app").slice(0, 64);
-    const session = issueSessionForUser(result.user.id, device, invitedGateId(req) ?? undefined);
+    const kind = parseSessionKind(req.body?.kind);
+    const session = issueSessionForUser(
+      result.user.id,
+      device,
+      invitedGateId(req) ?? undefined,
+      kind
+    );
     if (!session) return res.status(500).json({ error: "session" });
     // Het token is aan dit apparaat gebonden. Afmelden maakt het meteen ongeldig.
     writeSessionCookie(req, res, session.accessToken);
@@ -990,7 +999,8 @@ export function buildRouter(
       ...result,
       token: session.accessToken,
       refreshToken: session.refreshToken,
-      sessionId: session.sessionId
+      sessionId: session.sessionId,
+      kind: sessionKindOf(session.sessionId)
     });
   });
 
@@ -1022,25 +1032,44 @@ export function buildRouter(
 
   /* ------------------------- Koppelen (QR) en refresh ------------------ */
 
-  /** Koppelcode maken. Zelf, of (staff) voor een andere gebruiker. */
+  /**
+   * Uitnodiging maken voor een bestaande gebruiker.
+   * Alleen staff (eigenaar/installer), ook vanaf een wandpaneel.
+   * `transfer` = zelfde browser → cloud (geen tweede apparaat).
+   */
   r.post("/auth/pair/start", requireAuth, (req: AuthedRequest, res) => {
     const me = req.user!;
     const transfer = req.body?.transfer === true;
     const wanted = typeof req.body?.userId === "string" ? req.body.userId.trim() : "";
     let userId = me.sub;
     let transferSid: string | undefined;
+
     if (transfer) {
       // Zelfde login meenemen naar het cloudadres. Geen tweede apparaat.
       if (!me.sid || !sessionLive(me.sid)) {
         return res.status(401).json({ error: "session revoked" });
       }
       transferSid = me.sid;
-    } else if (wanted && wanted !== me.sub) {
-      if (!isStaffRole(me.role)) return res.status(403).json({ error: "staff only" });
+    } else {
+      // Alleen eigenaar/installer — ook vanaf een wandpaneel. Gewone users
+      // (en dus een openbaar paneel zonder staff-login) kunnen dit niet.
+      if (!isStaffRole(me.role)) {
+        return res.status(403).json({
+          error: "staff only",
+          message: "Alleen de eigenaar of installer mag iemand uitnodigen."
+        });
+      }
+      if (!wanted) {
+        return res.status(400).json({
+          error: "user_required",
+          message: "Kies eerst een gebruiker (Gebruikers → Uitnodigen)."
+        });
+      }
       const exists = (getConfig().users ?? []).some((u) => u.id === wanted);
       if (!exists) return res.status(404).json({ error: "unknown user" });
       userId = wanted;
     }
+
     const { code, expiresAt, gateTicket } = createPairCode(userId, me.username, transferSid);
     const localUrl = clientApiBase(req);
     const remote = remoteUrl();
@@ -1073,7 +1102,8 @@ export function buildRouter(
     if (f.until > now) return res.status(429).json({ error: "te veel pogingen" });
     const code = String(req.body?.code ?? "");
     const device = String(req.body?.device ?? req.get("user-agent") ?? "telefoon").slice(0, 64);
-    const issued = claimPairCode(code, device, invitedGateId(req) ?? undefined);
+    const kind = parseSessionKind(req.body?.kind);
+    const issued = claimPairCode(code, device, invitedGateId(req) ?? undefined, kind);
     if (!issued) {
       if (now - f.first > 60_000) {
         f.n = 0;
@@ -1091,10 +1121,51 @@ export function buildRouter(
       token: issued.accessToken,
       refreshToken: issued.refreshToken,
       sessionId: issued.sessionId,
+      kind: sessionKindOf(issued.sessionId),
       user: issued.user,
       localUrl: clientApiBase(req),
       remoteUrl: remoteUrl(),
       serverId: serverId()
+    });
+  });
+
+  /** Dit apparaat markeren als wandpaneel (of terug naar telefoon/web). */
+  r.put("/auth/sessions/me/kind", requireAuth, (req: AuthedRequest, res) => {
+    const me = req.user!;
+    if (!me.sid || !sessionLive(me.sid)) {
+      return res.status(401).json({ error: "session revoked" });
+    }
+    const kind = parseSessionKind(req.body?.kind);
+    if (!kind) {
+      return res.status(400).json({ error: "kind must be phone, panel or web" });
+    }
+    // Paneel uit zetten mag alleen staff — anders zet een bezoeker het weer open.
+    if (kind !== "panel" && !isStaffRole(me.role)) {
+      return res.status(403).json({
+        error: "staff only",
+        message: "Alleen de eigenaar of installer kan wandpaneel-modus uitzetten."
+      });
+    }
+    if (!setSessionKind(me.sid, kind)) {
+      return res.status(404).json({ error: "session not found" });
+    }
+    res.setHeader("cache-control", "no-store");
+    res.json({ ok: true, kind: sessionKindOf(me.sid) });
+  });
+
+  r.get("/auth/sessions/me", requireAuth, (req: AuthedRequest, res) => {
+    const sid = req.user?.sid;
+    if (!sid || !sessionLive(sid)) {
+      return res.status(401).json({ error: "session revoked" });
+    }
+    const mine = listSessions(req.user!.sub).find((s) => s.id === sid);
+    if (!mine) return res.status(404).json({ error: "session not found" });
+    res.setHeader("cache-control", "no-store");
+    res.json({
+      session: {
+        ...mine,
+        kind: mine.kind ?? sessionKindOf(sid)
+      }
     });
   });
 

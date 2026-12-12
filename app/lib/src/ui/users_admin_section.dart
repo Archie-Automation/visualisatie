@@ -687,8 +687,8 @@ class _UserEditor extends StatelessWidget {
                   ? (user['displayName'] as String).trim()
                   : (user['username'] as String? ?? ''),
             ),
-            icon: const Icon(Icons.devices_outlined),
-            label: const Text('Apparaat koppelen'),
+            icon: const Icon(Icons.qr_code_2_outlined),
+            label: const Text('Uitnodigen'),
           ),
           const SizedBox(height: 14),
           Text(
