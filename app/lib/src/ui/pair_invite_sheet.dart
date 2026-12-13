@@ -79,9 +79,9 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
   }
 
   String _message(PairStart p) =>
-      'Archie OS – uitnodiging voor ${widget.label}.\n'
+      'Archie Home – uitnodiging voor ${widget.label}.\n'
       'Tik op deze link (48 uur geldig, eenmalig):\n${p.qr}\n\n'
-      'Of open de app, kies "Ik heb een koppelcode" en typ: ${p.code}\n\n'
+      'Of open Archie Home, kies "Ik heb een koppelcode" en typ: ${p.code}\n\n'
       'Zonder deze link is het huis van buitenaf dicht.';
 
   Future<void> _open(Uri uri) async {
@@ -190,7 +190,7 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                       OutlinedButton.icon(
                         onPressed: () => _open(Uri(
                           scheme: 'mailto',
-                          query: 'subject=${Uri.encodeComponent('Archie OS koppelen')}'
+                          query: 'subject=${Uri.encodeComponent('Archie Home koppelen')}'
                               '&body=${Uri.encodeComponent(_message(p))}',
                         )),
                         icon: const Icon(Icons.mail_outline, size: 18),

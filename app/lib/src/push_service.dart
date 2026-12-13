@@ -220,7 +220,7 @@ class PushService {
           CallKitParams(
             id: callIdFor(intercomId, ts),
             nameCaller: (name == null || name.isEmpty) ? 'Deurbel' : name,
-            appName: 'Archie OS',
+            appName: 'Archie Home',
             handle: 'Er staat iemand voor de deur',
             type: 1,
             duration: seconds * 1000,

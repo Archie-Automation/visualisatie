@@ -331,7 +331,7 @@ class _ArchieOsAppState extends ConsumerState<ArchieOsApp>
     final themeMode = ref.watch(effectiveThemeModeProvider);
 
     return MaterialApp.router(
-      title: 'Archie OS',
+      title: 'Archie Home',
       theme: buildLuxeTheme(Brightness.light),
       darkTheme: buildLuxeTheme(Brightness.dark),
       themeMode: themeMode,

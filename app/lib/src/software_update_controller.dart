@@ -253,7 +253,7 @@ final softwareUpdateOfferProvider =
 String apkInstallErrorMessage(String? code) {
   switch (code) {
     case 'install_permission_denied':
-      return 'Sta “apps uit onbekende bronnen” toe voor Archie OS en tik opnieuw op Installeren.';
+      return 'Sta “apps uit onbekende bronnen” toe voor Archie Home en tik opnieuw op Installeren.';
     case 'apk_too_small':
     case 'apk_missing':
       return 'De gedownloade app is ongeldig. Probeer het later opnieuw.';
@@ -269,7 +269,7 @@ String apkInstallErrorMessage(String? code) {
     case 'install_blocked':
       return 'Android blokkeert de installatie. Controleer ouderlijk toezicht of zakelijke beperkingen.';
     case 'install_conflict':
-      return 'Android weigert de update (andere handtekening). Verwijder Archie OS eenmalig en installeer opnieuw.';
+      return 'Android weigert de update (andere handtekening). Verwijder Archie Home eenmalig en installeer opnieuw.';
     case 'install_incompatible':
       return 'Deze app-versie past niet op dit tablet.';
     case 'install_storage':
