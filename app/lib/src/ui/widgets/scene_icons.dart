@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'heater_icon.dart';
-import 'outline_extra_icons.dart';
 
 /// Named icon → Material/custom icon. The keys are stored verbatim in house.json
 /// so this needs to stay stable – add but avoid renaming.
@@ -30,12 +29,12 @@ IconData sceneIconFor(String? name) => switch (name) {
       'dinner' => Icons.restaurant_outlined,
       'coffee' => Icons.coffee_outlined,
       'music' => Icons.music_note_outlined,
-      // Aanwezig / afwezig (Jung-stijl), tuin, reclame, kerst
-      'present' || 'aanwezig' => aanwezigIconData,
-      'away' || 'afwezig' => afwezigIconData,
-      'garden_light' || 'tuinverlichting' => tuinverlichtingIconData,
-      'billboard' || 'reklamebord' => reklamebordIconData,
-      'christmas_tree' || 'kerstboom' => kerstboomIconData,
+      // Zelfde Material-outline taal als de rest van de palette (geen custom painters).
+      'present' || 'aanwezig' => Icons.person_outline,
+      'away' || 'afwezig' => Icons.person_off_outlined,
+      'garden_light' || 'tuinverlichting' => Icons.light_outlined,
+      'billboard' || 'reklamebord' => Icons.signpost_outlined,
+      'christmas_tree' || 'kerstboom' => Icons.park_outlined,
       _ => Icons.auto_awesome_outlined,
     };
 

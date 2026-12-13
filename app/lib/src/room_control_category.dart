@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'ui/widgets/campfire_icon.dart';
 import 'ui/widgets/heater_icon.dart';
-import 'ui/widgets/outline_extra_icons.dart';
 import 'ui/widgets/pool_icons.dart';
 
 /// Curated icon set for universal device groups.
@@ -48,9 +47,9 @@ const Map<String, IconData> kUniversalIconMap = {
   'spotlight': Icons.highlight_outlined,
   /// Buitenverlichting (schemerlamp / daglicht)
   'outdoor_light': Icons.wb_twilight_outlined,
-  /// Pad-/tuinspot (custom)
-  'garden_light': tuinverlichtingIconData,
-  'tuinverlichting': tuinverlichtingIconData,
+  /// Pad-/tuinspot
+  'garden_light': Icons.light_outlined,
+  'tuinverlichting': Icons.light_outlined,
   'emergency_light': Icons.emergency_outlined,
   'led_strip': Icons.linear_scale_outlined,
   /// Bureaulamp (gloeilamp warm licht)
@@ -190,8 +189,8 @@ const Map<String, IconData> kUniversalIconMap = {
   'gym': Icons.fitness_center_outlined,
   'cinema': Icons.movie_outlined,
   /// Reclamebord / lichtbak
-  'billboard': reklamebordIconData,
-  'reklamebord': reklamebordIconData,
+  'billboard': Icons.signpost_outlined,
+  'reklamebord': Icons.signpost_outlined,
 
   // ── Audio & Video ─────────────────────────────────────────────────────────
   'speaker': Icons.speaker_outlined,
@@ -219,14 +218,14 @@ const Map<String, IconData> kUniversalIconMap = {
   'bike': Icons.directions_bike_outlined,
   'person': Icons.person_outline,
   'group': Icons.group_outlined,
-  /// Jung-stijl aanwezig / afwezig
-  'present': aanwezigIconData,
-  'aanwezig': aanwezigIconData,
-  'away': afwezigIconData,
-  'afwezig': afwezigIconData,
-  /// Kerstboom
-  'christmas_tree': kerstboomIconData,
-  'kerstboom': kerstboomIconData,
+  /// Aanwezig / afwezig (Material outline, zelfde taal als overige keys)
+  'present': Icons.person_outline,
+  'aanwezig': Icons.person_outline,
+  'away': Icons.person_off_outlined,
+  'afwezig': Icons.person_off_outlined,
+  /// Kerstboom (dichtstbijzijnde Material-boom)
+  'christmas_tree': Icons.park_outlined,
+  'kerstboom': Icons.park_outlined,
   'phone': Icons.phone_outlined,
   'mail': Icons.mail_outline,
   'print': Icons.print_outlined,
