@@ -77,6 +77,7 @@ import '../system_category.dart';
 import '../user_credentials.dart';
 import '../ui/responsive.dart';
 import '../ui/user_access_editor.dart';
+import '../ui/builtin_labels.dart';
 import '../ui/widgets/admin_full_restart_card.dart';
 import '../ui/widgets/admin_server_update_card.dart';
 import '../ui/widgets/host_network_card.dart';
@@ -4782,12 +4783,15 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     final sid = (d['systemId'] as String?)?.trim();
     if (sid == null || sid.isEmpty) return type;
     for (final s in kHouseSystems) {
-      if (s.slug == sid) return '$type · ${s.name}';
+      if (s.slug == sid) {
+        return '$type · ${displaySystemName(context, s.name, slug: s.slug)}';
+      }
     }
     for (final t in _houseSystemsList()) {
       if (t['id'] == sid) {
         final n = (t['name'] as String?)?.trim();
-        return '$type · ${n == null || n.isEmpty ? sid : n}';
+        final label = n == null || n.isEmpty ? sid : n;
+        return '$type · ${displaySystemName(context, label, slug: sid)}';
       }
     }
     return type;
@@ -8801,7 +8805,8 @@ class _DeviceSystemTilePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final choices = <(String, String)>[
-      for (final s in kHouseSystems) (s.slug, s.name),
+      for (final s in kHouseSystems)
+        (s.slug, displaySystemName(context, s.name, slug: s.slug)),
     ];
     final custom = house['houseSystems'];
     if (custom is List) {
@@ -8810,7 +8815,8 @@ class _DeviceSystemTilePicker extends StatelessWidget {
         final id = (e['id'] as String?)?.trim() ?? '';
         if (id.isEmpty) continue;
         final name = (e['name'] as String?)?.trim();
-        choices.add((id, (name == null || name.isEmpty) ? id : name));
+        final label = (name == null || name.isEmpty) ? id : name;
+        choices.add((id, displaySystemName(context, label, slug: id)));
       }
     }
     final current = (device['systemId'] as String?)?.trim() ?? '';

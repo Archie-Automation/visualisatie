@@ -2348,7 +2348,11 @@ class _SystemManageSheetState extends ConsumerState<_SystemManageSheet> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            chip.name,
+                            displaySystemName(
+                              context,
+                              chip.name,
+                              slug: chip.slug,
+                            ),
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontWeight: FontWeight.w500,
@@ -2915,7 +2919,11 @@ class _SystemChipState extends ConsumerState<_SystemChip>
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        localizedBuiltinSystemName(widget.data.name, context.l10n).toUpperCase(),
+                        displaySystemName(
+                          context,
+                          widget.data.name,
+                          slug: widget.data.slug,
+                        ).toUpperCase(),
                         maxLines: 1,
                         softWrap: false,
                         style: TextStyle(

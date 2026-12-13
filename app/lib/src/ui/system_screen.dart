@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../tr.dart';
 import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,6 +17,7 @@ import 'scope_icons.dart';
 import '../user_favorite_shortcuts.dart';
 import 'alarm_screen.dart' show satelDeviceConfig;
 import 'app_nav.dart';
+import 'builtin_labels.dart';
 import 'responsive.dart';
 import 'widgets/device_widgets.dart';
 import 'widgets/heater_icon.dart';
@@ -88,7 +88,11 @@ class SystemScreen extends ConsumerWidget {
             return _SystemDevicesBody(
               cfg: cfg,
               slug: slug,
-              title: system.name,
+              title: displaySystemName(
+                context,
+                system.name,
+                slug: system.slug,
+              ),
               icon: system.icon,
               devices: devices,
               activeOnly: activeOnly,

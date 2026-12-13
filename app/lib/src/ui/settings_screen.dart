@@ -2074,6 +2074,8 @@ class _LanguagePicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final selected = ref.watch(appLocaleProvider);
+    final code = selected?.languageCode ??
+        Localizations.localeOf(context).languageCode;
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 4, 22, 9),
       child: Column(
@@ -2089,31 +2091,19 @@ class _LanguagePicker extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: _ThemeModeButton(
-                  selected: selected == null,
-                  label: l10n.settingsLanguageSystem,
-                  icon: Icons.language_outlined,
-                  onTap: () =>
-                      ref.read(appLocaleProvider.notifier).setLocale(null),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _ThemeModeButton(
-                  selected: selected?.languageCode == 'nl',
-                  label: l10n.settingsLanguageDutch,
-                  icon: Icons.flag_outlined,
+                child: _LangFlagButton(
+                  selected: code == 'nl',
+                  flag: '🇳🇱',
                   onTap: () => ref
                       .read(appLocaleProvider.notifier)
                       .setLocale(const Locale('nl')),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
-                child: _ThemeModeButton(
-                  selected: selected?.languageCode == 'en',
-                  label: l10n.settingsLanguageEnglish,
-                  icon: Icons.flag_outlined,
+                child: _LangFlagButton(
+                  selected: code == 'en',
+                  flag: '🇬🇧',
                   onTap: () => ref
                       .read(appLocaleProvider.notifier)
                       .setLocale(const Locale('en')),
@@ -2122,6 +2112,50 @@ class _LanguagePicker extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LangFlagButton extends StatelessWidget {
+  const _LangFlagButton({
+    required this.selected,
+    required this.flag,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final String flag;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: LuxeChipChrome.fill(context, pressed: selected),
+      borderRadius: radius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Container(
+          height: 64,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(
+              color: LuxeChipChrome.border(
+                context,
+                pressed: selected,
+                accent: LuxeColors.brass,
+              ),
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Text(
+            flag,
+            style: const TextStyle(fontSize: 32, height: 1),
+          ),
+        ),
       ),
     );
   }
