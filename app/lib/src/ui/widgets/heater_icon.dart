@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'campfire_icon.dart';
-import 'guitar_icon.dart';
 import 'pool_icons.dart';
 
 /// Sentinel — render via [iconWidgetForData] / [universalIconGlyph], niet [Icon].
@@ -115,7 +114,6 @@ Widget? iconWidgetForData(
   }
   if (icon == poolCoverIconData) return PoolCoverIcon(size: size, color: color);
   if (icon == jetstreamIconData) return JetstreamIcon(size: size, color: color);
-  if (icon == guitarIconData) return GuitarIcon(size: size, color: color);
   return null;
 }
 
