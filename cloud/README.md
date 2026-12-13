@@ -67,8 +67,11 @@ Eenmalig:
 4. `docker compose up -d enroll`; `curl https://enroll.<domein>/health` toont `"push": true`.
 
 De app haalt de clientconfig van zijn eigen NUC (`/api/push/config`), dus er
-hoeft geen `google-services.json` in de APK. Testen: Instellingen → Deurbel →
-Testbel, app sluiten.
+hoeft geen `google-services.json` in de APK. Gekoppelde NUCs vullen
+`FCM_CLIENT_CONFIG` automatisch via `docker/sync-push-config.sh` (bij
+enrollment en bij elke server-update); handmatig per klant is niet nodig.
+
+Testen: Instellingen → Deurbel → Testbel, app sluiten.
 
 iOS: FCM levert daar alleen stille pushes; een echt belscherm vereist
 PushKit/VoIP-push rechtstreeks via APNs. Nog niet gebouwd.

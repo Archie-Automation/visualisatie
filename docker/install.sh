@@ -223,6 +223,9 @@ EOF
   set_env_var WG_ADDRESS "${E_WG_ADDR%/*}"
   set_env_var TURN_HOST "$E_TURN_HOST"
   set_env_var TURN_SECRET "$E_TURN_SECRET"
+  if [ -f "$ROOT/docker/sync-push-config.sh" ]; then
+    sh "$ROOT/docker/sync-push-config.sh" || true
+  fi
   REMOTE_URL_SHOWN="$E_REMOTE_URL"
   ok "Remote toegang actief: ${E_REMOTE_URL}"
   return 0

@@ -452,6 +452,12 @@ run_update() {
   fi
   log "code ok branch=$branch"
 
+  if [ -x "$DOCKER_DIR/sync-push-config.sh" ]; then
+    "$DOCKER_DIR/sync-push-config.sh" >>"$LOG" 2>&1 || true
+  elif [ -f "$DOCKER_DIR/sync-push-config.sh" ]; then
+    sh "$DOCKER_DIR/sync-push-config.sh" >>"$LOG" 2>&1 || true
+  fi
+
   ST_STATE=running ST_STEP=build ST_MESSAGE="Software bouwen. Meestal 1–3 minuten. Het huis blijft werken tot de herstart aan het eind." write_status
 
   # Asterisk zit in knx-stack; --remove-orphans haalt de oude losse container weg.
@@ -662,6 +668,9 @@ EOF
   set_env_var WG_ADDRESS "${E_WG_ADDR%/*}"
   set_env_var TURN_HOST "$E_TURN_HOST"
   set_env_var TURN_SECRET "$E_TURN_SECRET"
+  if [ -f "$DOCKER_DIR/sync-push-config.sh" ]; then
+    sh "$DOCKER_DIR/sync-push-config.sh" >>"$LOG" 2>&1 || true
+  fi
   ST_STATE=success ST_MESSAGE="Gekoppeld." ST_ERROR= ST_REMOTE="$E_REMOTE_URL" write_enroll_status
   log "enroll ok url=$E_REMOTE_URL"
   DOCKER="$(detect_docker)"
