@@ -33,4 +33,15 @@ describe("hlsUpstreamPathAllowed", () => {
     assert.equal(hlsUpstreamPathAllowed("streams", "", cam), false);
     assert.equal(hlsUpstreamPathAllowed("config", "", cam), false);
   });
+
+  it("allows go2rtc hls/playlist.m3u8 (stream zit in ?id=, niet in het pad)", () => {
+    assert.equal(
+      hlsUpstreamPathAllowed("hls/playlist.m3u8", "?id=4cr6nHHe", cam),
+      true
+    );
+    assert.equal(
+      hlsUpstreamPathAllowed("hls/segment.ts", "?id=4cr6nHHe&n=0", cam),
+      true
+    );
+  });
 });

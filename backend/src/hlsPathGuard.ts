@@ -36,10 +36,13 @@ export function hlsUpstreamPathAllowed(
     }
   }
 
-  // Path embeds stream name: hls/<src>/…
+  // Alleen als het pad `hls/<stream>/…` is (niet `hls/playlist.m3u8` /
+  // `hls/segment.ts` — zo publiceert go2rtc HLS, met stream in ?id=).
   if (rest.startsWith("hls/")) {
     const name = rest.slice(4).split("/")[0] ?? "";
-    if (name && name !== expected) return false;
+    const nested = rest.slice(4).includes("/");
+    const looksLikeFile = name.includes(".");
+    if (name && nested && !looksLikeFile && name !== expected) return false;
   }
 
   return true;
