@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -26,18 +27,14 @@ class PairingSection extends ConsumerWidget {
           children: [
             Text(
               auth.isStaff
-                  ? 'Nieuwe telefoon of tablet? Open Gebruikers, kies de '
-                      'persoon en tik op Uitnodigen. Alleen de eigenaar of '
-                      'installer mag dat (ook vanaf een wandpaneel).'
-                  : 'Alleen de eigenaar of installer kan een apparaat '
-                      'uitnodigen. Vraag hen om een uitnodiging voor jouw '
-                      'account. Hier zie je welke apparaten nu bij jou horen.',
+                  ? context.l10n.pairDevicesStaffHint
+                  : context.l10n.pairDevicesUserHint,
               style: t.bodyMedium?.copyWith(color: LuxeColors.inkSoft, height: 1.35),
             ),
             const SizedBox(height: 18),
             const Divider(height: 1),
             const SizedBox(height: 14),
-            Text('Jouw apparaten', style: t.titleSmall),
+            Text(context.l10n.pairDevicesYours, style: t.titleSmall),
             const SizedBox(height: 8),
             const DeviceSessionsList(),
           ],

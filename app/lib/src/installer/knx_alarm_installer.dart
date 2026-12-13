@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 
 import '../knx_alarm.dart';
 import '../theme.dart';
@@ -152,7 +153,7 @@ class _KnxAlarmInstallerState extends State<KnxAlarmInstaller> {
                 ),
               ),
               LuxeSwitchRow(
-                title: 'KNX-alarm',
+                title: tr(context, 'KNX-alarm'),
                 value: _alarm['enabled'] == true,
                 onChanged: (v) {
                   _alarm['enabled'] = v;
@@ -225,7 +226,7 @@ class _KnxAlarmInstallerState extends State<KnxAlarmInstaller> {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(16, 12, 8, 4),
                   child: LuxeSectionTitle(
                     icon: Icons.sensors,
@@ -253,7 +254,7 @@ class _KnxAlarmInstallerState extends State<KnxAlarmInstaller> {
                     }(),
                     subtitle: _subtitle(sensors[i]),
                     trailing: IconButton(
-                      tooltip: 'Sensor verwijderen',
+                      tooltip: tr(context, 'Sensor verwijderen'),
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () {
                         final next = [...sensors]..removeAt(i);
@@ -382,7 +383,7 @@ class _SensorFormState extends State<_SensorForm> {
           onChanged: (v) => _flag('afwezig', v),
         ),
         _SensorCheck(
-          label: 'Inloop activeren',
+          label: tr(context, 'Inloop activeren'),
           value: widget.sensor['inloop'] == true,
           onChanged: (v) => _flag('inloop', v),
         ),

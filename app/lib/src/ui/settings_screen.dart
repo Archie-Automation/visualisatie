@@ -1,13 +1,17 @@
 import 'dart:async';
 
+import 'package:archie_os/l10n/app_localizations.dart';
+import '../l10n_ext.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../app_locale.dart';
 import '../demo/demo_session.dart';
 import '../display_panel_config.dart';
 import '../kiosk_mode.dart';
@@ -104,7 +108,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         backgroundColor: Colors.transparent,
         body: LuxeBackdrop(
           child: cfgAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('$e')),
             data: (cfg) {
               final hideStaffTopic = !auth.isStaff &&
@@ -148,7 +152,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   if (!kIsWeb) ...[
                     _SettingsMenuTile(
                       icon: Icons.home_work_outlined,
-                      title: 'Woningen',
+                      title: context.l10n.settingsHouses,
                       subtitle: cfg.projectName.trim().isEmpty
                           ? 'Wisselen tussen servers'
                           : cfg.projectName,
@@ -157,19 +161,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                   ],
-                  _SettingsMenuTile(
-                    icon: Icons.palette_outlined,
-                    title: 'Weergave',
-                    subtitle: 'Licht, donker of automatisch',
-                    onTap: () =>
-                        setState(() => _topic = _SettingsTopic.appearance),
+                  Builder(
+                    builder: (context) {
+                      final l10n = AppLocalizations.of(context)!;
+                      return _SettingsMenuTile(
+                        icon: Icons.palette_outlined,
+                        title: l10n.settingsAppearanceMenuTitle,
+                        subtitle: l10n.settingsAppearanceMenuSubtitle,
+                        onTap: () =>
+                            setState(() => _topic = _SettingsTopic.appearance),
+                      );
+                    },
                   ),
                   Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                   if (!wallTabletDeviceSettingsApply) ...[
                     _SettingsMenuTile(
                       icon: Icons.notifications_off_outlined,
-                      title: 'Deurbel',
-                      subtitle: 'Stilzetten voor dit account',
+                      title: context.l10n.settingsDoorbell,
+                      subtitle: context.l10n.settingsDoorbellSubtitle,
                       onTap: () =>
                           setState(() => _topic = _SettingsTopic.doorbell),
                     ),
@@ -177,18 +186,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                   _SettingsMenuTile(
                     icon: Icons.schedule_outlined,
-                    title: 'Automatisering',
-                    subtitle: 'Tijdschema\'s en optioneel logica',
+                    title: context.l10n.settingsAutomation,
+                    subtitle: context.l10n.settingsAutomationSubtitle,
                     onTap: () =>
                         setState(() => _topic = _SettingsTopic.schedules),
                   ),
                   Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                   _SettingsMenuTile(
                     icon: Icons.devices_outlined,
-                    title: 'Apparaten',
+                    title: context.l10n.settingsDevices,
                     subtitle: auth.isStaff
-                        ? 'Jouw sessies · uitnodigen via Gebruikers'
-                        : 'Jouw gekoppelde schermen',
+                        ? context.l10n.settingsDevicesSubtitleStaff
+                        : context.l10n.settingsDevicesSubtitleUser,
                     onTap: () =>
                         setState(() => _topic = _SettingsTopic.pairing),
                   ),
@@ -198,16 +207,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                     _SettingsMenuTile(
                       icon: Icons.cleaning_services_outlined,
-                      title: 'Scherm schoonmaken',
-                      subtitle: '20 seconden geen reactie op aanraken',
+                      title: context.l10n.settingsScreenClean,
+                      subtitle: context.l10n.settingsScreenCleanSubtitle,
                       showChevron: false,
                       onTap: () => openScreenClean(context, ref),
                     ),
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                     _SettingsMenuTile(
                       icon: Icons.tablet_android_outlined,
-                      title: 'Wandtablet',
-                      subtitle: 'Alleen dit scherm',
+                      title: context.l10n.settingsWallTablet,
+                      subtitle: context.l10n.settingsWallTabletSubtitle,
                       onTap: () =>
                           setState(() => _topic = _SettingsTopic.tablet),
                     ),
@@ -216,8 +225,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                     _SettingsMenuTile(
                       icon: Icons.library_music_outlined,
-                      title: 'Spotify',
-                      subtitle: 'Account voor dit huis',
+                      title: context.l10n.settingsSpotify,
+                      subtitle: context.l10n.settingsSpotifySubtitle,
                       onTap: () =>
                           setState(() => _topic = _SettingsTopic.spotify),
                     ),
@@ -225,8 +234,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                       _SettingsMenuTile(
                         icon: Icons.tune_outlined,
-                        title: 'KNX-scenes',
-                        subtitle: 'Waarden van KNX-scenes zelf bijstellen',
+                        title: context.l10n.settingsKnxScenes,
+                        subtitle: context.l10n.settingsKnxScenesSubtitle,
                         onTap: () =>
                             setState(() => _topic = _SettingsTopic.knxScenes),
                       ),
@@ -234,10 +243,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                     _SettingsMenuTile(
                       icon: Icons.people_outline,
-                      title: 'Gebruikers',
+                      title: context.l10n.settingsUsers,
                       subtitle: auth.isInstaller
-                          ? 'Accounts, rollen en toegang'
-                          : 'Accounts, toegang, installer blokkeren',
+                          ? context.l10n.settingsUsersSubtitleInstaller
+                          : context.l10n.settingsUsersSubtitleAdmin,
                       onTap: () =>
                           setState(() => _topic = _SettingsTopic.users),
                     ),
@@ -251,7 +260,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Center(
                 child: Text(
-                  'Ingelogd als ${auth.username ?? '—'} · ${roleLabel(auth.effectiveRole)}',
+                  context.l10n.settingsSignedInAs(auth.username ?? '—', roleLabel(auth.effectiveRole, context.l10n)),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: LuxeColors.inkSoft.withValues(alpha: 0.55),
                         fontSize: 11,
@@ -296,7 +305,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'Een woning toevoegen is een adres invullen of een uitnodiging uit '
             'dat huis (Gebruikers → Uitnodigen). Het huis zelf wordt niet hier aangemaakt.',
       _SettingsTopic.appearance =>
-        'Kies licht, donker of automatisch.\n\n${showThemeSchedules ? 'Auto wisselt volgens de licht- en donkertijden hieronder.' : 'Licht of donker blijft vast tot je Auto kiest.'}',
+        'Kies licht, donker of automatisch.\n\n${showThemeSchedules ? context.l10n.settingsAppearanceAutoHintOn : context.l10n.settingsAppearanceAutoHintOff}',
       _SettingsTopic.doorbell =>
         'Stilzetten geldt voor dit account, op elk scherm waarop je bent ingelogd.\n\n'
             'Volume geldt alleen voor dit paneel. Op een ander scherm zet je het daar apart.',
@@ -490,7 +499,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           BackPill(onTap: () => _popSettings(context)),
           const SizedBox(width: 14),
           Text(
-            'Instellingen',
+            context.l10n.settingsTitle,
             style: Theme.of(context).textTheme.headlineMedium,
           ),
         ],
@@ -518,19 +527,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               if (showTitle)
                 _SettingsSectionTitle(
                   icon: Icons.schedule_outlined,
-                  title: 'TIJDSCHEMA\'S',
-                  infoTitle: 'Tijdschema\'s',
+                  title: context.l10n.settingsSchedulesSection,
+                  infoTitle: context.l10n.settingsSchedulesInfoTitle,
                   infoBody: [
-                    'Laat scenes of apparaten automatisch lopen op een tijdstip, of bij zonsopkomst en zonsondergang.',
-                    if (!canEditSchedules)
-                      'Met dit account mag u geen tijdschema\'s wijzigen. Vraag een beheerder.',
+                    context.l10n.settingsSchedulesInfoBodyMain,
+                    if (!canEditSchedules) context.l10n.settingsSchedulesNoEdit,
                   ].join('\n\n'),
                 )
               else
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
                   child: Text(
-                    'TIJDSCHEMA\'S',
+                    context.l10n.settingsSchedulesSection,
                     style: Theme.of(ctx).textTheme.labelLarge?.copyWith(
                           letterSpacing: 0.6,
                           color: LuxeColors.inkSoft,
@@ -538,7 +546,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
               schedAsync.when(
-                loading: () => const Padding(
+                loading: () => Padding(
                   padding: EdgeInsets.all(24),
                   child: Center(
                     child: SizedBox(
@@ -550,7 +558,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 error: (e, _) => Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text('Kon tijdschema\'s niet laden: $e'),
+                  child: Text(context.l10n.settingsSchedulesLoadFailed('$e')),
                 ),
                 data: (list) {
                   final addRow = canEditSchedules
@@ -608,7 +616,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   behavior: SnackBarBehavior.floating,
                                   backgroundColor: LuxeColors.danger,
                                   shape: const StadiumBorder(),
-                                  content: Text('Opslaan mislukt: $err'),
+                                  content: Text(context.l10n.commonSaveFailed('$err')),
                                 ),
                               );
                             }
@@ -623,7 +631,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   behavior: SnackBarBehavior.floating,
                                   backgroundColor: LuxeColors.ink,
                                   shape: const StadiumBorder(),
-                                  content: Text('${s.name} gestart'),
+                                  content: Text(context.l10n.settingsScheduleStarted(s.name)),
                                 ),
                               );
                             } catch (err) {
@@ -633,7 +641,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   behavior: SnackBarBehavior.floating,
                                   backgroundColor: LuxeColors.danger,
                                   shape: const StadiumBorder(),
-                                  content: Text('Mislukt: $err'),
+                                  content: Text(context.l10n.commonFailed('$err')),
                                 ),
                               );
                             }
@@ -767,19 +775,14 @@ class _WallPanelKindSectionState extends ConsumerState<_WallPanelKindSection> {
         children: [
           _SettingsSectionTitle(
             icon: Icons.tablet_android_outlined,
-            title: 'WANDPANEEL',
-            subtitle: 'Dit scherm in de apparatenlijst',
-            infoTitle: 'Wandpaneel-modus',
-            infoBody:
-                'Zet dit aan op een tablet aan de muur. Het apparaat wordt '
-                'als wandpaneel getoond in de sessielijst.\n\n'
-                'Uitnodigen van telefoons: alleen met eigenaar- of '
-                'installer-login. Een gewone user op dit scherm kan dat niet.\n\n'
-                'Uitzetten mag alleen de eigenaar of installer.',
+            title: context.l10n.settingsWallPanelSection,
+            subtitle: context.l10n.settingsWallPanelSubtitle,
+            infoTitle: context.l10n.settingsWallPanelInfoTitle,
+            infoBody: context.l10n.settingsWallPanelInfoBody,
           ),
           const SizedBox(height: 10),
           if (_loading)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(8),
               child: SizedBox(
                 width: 22,
@@ -789,20 +792,19 @@ class _WallPanelKindSectionState extends ConsumerState<_WallPanelKindSection> {
             )
           else
             _SettingsToggle(
-              label: 'Dit is een wandpaneel',
+              label: context.l10n.settingsWallPanelToggle,
               hint: isPanel
-                  ? 'Getoond als wandpaneel · uitnodigen alleen met staff'
+                  ? context.l10n.settingsWallPanelHintOn
                   : (auth.isStaff
-                      ? 'Aanbevolen in openbare ruimtes'
-                      : 'Vraag de eigenaar dit aan te zetten'),
+                      ? context.l10n.settingsWallPanelHintStaff
+                      : context.l10n.settingsWallPanelHintUser),
               value: isPanel,
               onChanged: _saving
                   ? null
                   : (v) {
                       if (!v && !auth.isStaff) {
                         setState(() {
-                          _err =
-                              'Alleen de eigenaar of installer kan wandpaneel-modus uitzetten.';
+                          _err = context.l10n.settingsWallPanelStaffOnlyOff;
                         });
                         return;
                       }
@@ -851,7 +853,7 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
     if (!mounted) return;
     if (!allowed) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
             'Zet op dat scherm “Systeeminstellingen wijzigen” aan. Zonder dat blijft de backlight gloeien. Aanraken werkt wel.',
           ),
@@ -881,7 +883,7 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
 
     return _SettingsCard(
       child: settingsAsync.when(
-          loading: () => const Padding(
+          loading: () => Padding(
             padding: EdgeInsets.all(8),
             child: SizedBox(
               width: 22,
@@ -904,20 +906,10 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 if (widget.showTitle) ...[
                 _SettingsSectionTitle(
                   icon: Icons.tablet_android_outlined,
-                  title: 'WANDTABLET',
-                  subtitle: 'Alleen dit scherm',
-                  infoTitle: 'Wandtablet',
-                  infoBody:
-                      'Deze instellingen gelden alleen voor dit apparaat. '
-                      'Op telefoon of in de browser hebben ze geen effect op het wandtablet.\n\n'
-                      'Na inactiviteit gaat dit scherm terug naar home, daarna een screensaver met klok. '
-                      'Op een slaapkamer kun je standby aanzetten: dan gaat het scherm uit, backlight uit.\n\n'
-                      'Koppel de locatie waar dit tablet hangt. Optioneel toont '
-                      'de screensaver de temperatuur van een ruimte. '
-                      'Buitentemperatuur alleen als in Technische configuratie → '
-                      'KNX → Weergave op bus een buitentemp-GA staat.\n\n'
-                      'Zet screensaver uit als de muziekspeler van '
-                      'die ruimte fullscreen open staat.',
+                  title: context.l10n.settingsWallTabletSection,
+                  subtitle: context.l10n.settingsWallTabletSubtitle,
+                  infoTitle: context.l10n.settingsWallTabletInfoTitle,
+                  infoBody: context.l10n.settingsWallTabletInfoBody,
                   trailing: _saving
                       ? const SizedBox(
                           width: 18,
@@ -928,7 +920,7 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 ),
                 const SizedBox(height: 10),
                 ] else if (_saving)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(bottom: 8),
                     child: Align(
                       alignment: Alignment.centerRight,
@@ -940,7 +932,7 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                     ),
                   ),
                 _SettingsToggle(
-                  label: 'Inactiviteit & screensaver',
+                  label: context.l10n.settingsIdleScreensaver,
                   value: settings.enabled,
                   onChanged: _saving
                       ? null
@@ -948,9 +940,9 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 ),
                 const SizedBox(height: _kWandtabletFunctionGap),
                 _SettingsToggle(
-                  label: 'Geen screensaver bij open media-speler',
+                  label: context.l10n.settingsNoScreensaverMedia,
                   hint: settings.panelRoomId == null
-                      ? 'Eerst locatie tablet kiezen'
+                      ? context.l10n.settingsPickTabletLocationFirst
                       : null,
                   value: settings.suppressScreensaverWhenMusicPlaying &&
                       settings.panelRoomId != null,
@@ -964,7 +956,7 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 ),
                 const SizedBox(height: _kWandtabletFunctionGap),
                 _LabeledBox(
-                  label: 'Locatie tablet',
+                  label: context.l10n.settingsTabletLocation,
                   child: DropdownButtonFormField<String>(
                   value: settings.panelRoomId != null &&
                           rooms.any((r) => r.id == settings.panelRoomId)
@@ -972,9 +964,9 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                       : null,
                   decoration: _kSettingsBox,
                   items: [
-                    const DropdownMenuItem(
+                    DropdownMenuItem(
                       value: null,
-                      child: Text('Niet gekoppeld'),
+                      child: Text(context.l10n.settingsNotLinked),
                     ),
                     ...rooms.map(
                       (r) => DropdownMenuItem(
@@ -1001,7 +993,7 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 ),
                 const SizedBox(height: _kWandtabletFunctionGap),
                 _MinutesDropdown(
-                  label: 'Terug naar beginscherm',
+                  label: context.l10n.settingsReturnHome,
                   value: settings.idleHomeMinutes,
                   enabled: settings.enabled && !_saving,
                   onChanged: (v) =>
@@ -1010,8 +1002,8 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 const SizedBox(height: _kWandtabletFunctionGap),
                 _MinutesDropdown(
                   label: settings.standbyInsteadOfScreensaver
-                      ? 'Scherm uit na'
-                      : 'Screensaver',
+                      ? context.l10n.settingsScreenOffAfter
+                      : context.l10n.settingsScreensaver,
                   value: settings.screensaverMinutes,
                   enabled: settings.enabled && !_saving,
                   allowOff: true,
@@ -1020,13 +1012,12 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 ),
                 const SizedBox(height: _kWandtabletFunctionGap),
                 _SettingsToggle(
-                  label: 'Scherm uit in plaats van screensaver',
+                  label: context.l10n.settingsScreenOffInstead,
                   hint: settings.screensaverMinutes <= 0
-                      ? 'Zet eerst een tijd bij Screensaver.'
+                      ? context.l10n.settingsScreenOffSetTimeFirst
                       : null,
-                  infoTitle: 'Scherm uit',
-                  infoBody:
-                      'Backlight uit. Aanraken zet het scherm weer aan.',
+                  infoTitle: context.l10n.settingsScreenOffInfoTitle,
+                  infoBody: context.l10n.settingsScreenOffInfoBody,
                   value: settings.standbyInsteadOfScreensaver,
                   onChanged: settings.enabled &&
                           !_saving &&
@@ -1036,7 +1027,7 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                 ),
                 const SizedBox(height: _kWandtabletFunctionGap),
                 _LabeledBox(
-                  label: 'Temperatuur op screensaver',
+                  label: context.l10n.settingsTempOnScreensaver,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1044,14 +1035,14 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                         SizedBox(
                           width: double.infinity,
                           child: SegmentedButton<bool>(
-                            segments: const [
+                            segments: [
                               ButtonSegment(
                                 value: false,
-                                label: Text('Ruimte'),
+                                label: Text(context.l10n.settingsRoom),
                               ),
                               ButtonSegment(
                                 value: true,
-                                label: Text('Buitentemperatuur'),
+                                label: Text(context.l10n.settingsOutdoorTemp),
                               ),
                             ],
                             selected: {useOutdoor},
@@ -1113,9 +1104,9 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                               : null,
                           decoration: _kSettingsBox,
                           items: [
-                            const DropdownMenuItem(
+                            DropdownMenuItem(
                               value: null,
-                              child: Text('Geen temperatuur'),
+                              child: Text(context.l10n.settingsNoTemperature),
                             ),
                             ...rooms.map(
                               (r) => DropdownMenuItem(
@@ -1222,7 +1213,7 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
         final proceed = await showDialog<bool>(
           context: ctx,
           builder: (dctx) => AlertDialog(
-            title: const Text('Certificaat toestaan'),
+            title: Text(context.l10n.settingsSpotifyAllowCert),
             content: const Text(
               'Chrome toont een waarschuwing (zelf-getekend certificaat). '
               'Kies Geavanceerd → Doorgaan tot je “Certificaat OK” ziet. '
@@ -1231,11 +1222,11 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dctx).pop(false),
-                child: const Text('Annuleren'),
+                child: Text(context.l10n.actionCancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.of(dctx).pop(true),
-                child: const Text('Verder'),
+                child: Text(context.l10n.actionContinue),
               ),
             ],
           ),
@@ -1250,7 +1241,7 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
           behavior: SnackBarBehavior.floating,
           backgroundColor: LuxeColors.danger,
           shape: const StadiumBorder(),
-          content: Text('Spotify verbinden niet mogelijk: $e'),
+          content: Text(context.l10n.settingsSpotifyConnectFailed('$e')),
         ),
       );
       return;
@@ -1285,20 +1276,14 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
             if (widget.showTitle) ...[
             _SettingsSectionTitle(
               icon: Icons.library_music_outlined,
-              title: 'SPOTIFY',
+              title: context.l10n.settingsSpotifySection,
               infoTitle: 'Spotify',
-              infoBody:
-                  'Eén keer inloggen voor dit huis — daarna werkt Spotify op elk paneel.\n\n'
-                  'Maak eenmalig een gratis app op developer.spotify.com. '
-                  'Plak Client ID en Client Secret hier, en de Redirect URI exact in die Spotify-app.\n\n'
-                  'Eerste keer toont de browser een certificaatwaarschuwing. '
-                  'Kies Geavanceerd → Doorgaan tot je “Certificaat OK” ziet, '
-                  'daarna Verbind Spotify.',
+              infoBody: context.l10n.settingsSpotifyInfoBody,
             ),
             const SizedBox(height: 10),
             ],
             statusAsync.when(
-              loading: () => const Padding(
+              loading: () => Padding(
                 padding: EdgeInsets.all(8),
                 child: SizedBox(
                   width: 22,
@@ -1349,7 +1334,7 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
               ),
               TextButton(
                 onPressed: _disconnect,
-                child: const Text('Ontkoppelen'),
+                child: Text(context.l10n.actionDisconnect),
               ),
             ],
           ),
@@ -1357,7 +1342,7 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: () => setState(() => _editingCredentials = true),
-              child: const Text('Gegevens wijzigen'),
+              child: Text(context.l10n.settingsSpotifyEditData),
             ),
           ),
         ],
@@ -1377,7 +1362,7 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
                 mode: LaunchMode.externalApplication,
               ),
               icon: const Icon(Icons.security_rounded),
-              label: const Text('Certificaat toestaan'),
+              label: Text(context.l10n.settingsSpotifyAllowCert),
             ),
           ],
           const SizedBox(height: 12),
@@ -1390,11 +1375,11 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
             FilledButton.icon(
               onPressed: () => _connect(context),
               icon: const Icon(Icons.link_rounded),
-              label: const Text('Verbind Spotify'),
+              label: Text(context.l10n.settingsSpotifyConnect),
             ),
             TextButton(
               onPressed: () => setState(() => _editingCredentials = true),
-              child: const Text('Gegevens wijzigen'),
+              child: Text(context.l10n.settingsSpotifyEditData),
             ),
           ],
         ),
@@ -1473,7 +1458,7 @@ class _SpotifyConnectDialogState extends State<_SpotifyConnectDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Spotify verbinden'),
+      title: Text(context.l10n.settingsSpotifyConnectTitle),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -1488,7 +1473,7 @@ class _SpotifyConnectDialogState extends State<_SpotifyConnectDialog> {
             ),
             if (_waiting) ...[
               const SizedBox(height: 16),
-              const Center(
+              Center(
                 child: SizedBox(
                   width: 22,
                   height: 22,
@@ -1498,7 +1483,7 @@ class _SpotifyConnectDialogState extends State<_SpotifyConnectDialog> {
             ],
             const SizedBox(height: 12),
             _LabeledBox(
-              label: 'Callback-URL (als de pagina niet laadt)',
+              label: context.l10n.settingsSpotifyCallbackUrl,
               child: TextField(
               controller: _urlCtrl,
               enabled: !_busy,
@@ -1525,7 +1510,7 @@ class _SpotifyConnectDialogState extends State<_SpotifyConnectDialog> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('Gereed'),
+          child: Text(context.l10n.actionReady),
         ),
         FilledButton(
           onPressed: _busy ? null : _submit,
@@ -1535,7 +1520,7 @@ class _SpotifyConnectDialogState extends State<_SpotifyConnectDialog> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('URL versturen'),
+              : Text(context.l10n.settingsSpotifySendUrl),
         ),
       ],
     );
@@ -1570,7 +1555,7 @@ class _RedirectUriBox extends StatelessWidget {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: uri));
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Redirect URI gekopieerd')),
+                SnackBar(content: Text(context.l10n.settingsSpotifyUriCopied)),
               );
             },
           ),
@@ -1638,7 +1623,7 @@ class _SpotifyCredentialsFormState
           behavior: SnackBarBehavior.floating,
           backgroundColor: LuxeColors.danger,
           shape: const StadiumBorder(),
-          content: Text('Opslaan mislukt: $e'),
+          content: Text(context.l10n.commonSaveFailed('$e')),
         ),
       );
     } finally {
@@ -1661,12 +1646,12 @@ class _SpotifyCredentialsFormState
                 mode: LaunchMode.externalApplication,
               ),
               icon: const Icon(Icons.security_rounded),
-              label: const Text('Certificaat toestaan'),
+              label: Text(context.l10n.settingsSpotifyAllowCert),
             ),
           const SizedBox(height: 12),
         ],
         _LabeledBox(
-          label: 'Client ID',
+          label: context.l10n.settingsSpotifyClientId,
           child: TextField(
           controller: _idCtrl,
           decoration: _kSettingsBox,
@@ -1674,7 +1659,7 @@ class _SpotifyCredentialsFormState
         ),
         const SizedBox(height: 10),
         _LabeledBox(
-          label: 'Client Secret',
+          label: context.l10n.settingsSpotifyClientSecret,
           child: TextField(
           controller: _secretCtrl,
           obscureText: true,
@@ -1696,12 +1681,12 @@ class _SpotifyCredentialsFormState
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.save_rounded),
-              label: const Text('Opslaan'),
+              label: Text(context.l10n.actionSave),
             ),
             if (widget.onCancel != null)
               TextButton(
                 onPressed: _saving ? null : widget.onCancel,
-                child: const Text('Annuleren'),
+                child: Text(context.l10n.actionCancel),
               ),
           ],
         ),
@@ -1801,14 +1786,12 @@ class _ScheduleRow extends StatelessWidget {
             ),
             if (locked)
               LuxeInfoIconButton(
-                title: 'Weergave',
-                body:
-                    'Hier kun je alleen het tijdstip aanpassen. '
-                    'Naam en actie (licht of donker) staan vast.',
+                title: context.l10n.settingsAppearanceMenuTitle,
+                body: context.l10n.settingsThemeScheduleLockedInfo,
               ),
             if (onRun != null)
               IconButton(
-                tooltip: (canRun ?? canEdit) ? 'Nu uitvoeren' : 'Geen rechten',
+                tooltip: (canRun ?? canEdit) ? context.l10n.settingsRunNow : context.l10n.settingsNoPermission,
                 visualDensity: VisualDensity.compact,
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 padding: EdgeInsets.zero,
@@ -1996,8 +1979,8 @@ class _AppearanceSection extends ConsumerWidget {
     final mode = ref.watch(themeModeProvider);
     final showAuto = showThemeAutoSchedules(mode);
     final autoHint = showAuto
-        ? 'Auto wisselt volgens de licht- en donkertijden hieronder.'
-        : 'Licht of donker blijft vast tot je Auto kiest.';
+        ? context.l10n.settingsAppearanceAutoHintOn
+        : context.l10n.settingsAppearanceAutoHintOff;
     final themeSched = ref.watch(themeAutoScheduleProvider);
     final themeRows = showAuto ? themeSched.asSchedules() : const <Schedule>[];
     return Column(
@@ -2008,9 +1991,9 @@ class _AppearanceSection extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(22, 5, 22, 0),
             child: _SettingsSectionTitle(
               icon: Icons.palette_outlined,
-              title: 'WEERGAVE',
-              infoTitle: 'Weergave',
-              infoBody: 'Kies licht, donker of automatisch.\n\n$autoHint',
+              title: context.l10n.settingsAppearanceSection,
+              infoTitle: context.l10n.settingsAppearanceMenuTitle,
+              infoBody: context.l10n.settingsAppearanceInfo(autoHint),
             ),
           ),
           const SizedBox(height: 10),
@@ -2022,7 +2005,7 @@ class _AppearanceSection extends ConsumerWidget {
               Expanded(
                 child: _ThemeModeButton(
                   selected: mode == ThemeMode.light,
-                  label: 'Licht',
+                  label: context.l10n.settingsThemeLight,
                   icon: Icons.light_mode_outlined,
                   onTap: () => ref
                       .read(themeModeProvider.notifier)
@@ -2033,7 +2016,7 @@ class _AppearanceSection extends ConsumerWidget {
               Expanded(
                 child: _ThemeModeButton(
                   selected: mode == ThemeMode.dark,
-                  label: 'Donker',
+                  label: context.l10n.settingsThemeDark,
                   icon: Icons.dark_mode_outlined,
                   onTap: () => ref
                       .read(themeModeProvider.notifier)
@@ -2044,7 +2027,7 @@ class _AppearanceSection extends ConsumerWidget {
               Expanded(
                 child: _ThemeModeButton(
                   selected: mode == ThemeMode.system,
-                  label: 'Auto',
+                  label: context.l10n.settingsThemeAuto,
                   icon: Icons.brightness_auto_outlined,
                   onTap: () => ref
                       .read(themeModeProvider.notifier)
@@ -2054,6 +2037,7 @@ class _AppearanceSection extends ConsumerWidget {
             ],
           ),
         ),
+        const _LanguagePicker(),
         if (showAuto)
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 4, 22, 9),
@@ -2083,6 +2067,66 @@ class _AppearanceSection extends ConsumerWidget {
   }
 }
 
+class _LanguagePicker extends ConsumerWidget {
+  const _LanguagePicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final selected = ref.watch(appLocaleProvider);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 4, 22, 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingsSectionTitle(
+            icon: Icons.translate_outlined,
+            title: l10n.settingsLanguageTitle.toUpperCase(),
+            infoTitle: l10n.settingsLanguageTitle,
+            infoBody: l10n.settingsLanguageInfo,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _ThemeModeButton(
+                  selected: selected == null,
+                  label: l10n.settingsLanguageSystem,
+                  icon: Icons.language_outlined,
+                  onTap: () =>
+                      ref.read(appLocaleProvider.notifier).setLocale(null),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ThemeModeButton(
+                  selected: selected?.languageCode == 'nl',
+                  label: l10n.settingsLanguageDutch,
+                  icon: Icons.flag_outlined,
+                  onTap: () => ref
+                      .read(appLocaleProvider.notifier)
+                      .setLocale(const Locale('nl')),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _ThemeModeButton(
+                  selected: selected?.languageCode == 'en',
+                  label: l10n.settingsLanguageEnglish,
+                  icon: Icons.flag_outlined,
+                  onTap: () => ref
+                      .read(appLocaleProvider.notifier)
+                      .setLocale(const Locale('en')),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AlarmPanelVolumeSection extends ConsumerWidget {
   const _AlarmPanelVolumeSection();
 
@@ -2093,20 +2137,18 @@ class _AlarmPanelVolumeSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _SettingsSectionTitle(
+          _SettingsSectionTitle(
             icon: Icons.volume_up_outlined,
-            title: 'ALARM-PIEP',
-            infoTitle: 'Alarm-piep',
-            infoBody:
-                'Volume van inloop, uitloop en arm-tonen op dit paneel. '
-                'Per tablet in te stellen — handig zonder aparte sirene.',
+            title: context.l10n.settingsAlarmBeepSection,
+            infoTitle: context.l10n.settingsAlarmBeepInfoTitle,
+            infoBody: context.l10n.settingsAlarmBeepInfoBody,
           ),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Volume op dit scherm',
+                  context.l10n.settingsAlarmBeepVolume,
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
@@ -2251,8 +2293,8 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(err == null
-            ? 'Testbel verstuurd. Sluit de app om het belscherm te zien.'
-            : 'Testbel mislukt: $err'),
+            ? context.l10n.settingsDoorbellTestOk
+            : context.l10n.settingsDoorbellTestFail('$err')),
       ),
     );
   }
@@ -2269,20 +2311,19 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (widget.showTitle) ...[
-            const _SettingsSectionTitle(
+            _SettingsSectionTitle(
               icon: Icons.notifications_off_outlined,
-              title: 'DEURBEL',
-              infoTitle: 'Deurbel',
-              infoBody:
-                  'Stilzetten geldt voor dit account, op elk scherm waarop je bent ingelogd.',
+              title: context.l10n.settingsDoorbellSection,
+              infoTitle: context.l10n.settingsDoorbell,
+              infoBody: context.l10n.settingsDoorbellInfoBody,
             ),
             const SizedBox(height: 10),
           ],
           LuxeSwitchRow(
-            title: 'Deurbel stil',
+            title: context.l10n.settingsDoorbellSilent,
             subtitle: silent
                 ? _doorbellUntilLabel(until)
-                : 'Stil op elk scherm van dit account',
+                : context.l10n.settingsDoorbellSilentSubtitle,
             value: silent,
             onChanged: _busy
                 ? null
@@ -2315,7 +2356,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
               children: [
                 Expanded(
                   child: Text(
-                    'Volume op dit scherm',
+                    context.l10n.settingsAlarmBeepVolume,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
                 ),
@@ -2542,7 +2583,7 @@ class _KioskModeTile extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Kioskmodus',
+                  context.l10n.settingsKiosk,
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 1),
@@ -2562,10 +2603,9 @@ class _KioskModeTile extends ConsumerWidget {
               if (!next) {
                 final ok = await maybeConfirm(
                   context,
-                  const ConfirmPrompt(
-                    title: 'Kioskmodus uitzetten?',
-                    message:
-                        'Dit tablet kan dan weer de Android-home openen. Doorgaan?',
+                  ConfirmPrompt(
+                    title: context.l10n.settingsKioskDisableConfirm,
+                    message: context.l10n.settingsKioskDisableMessage,
                   ),
                 );
                 if (!ok) return;

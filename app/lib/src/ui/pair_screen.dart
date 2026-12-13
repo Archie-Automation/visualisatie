@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -131,22 +132,21 @@ class _PairScreenState extends ConsumerState<PairScreen> {
                         Text('ARCHIE OS',
                             style: Theme.of(context).textTheme.labelLarge),
                         const SizedBox(height: 14),
-                        Text('Apparaat koppelen',
+                        Text(context.l10n.pairTitle,
                             style: Theme.of(context).textTheme.displayMedium),
                         const SizedBox(height: 10),
                         Text(
-                          'Vraag op een ingelogd scherm (Instellingen → Apparaat '
-                          'koppelen) een code. Scan de QR of typ de code.',
+                          context.l10n.pairIntro,
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                         const SizedBox(height: 32),
                         if (showServer) ...[
-                          _field(_server, 'Server (thuis)',
+                          _field(_server, context.l10n.pairServerLabel,
                               hint: 'http://192.168.1.20:4000',
                               keyboardType: TextInputType.url),
                           const SizedBox(height: 18),
                         ],
-                        _field(_input, 'Koppelcode of link',
+                        _field(_input, context.l10n.pairCodeOrLink,
                             hint: 'ABCD-2345',
                             autofocus: widget.code == null),
                         const SizedBox(height: 32),
@@ -167,7 +167,7 @@ class _PairScreenState extends ConsumerState<PairScreen> {
                                       strokeWidth: 2, color: LuxeColors.onInk),
                                 )
                               : Text(
-                                  'Koppelen',
+                                  context.l10n.pairSubmit,
                                   style: TextStyle(
                                     letterSpacing: 0.6,
                                     fontWeight: FontWeight.w600,
@@ -179,7 +179,7 @@ class _PairScreenState extends ConsumerState<PairScreen> {
                         const SizedBox(height: 14),
                         TextButton(
                           onPressed: _busy ? null : () => context.go('/login'),
-                          child: Text('Inloggen met wachtwoord',
+                          child: Text(context.l10n.pairLoginWithPassword,
                               style: TextStyle(color: LuxeColors.inkSoft)),
                         ),
                         if (_err != null) ...[

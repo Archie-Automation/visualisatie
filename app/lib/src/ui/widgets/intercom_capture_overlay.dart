@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../tr.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -61,9 +63,9 @@ class _IntercomCaptureScopeState extends ConsumerState<IntercomCaptureScope> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           behavior: SnackBarBehavior.floating,
-          content: Text('Foto maken mislukt.'),
+          content: Text(tr(context, 'Foto maken mislukt.')),
         ),
       );
     } finally {
@@ -123,7 +125,7 @@ Future<void> _deleteCapture(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Annuleren'),
+          child: Text(context.l10n.actionCancel),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
@@ -143,9 +145,9 @@ Future<void> _deleteCapture(
   } catch (_) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text('Foto wissen mislukt.'),
+        content: Text(tr(context, 'Foto wissen mislukt.')),
       ),
     );
   }

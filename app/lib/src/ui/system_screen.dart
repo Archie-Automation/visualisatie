@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -108,7 +110,7 @@ class _InvalidBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FunctionScreenHeader(onBack: onBack, title: 'Pagina niet gevonden'),
+        FunctionScreenHeader(onBack: onBack, title: context.l10n.systemPageNotFound),
         Expanded(
           child: Center(
             child: Text(
@@ -178,10 +180,12 @@ class _SystemDevicesBody extends ConsumerWidget {
   final VoidCallback onBack;
 
   String _headerSubtitle(
+    BuildContext context,
     WidgetRef ref,
     List<Device> visible, {
     List<SatelZone> satelZones = const [],
   }) {
+    final l10n = context.l10n;
     if (slug == 'meldingen') {
       var items = 0;
       var active = 0;
@@ -193,22 +197,24 @@ class _SystemDevicesBody extends ConsumerWidget {
       }
       items += satelZones.length;
       active += satelZones.where((z) => z.violated).length;
-      if (items == 0) return 'Geen meldingen geconfigureerd';
+      if (items == 0) return l10n.systemNoNotificationsConfigured;
       if (active > 0) {
         return active == 1
-            ? '1 actief · $items geconfigureerd'
-            : '$active actief · $items geconfigureerd';
+            ? l10n.systemOneActiveConfigured(items)
+            : l10n.systemNActiveConfigured(active, items);
       }
-      return items == 1 ? '1 melding' : '$items meldingen';
+      return items == 1
+          ? l10n.systemOneNotification
+          : l10n.systemNNotifications(items);
     }
     final n = visible.length;
     if (activeOnly) {
-      if (n == 0) return 'Niets aan';
-      if (n == 1) return '1 apparaat aan';
-      return '$n apparaten aan';
+      if (n == 0) return l10n.systemNothingOn;
+      if (n == 1) return l10n.systemOneDeviceOn;
+      return l10n.systemNDevicesOn(n);
     }
-    if (n == 1) return '1 apparaat';
-    return '$n apparaten';
+    if (n == 1) return l10n.systemOneDevice;
+    return l10n.systemNDevices(n);
   }
 
   @override
@@ -252,7 +258,7 @@ class _SystemDevicesBody extends ConsumerWidget {
           FunctionScreenHeader(
             onBack: onBack,
             title: title,
-            subtitle: _headerSubtitle(ref, visible, satelZones: satelZones),
+            subtitle: _headerSubtitle(context, ref, visible, satelZones: satelZones),
           ),
           Expanded(
             child: empty
@@ -260,7 +266,7 @@ class _SystemDevicesBody extends ConsumerWidget {
                     child: Text(
                       activeOnly
                           ? 'Niets staat aan.'
-                          : 'Geen apparaten in dit systeem.',
+                          : context.l10n.systemNoDevicesInSystem,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                             color: LuxeColors.inkSoft,
                           ),
@@ -447,8 +453,8 @@ class _FavorietenBody extends ConsumerWidget {
         children: [
           FunctionScreenHeader(
             onBack: onBack,
-            title: 'Favorieten',
-            subtitle: 'Snelkoppelingen en apparaten',
+            title: context.l10n.systemFavorites,
+            subtitle: context.l10n.systemFavoritesSubtitle,
           ),
           Expanded(
             child: ListView(
@@ -482,7 +488,7 @@ class _FavorietenBody extends ConsumerWidget {
                     padding: const EdgeInsets.only(top: 48),
                     child: Center(
                       child: Text(
-                        'Nog geen favorieten.\nSter een apparaat of functiegroep in een kamer.',
+                        context.l10n.systemNoFavoritesHint,
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                               color: LuxeColors.inkSoft,
@@ -520,16 +526,16 @@ class _GrafiekenBody extends ConsumerWidget {
         children: [
           FunctionScreenHeader(
             onBack: onBack,
-            title: 'Grafieken',
+            title: context.l10n.dashCharts,
             subtitle: custom.isEmpty
-                ? 'Geen grafieken'
+                ? context.l10n.dashNoCharts
                 : (custom.length == 1
                     ? '1 grafiek'
                     : '${custom.length} grafieken'),
           ),
           Expanded(
             child: logsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(
                 child: Text(
                   'Kan grafieken niet laden.',
@@ -542,7 +548,7 @@ class _GrafiekenBody extends ConsumerWidget {
                 if (custom.isEmpty) {
                   return Center(
                     child: Text(
-                      'Nog geen grafieken voor dit account.',
+                      context.l10n.dashNoChartsYet,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                             color: LuxeColors.inkSoft,
                           ),

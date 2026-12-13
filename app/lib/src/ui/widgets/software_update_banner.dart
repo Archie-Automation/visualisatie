@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -96,7 +97,7 @@ class _SoftwareUpdateBannerState extends ConsumerState<SoftwareUpdateBanner> {
               (ver.isEmpty
                   ? 'Nieuwe software. Eén tik werkt de server bij.'
                   : 'Nieuwe software ($ver). Eén tik werkt de server bij.'),
-          actionLabel: 'Bijwerken',
+          actionLabel: context.l10n.bannerUpdateAction,
           onAction: () => ref
               .read(softwareUpdateControllerProvider.notifier)
               .updateServerThenApp(),

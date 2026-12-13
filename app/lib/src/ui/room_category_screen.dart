@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -144,7 +145,7 @@ class _InvalidCategoryBody extends StatelessWidget {
       children: [
         FunctionScreenHeader(
           onBack: onBack,
-          title: 'Pagina niet gevonden',
+          title: tr(context, 'Pagina niet gevonden'),
         ),
         Expanded(
           child: Center(

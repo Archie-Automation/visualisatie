@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -38,7 +40,7 @@ class RoomScreen extends ConsumerWidget {
                 Icon(Icons.error_outline_rounded,
                     size: 40, color: LuxeColors.inkSoft),
                 const SizedBox(height: 12),
-                Text('Kan kamer niet laden',
+                Text(tr(context, 'Kan kamer niet laden'),
                     style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 16),
                 FilledButton.icon(
@@ -121,7 +123,7 @@ class RoomScreen extends ConsumerWidget {
                 children: [
                   Padding(
                     padding: EdgeInsets.fromLTRB(hp, 0, hp, 12),
-                    child: Text('SCENES',
+                    child: Text(context.l10n.roomScenes,
                         style: Theme.of(context).textTheme.labelLarge),
                   ),
                   SceneStrip(

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import 'heater_icon.dart';
 
-/// Named icon → Material/custom icon. The keys are stored verbatim in house.json
-/// so this needs to stay stable – add but avoid renaming.
+/// Named icon → Material (of Font Awesome waar Material ontbreekt).
+/// Keys worden letterlijk in house.json opgeslagen — toevoegen mag, hernoemen niet.
 IconData sceneIconFor(String? name) => switch (name) {
       'door' => Icons.door_front_door_outlined,
       'moon' => Icons.nights_stay_outlined,
@@ -29,8 +30,8 @@ IconData sceneIconFor(String? name) => switch (name) {
       'dinner' => Icons.restaurant_outlined,
       'coffee' => Icons.coffee_outlined,
       'music' => Icons.music_note_outlined,
-      'guitar' || 'gitaar' => Icons.audiotrack_outlined,
-      // Zelfde Material-outline taal als de rest van de palette (geen custom painters).
+      // Material heeft geen gitaar; Font Awesome wel (geen CustomPaint).
+      'guitar' || 'gitaar' => FontAwesomeIcons.guitar.data,
       'present' || 'aanwezig' => Icons.person_outline,
       'away' || 'afwezig' => Icons.person_off_outlined,
       'garden_light' || 'tuinverlichting' => Icons.light_outlined,

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../tr.dart';
+import '../../l10n_ext.dart';
 
 import '../../rgb_color_favorites.dart';
 import '../../theme.dart';
@@ -69,12 +71,12 @@ class _RgbFavoriteColorsSheetState extends State<RgbFavoriteColorsSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: LuxeColors.cream,
-        title: const Text('Kleur verwijderen?'),
-        content: const Text('Deze favoriet verdwijnt van dit toestel.'),
+        title: Text(tr(context, 'Kleur verwijderen?')),
+        content: Text(tr(context, 'Deze favoriet verdwijnt van dit toestel.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(context.l10n.actionCancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -123,7 +125,7 @@ class _RgbFavoriteColorsSheetState extends State<RgbFavoriteColorsSheet> {
               ),
               const SizedBox(height: 16),
               if (!_ready)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Center(
                     child: SizedBox(
@@ -172,7 +174,7 @@ class _RgbFavoriteColorsSheetState extends State<RgbFavoriteColorsSheet> {
               FilledButton.icon(
                 onPressed: _ready ? _save : null,
                 icon: const Icon(Icons.add),
-                label: const Text('Huidige kleur opslaan'),
+                label: Text(tr(context, 'Huidige kleur opslaan')),
               ),
             ],
           ),

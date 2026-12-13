@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
@@ -274,14 +275,14 @@ class _VoipSipAccountFieldsState extends State<VoipSipAccountFields> {
             ));
           },
           icon: const Icon(Icons.copy, size: 16),
-          label: const Text('Kopieer inlog'),
+          label: Text(tr(context, 'Kopieer inlog')),
         ),
         TextButton(
           onPressed: () {
             widget.ep['password'] = randomVoipPassword();
             widget.onChanged();
           },
-          child: const Text('Nieuw wachtwoord'),
+          child: Text(tr(context, 'Nieuw wachtwoord')),
         ),
       ],
     );
@@ -557,7 +558,7 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
           ),
         ),
         LuxeSwitchRow(
-          title: 'Deurbel-oproepen naar tablets en telefoons',
+          title: tr(context, 'Deurbel-oproepen naar tablets en telefoons'),
           infoTitle: 'Oproepen',
           infoBody: enabled
               ? 'Aan: toestellen in een belgroep gaan over bij aanbellen.'
@@ -583,7 +584,7 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
             runSpacing: 8,
             children: [
               LuxePrimaryButton(
-                label: ami ? 'Server bereikbaar' : 'Verbinding controleren',
+                label: ami ? 'Server bereikbaar' : tr(context, 'Verbinding controleren'),
                 icon: Icons.refresh,
                 onPressed: _refreshStatus,
               ),
@@ -593,7 +594,7 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
                   _syncHostFromStatus(force: true);
                 },
                 icon: const Icon(Icons.wifi_find, size: 18),
-                label: const Text('Opnieuw detecteren'),
+                label: Text(tr(context, 'Opnieuw detecteren')),
               ),
             ],
           ),

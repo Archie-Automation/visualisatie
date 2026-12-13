@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api.dart';
@@ -30,7 +31,7 @@ class _AdminFullRestartCardState extends ConsumerState<AdminFullRestartCard> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(context.l10n.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),

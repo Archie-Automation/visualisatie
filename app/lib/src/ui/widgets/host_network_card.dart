@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../tr.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
@@ -135,7 +137,7 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(context.l10n.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -201,7 +203,7 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Open het nieuwe adres'),
+          title: Text(tr(context, 'Open het nieuwe adres')),
           content: Text(
             'Deze pagina valt zo weg. Open $next binnen 2 minuten. '
             'Doe je dat niet, dan gaat het vorige adres terug.',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 
 import '../theme.dart';
 import '../ui/widgets/confirm_dialog.dart';

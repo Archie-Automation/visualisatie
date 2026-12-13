@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../tr.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../android_apk_updater.dart';
@@ -117,7 +119,7 @@ class _SoftwareUpdateDialog extends ConsumerWidget {
                   'Wil je de app nu bijwerken?',
         if (s.error == null && offer.server)
           '${offer.serverVersion.isEmpty ? 'Er is nieuwe serversoftware.' : 'Er is nieuwe serversoftware (${offer.serverVersion}).'} '
-              'Bijwerken duurt meestal 1–3 minuten.'
+              '${context.l10n.bannerUpdateDuration}'
               '${offer.appWaitsForServer ? ' De app volgt daarna.' : ''}',
         if (s.error == null && !offer.any) 'Alles is bijgewerkt.',
       ];
@@ -145,7 +147,7 @@ class _SoftwareUpdateDialog extends ConsumerWidget {
               if (offer.server)
                 TextButton(
                   onPressed: () => run(ctrl.updateServerThenApp),
-                  child: const Text('Server bijwerken'),
+                  child: Text(tr(context, 'Server bijwerken')),
                 ),
               if (offer.app)
                 FilledButton(

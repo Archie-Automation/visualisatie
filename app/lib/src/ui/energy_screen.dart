@@ -1,5 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -30,7 +32,7 @@ class EnergyScreen extends ConsumerWidget {
           children: [
             FunctionScreenHeader(
               onBack: () => appBack(context),
-              title: 'Energie',
+              title: context.l10n.energyTitle,
               subtitle: 'Live',
             ),
             Expanded(
@@ -67,7 +69,7 @@ class EnergyScreen extends ConsumerWidget {
                       _PowerBlock(snap: snap),
                     if (snap.hasToday) ...[
                       const SizedBox(height: 22),
-                      const _SectionLabel('Vandaag'),
+                      _SectionLabel(context.l10n.energyToday),
                       if (snap.todayImportPartial ||
                           snap.todayExportPartial ||
                           snap.todaySolarPartial ||

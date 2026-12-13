@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:uuid/uuid.dart';
 
 import '../ui/widgets/function_screen_header.dart';
@@ -365,7 +366,7 @@ class _LutronZoneImportPageState extends State<_LutronZoneImportPage> {
           children: [
             FunctionScreenHeader(
               onBack: () => Navigator.pop(context),
-              title: 'Zones in het huis zetten',
+              title: tr(context, 'Zones in het huis zetten'),
               subtitle: 'Lutron',
               horizontalInset: LuxeListCard.hPad,
             ),
@@ -375,7 +376,7 @@ class _LutronZoneImportPageState extends State<_LutronZoneImportPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_floors.isEmpty)
-                    const Text('Maak eerst een verdieping.')
+                    Text(tr(context, 'Maak eerst een verdieping.'))
                   else
                     DropdownButtonFormField<int>(
                       initialValue: _floorIndex,

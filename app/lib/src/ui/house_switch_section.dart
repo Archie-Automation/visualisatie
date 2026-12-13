@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -71,7 +72,7 @@ class _HouseSwitchSectionState extends ConsumerState<HouseSwitchSection> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Woning verwijderen'),
+        title: Text(tr(context, 'Woning verwijderen')),
         content: Text(
           '${house.label} verdwijnt van deze telefoon. '
           'Het huis zelf blijft op de server staan.',

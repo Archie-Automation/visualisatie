@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 
 /// A single KNX group address from an imported export (address + name + DPT).
 class KnxGaEntry {
@@ -142,7 +143,7 @@ class _GaSearchDialogState extends State<_GaSearchDialog> {
                 child: Builder(builder: (ctx) {
                   final list = _filtered(all);
                   if (list.isEmpty) {
-                    return const Center(child: Text('Geen resultaten.'));
+                    return Center(child: Text('Geen resultaten.'));
                   }
                   return ListView.separated(
                     itemCount: list.length,

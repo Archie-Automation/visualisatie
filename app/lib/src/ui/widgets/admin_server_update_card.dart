@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../tr.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -34,7 +36,7 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Server bijwerken?'),
+        title: Text(tr(context, 'Server bijwerken?')),
         content: const Text(
           'De server haalt de nieuwste software op en installeert die opnieuw. '
           'Meestal 1–3 minuten. Het huis blijft werken tot een korte herstart aan het eind. '
@@ -43,7 +45,7 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(context.l10n.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),

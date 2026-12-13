@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import 'campfire_icon.dart';
 import 'pool_icons.dart';
@@ -108,12 +109,17 @@ Widget? iconWidgetForData(
   required double size,
   required Color color,
 }) {
+  if (icon == null) return null;
   if (icon == heaterIconData) return HeaterIcon(size: size, color: color);
   if (icon == campfireIconData) {
     return CampfireIcon(size: size, color: color, animate: false);
   }
   if (icon == poolCoverIconData) return PoolCoverIcon(size: size, color: color);
   if (icon == jetstreamIconData) return JetstreamIcon(size: size, color: color);
+  // Font Awesome: niet via [Icon] (clipping); [FaIcon] houdt de echte breedte.
+  if (icon.fontPackage == 'font_awesome_flutter') {
+    return FaIcon(FaIconData(icon), size: size * 0.88, color: color);
+  }
   return null;
 }
 

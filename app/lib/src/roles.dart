@@ -1,3 +1,5 @@
+import 'package:archie_os/l10n/app_localizations.dart';
+
 /// Canonical app roles. Stored `admin` is treated as installer.
 enum AppRole { installer, superuser, user }
 
@@ -19,14 +21,14 @@ bool isStaffRole(String? role) {
   return n == AppRole.installer || n == AppRole.superuser;
 }
 
-String roleLabel(String? role) {
+String roleLabel(String? role, [AppLocalizations? l10n]) {
   switch (normalizeRole(role)) {
     case AppRole.installer:
-      return 'Installer';
+      return l10n?.roleInstaller ?? 'Installer';
     case AppRole.superuser:
-      return 'Super user';
+      return l10n?.roleSuperUser ?? 'Super user';
     case AppRole.user:
-      return 'Gebruiker';
+      return l10n?.roleUser ?? 'Gebruiker';
   }
 }
 
@@ -86,7 +88,24 @@ String functionSlugForDeviceType(String type) {
   }
 }
 
-String houseFunctionLabel(String slug) {
+String houseFunctionLabel(String slug, [AppLocalizations? l10n]) {
+  if (l10n != null) {
+    return switch (slug) {
+      'verlichting' => l10n.fnLighting,
+      'schakelen' => l10n.fnSwitching,
+      'klimaat' => l10n.fnClimate,
+      'zonwering' => l10n.fnShading,
+      'ventilatie' => l10n.fnVentilation,
+      'openhaard' => l10n.fnFireplace,
+      'cameras' => l10n.fnCameras,
+      'intercom' => l10n.fnIntercom,
+      'audio' => l10n.fnAudio,
+      'meldingen' => l10n.fnNotifications,
+      'diverse' => l10n.fnMisc,
+      'alarm' => l10n.fnAlarm,
+      _ => slug,
+    };
+  }
   for (final f in kHouseFunctionDefs) {
     if (f.slug == slug) return f.label;
   }

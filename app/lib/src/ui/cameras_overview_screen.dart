@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -125,10 +126,10 @@ class _CamerasOverviewScreenState extends ConsumerState<CamerasOverviewScreen> {
                 children: [
                   FunctionScreenHeader(
                     onBack: () => appBack(context),
-                    title: "Camera's",
+                    title: context.l10n.camerasTitle,
                   ),
-                  const Expanded(
-                    child: Center(child: Text("Geen camera's in dit project.")),
+                  Expanded(
+                    child: Center(child: Text(context.l10n.camerasEmpty)),
                   ),
                 ],
               ),

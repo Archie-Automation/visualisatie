@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -146,7 +147,7 @@ class _RemoteEnrollCardState extends ConsumerState<RemoteEnrollCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Remote verbinding', style: Theme.of(context).textTheme.titleSmall),
+          Text(tr(context, 'Remote verbinding'), style: Theme.of(context).textTheme.titleSmall),
           if (linked != null) ...[
             const SizedBox(height: 6),
             Text(

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api.dart';
+import '../../l10n_ext.dart';
 
 /// Blijft staan zolang de huisserver niet bereikbaar is. De bus zelf
 /// probeert op de achtergrond opnieuw te verbinden.
@@ -39,7 +40,7 @@ class ServerLinkBanner extends ConsumerWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Geen verbinding met de server. Opnieuw verbinden…',
+                    context.l10n.bannerNoServer,
                     style: TextStyle(
                       color: fg,
                       fontSize: 15,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -105,15 +106,12 @@ class _FirstPasswordFormState extends State<FirstPasswordForm> {
             Text('ARCHIE OS', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 14),
             Text(
-              'Kies een wachtwoord',
+              context.l10n.passwordChooseTitle,
               style: Theme.of(context).textTheme.displayMedium,
             ),
             const SizedBox(height: 10),
             Text(
-              'Dit is de eerste keer. Het meegeleverde wachtwoord werkt daarna niet meer. '
-              'Kies minstens 8 tekens. Bewaar het. Een ander beheeraccount kan het '
-              'later wijzigen. Lukt dat niet, dan zet je het op de NUC met '
-              'docker/wachtwoord.sh.',
+              context.l10n.passwordChooseBody,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 36),
@@ -121,7 +119,7 @@ class _FirstPasswordFormState extends State<FirstPasswordForm> {
               controller: _pass,
               obscureText: true,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'Nieuw wachtwoord'),
+              decoration: InputDecoration(labelText: context.l10n.passwordNew),
               onSubmitted: (_) {
                 if (!_busy) _submit();
               },
@@ -130,7 +128,7 @@ class _FirstPasswordFormState extends State<FirstPasswordForm> {
             TextField(
               controller: _again,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Herhaal wachtwoord'),
+              decoration: InputDecoration(labelText: context.l10n.passwordRepeat),
               onSubmitted: (_) {
                 if (!_busy) _submit();
               },
@@ -154,9 +152,9 @@ class _FirstPasswordFormState extends State<FirstPasswordForm> {
                         color: LuxeColors.onInk,
                       ),
                     )
-                  : const Text(
-                      'Opslaan',
-                      style: TextStyle(
+                  : Text(
+                      context.l10n.actionSave,
+                      style: const TextStyle(
                         letterSpacing: 0.6,
                         fontWeight: FontWeight.w600,
                         fontSize: 14,

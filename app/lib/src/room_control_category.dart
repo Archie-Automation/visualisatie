@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tr.dart';
 
 import 'models.dart';
 import 'ui/widgets/campfire_icon.dart';
@@ -202,9 +203,11 @@ const Map<String, IconData> kUniversalIconMap = {
   'projector': Icons.video_call_outlined,
   'screen': Icons.desktop_windows_outlined,
   'music': Icons.music_note_outlined,
-  // Material heeft geen gitaar; audiotrack_outlined = zelfde outline-taal.
-  'guitar': Icons.audiotrack_outlined,
-  'gitaar': Icons.audiotrack_outlined,
+  // Material heeft geen gitaar; Font Awesome solid (geen CustomPaint).
+  'guitar': IconData(0xf7a6,
+      fontFamily: 'FontAwesomeSolid', fontPackage: 'font_awesome_flutter'),
+  'gitaar': IconData(0xf7a6,
+      fontFamily: 'FontAwesomeSolid', fontPackage: 'font_awesome_flutter'),
   'mic': Icons.mic_outlined,
 
   // ── Netwerk & ICT ─────────────────────────────────────────────────────────

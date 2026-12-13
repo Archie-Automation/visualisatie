@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
@@ -270,13 +271,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         const SizedBox(height: 16),
                         _serverField(
                           _server,
-                          label: 'Server (thuis)',
+                          label: tr(context, 'Server (thuis)'),
                           hint: 'http://192.168.1.20:4000',
                         ),
                         const SizedBox(height: 12),
                         _serverField(
                           _remote,
-                          label: 'Adres buitenshuis (optioneel)',
+                          label: tr(context, 'Adres buitenshuis (optioneel)'),
                           hint: 'https://huis.archiecloud.nl',
                         ),
                       ],

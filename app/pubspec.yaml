@@ -1,7 +1,7 @@
 name: archie_os
 description: Archie Home — client-app voor Archie OS.
 publish_to: "none"
-version: 0.2.0+563
+version: 0.2.0+564
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -38,7 +38,7 @@ dependencies:
   web: ^1.1.1
   flutter_local_notifications: ^23.0.3
   flutter_secure_storage: ^11.2.0
-
+  font_awesome_flutter: ^11.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

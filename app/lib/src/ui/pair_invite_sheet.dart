@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -91,7 +92,7 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kon geen app openen; gebruik Kopiëren.')),
+        SnackBar(content: Text(context.l10n.inviteOpenAppFailed)),
       );
     }
   }
@@ -129,18 +130,13 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text('Uitnodiging voor ${widget.label}',
+                      child: Text(context.l10n.inviteFor(widget.label),
                           style: t.titleLarge),
                     ),
                     const SizedBox(width: 4),
-                    const LuxeInfoIconButton(
-                      title: 'Uitnodigen',
-                      body: 'Stuur de link naar die persoon. Tikken opent de app '
-                          'of browser en logt in op hun account, thuis en onderweg. '
-                          'Staat diegene naast je, laat dan de QR scannen.\n\n'
-                          'Geldig 48 uur, eenmalig. Een nieuwe uitnodiging trekt '
-                          'de vorige in. Alleen eigenaar of installer — ook vanaf '
-                          'een wandpaneel.',
+                    LuxeInfoIconButton(
+                      title: context.l10n.inviteTitle,
+                      body: context.l10n.inviteInfoBodyFull,
                     ),
                     IconButton(
                       onPressed: () => Navigator.of(context).maybePop(),
@@ -159,7 +155,7 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                 if (_err != null) ...[
                   Text(_err!, style: TextStyle(color: LuxeColors.danger)),
                   const SizedBox(height: 10),
-                  OutlinedButton(onPressed: _create, child: const Text('Opnieuw')),
+                  OutlinedButton(onPressed: _create, child: Text(context.l10n.inviteAgain)),
                 ],
                 if (p != null) ...[
                   Wrap(
@@ -174,7 +170,7 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                         ),
                         onPressed: () => _open(_smsUri(_message(p))),
                         icon: const Icon(Icons.sms_outlined, size: 18),
-                        label: const Text('Sms'),
+                        label: Text(context.l10n.inviteSms),
                       ),
                       FilledButton.icon(
                         style: FilledButton.styleFrom(
@@ -185,7 +181,7 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                         onPressed: () => _open(Uri.parse(
                             'https://wa.me/?text=${Uri.encodeComponent(_message(p))}')),
                         icon: const Icon(Icons.chat_outlined, size: 18),
-                        label: const Text('WhatsApp'),
+                        label: Text(context.l10n.inviteWhatsApp),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => _open(Uri(
@@ -194,18 +190,18 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                               '&body=${Uri.encodeComponent(_message(p))}',
                         )),
                         icon: const Icon(Icons.mail_outline, size: 18),
-                        label: const Text('E-mail'),
+                        label: Text(context.l10n.inviteEmail),
                       ),
                       OutlinedButton.icon(
                         onPressed: () async {
                           await Clipboard.setData(ClipboardData(text: _message(p)));
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Bericht gekopieerd')),
+                            SnackBar(content: Text(context.l10n.inviteCopied)),
                           );
                         },
                         icon: const Icon(Icons.copy_outlined, size: 18),
-                        label: const Text('Kopiëren'),
+                        label: Text(context.l10n.inviteCopy),
                       ),
                     ],
                   ),

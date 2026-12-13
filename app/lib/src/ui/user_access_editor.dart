@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import '../l10n_ext.dart';
 
 import '../models.dart';
 import '../roles.dart';
@@ -424,7 +426,7 @@ class UserAccessEditor extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text('Zichtbaar in de app', style: Theme.of(context).textTheme.titleMedium),
+        Text(tr(context, 'Zichtbaar in de app'), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
           'Vink uit wat deze gebruiker niet mag zien. '
@@ -478,7 +480,7 @@ class UserAccessEditor extends StatelessWidget {
                               _setIds(r.devices.map((d) => d.id), on),
                           children: [
                             for (final e in _groupByFunction(r.devices).entries)
-                              _functionBranch(e.key, e.value, granted),
+                              _functionBranch(context, e.key, e.value, granted),
                           ],
                         ),
                   ],
@@ -535,11 +537,11 @@ class UserAccessEditor extends StatelessWidget {
                 },
                 children: [
                   if (extras.cameras.isNotEmpty)
-                    _functionBranch('cameras', extras.cameras, granted),
+                    _functionBranch(context, 'cameras', extras.cameras, granted),
                   if (extras.intercoms.isNotEmpty)
-                    _functionBranch('intercom', extras.intercoms, granted),
+                    _functionBranch(context, 'intercom', extras.intercoms, granted),
                   for (final e in _groupByFunction(extras.globalDevices).entries)
-                    _functionBranch(e.key, e.value, granted),
+                    _functionBranch(context, e.key, e.value, granted),
                   if (extras.hasAlarm)
                     _AclLeaf(
                       title: 'Alarm',
@@ -555,12 +557,13 @@ class UserAccessEditor extends StatelessWidget {
   }
 
   Widget _functionBranch(
+    BuildContext context,
     String slug,
     List<AclNavDevice> devices,
     Set<String> granted,
   ) {
     return _AclNode(
-      title: houseFunctionLabel(slug),
+      title: houseFunctionLabel(slug, context.l10n),
       value: _tri(devices.map((d) => d.id), granted),
       onChanged: (on) => _setIds(devices.map((d) => d.id), on),
       children: [

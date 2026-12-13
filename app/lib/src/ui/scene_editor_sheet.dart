@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -291,7 +293,7 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
         backgroundColor: LuxeColors.danger,
         behavior: SnackBarBehavior.floating,
         shape: const StadiumBorder(),
-        content: Text('Opslaan mislukt: $err'),
+        content: Text(context.l10n.commonSaveFailed('$err')),
       ),
     );
   }
@@ -428,7 +430,7 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
           child: Column(
             children: [
               _SettingRow(
-                title: 'Naam',
+                title: context.l10n.sceneEditorName,
                 subtitle: _draft.name.trim().isEmpty
                     ? 'Geen naam'
                     : _draft.name.trim(),
@@ -437,7 +439,7 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
               ),
               Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
               _SettingRow(
-                title: 'Icoon',
+                title: context.l10n.sceneEditorIcon,
                 subtitle: _draft.icon == null || _draft.icon!.isEmpty
                     ? 'Geen icoon'
                     : 'Gekozen',
@@ -451,7 +453,7 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
               ),
               Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
               _SettingRow(
-                title: 'Apparaten',
+                title: context.l10n.sceneEditorDevices,
                 subtitle: n == 0
                     ? 'Geen apparaten'
                     : (n == 1 ? '1 apparaat' : '$n apparaten'),
@@ -470,15 +472,13 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(8, 0, 8, 4),
-                  child: Text('Gebouwen'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                  child: Text(context.l10n.sceneBuildings),
                 ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(8, 0, 8, 4),
-                  child: Text(
-                    'De scene verschijnt in elk aangevinkt gebouw.',
-                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                  child: Text(context.l10n.sceneBuildingsHint),
                 ),
                 for (final b in widget.config.buildings)
                   CheckboxListTile(
@@ -543,11 +543,11 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('APPARATEN IN DEZE SCENE', style: _kSectionStyle),
+              Text(context.l10n.sceneDevicesInScene, style: _kSectionStyle),
               if (_draft.entries.isNotEmpty)
                 TextButton.icon(
                   icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('Huidige stand'),
+                  label: Text(context.l10n.sceneCurrentState),
                   onPressed: () {
                     setState(() {
                       for (int i = 0; i < _draft.entries.length; i++) {
@@ -561,12 +561,12 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
         else
           Row(
             children: [
-              Text('APPARATEN IN DEZE SCENE', style: _kSectionStyle),
+              Text(context.l10n.sceneDevicesInScene, style: _kSectionStyle),
               const Spacer(),
               if (_draft.entries.isNotEmpty)
                 TextButton.icon(
                   icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('Huidige stand'),
+                  label: Text(context.l10n.sceneCurrentState),
                   onPressed: () {
                     setState(() {
                       for (int i = 0; i < _draft.entries.length; i++) {
@@ -611,16 +611,16 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
   Widget _footer() {
     if (_pane != _EditPane.overview) {
       return _footerButtons(
-        cancelLabel: 'Annuleren',
+        cancelLabel: context.l10n.actionCancel,
         onCancel: _saving ? null : () => _leavePane(revert: true),
-        saveLabel: 'Opslaan',
+        saveLabel: context.l10n.actionSave,
         onSave: _saving ? null : _savePane,
       );
     }
     return _footerButtons(
-      cancelLabel: 'Annuleren',
+      cancelLabel: context.l10n.actionCancel,
       onCancel: _saving ? null : () => Navigator.of(context).pop(),
-      saveLabel: 'Scene opslaan',
+      saveLabel: context.l10n.sceneEditorSave,
       onSave: (_saving || !_readyToSave) ? null : _save,
     );
   }
@@ -770,7 +770,7 @@ class _EntryCard extends StatelessWidget {
         onChanged: (ms) => onChanged(entry.withDelayMs(ms)),
       ),
       IconButton(
-        tooltip: 'Huidige stand overnemen',
+        tooltip: tr(context, 'Huidige stand overnemen'),
         icon: Icon(Icons.download_rounded, size: 20, color: LuxeColors.inkSoft),
         visualDensity: VisualDensity.compact,
         onPressed: onSnapshot,
@@ -890,7 +890,7 @@ class _EmptyHint extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Nog geen apparaten',
+          Text(context.l10n.sceneNoDevicesYet,
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 6),
           Text(
@@ -903,7 +903,7 @@ class _EmptyHint extends StatelessWidget {
           FilledButton.icon(
             onPressed: onAdd,
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Apparaten toevoegen'),
+            label: Text(context.l10n.sceneAddDevices),
             style: FilledButton.styleFrom(
               backgroundColor: LuxeColors.ink,
               foregroundColor: LuxeColors.onInk,
@@ -947,7 +947,7 @@ class _NameFieldState extends State<_NameField> {
       controller: _ctl,
       textCapitalization: TextCapitalization.words,
       decoration: InputDecoration(
-        hintText: 'Naam van de scene',
+        hintText: tr(context, 'Naam van de scene'),
         floatingLabelBehavior: FloatingLabelBehavior.never,
         filled: true,
         fillColor: LuxeColors.surface.withValues(alpha: 0.8),

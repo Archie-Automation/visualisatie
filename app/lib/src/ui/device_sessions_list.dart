@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -94,7 +95,7 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
       if (!mounted) return;
       if (!done) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Afmelden mislukt')),
+          SnackBar(content: Text('Afmelden mislukt')),
         );
         return;
       }
@@ -182,7 +183,7 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
             ],
           ),
         if (_loading && items == null)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Center(
               child: SizedBox(

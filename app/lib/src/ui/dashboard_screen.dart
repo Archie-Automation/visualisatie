@@ -3,6 +3,10 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import 'package:archie_os/l10n/app_localizations.dart';
+import '../l10n_ext.dart';
+import 'builtin_labels.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -109,7 +113,7 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                       onPressed: () => ref.invalidate(configProvider),
                       icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Opnieuw proberen'),
+                      label: Text(tr(context, 'Opnieuw proberen')),
                     ),
                   ],
                 ),
@@ -489,8 +493,8 @@ class _DashboardBodyState extends ConsumerState<_DashboardBody>
           scrollController: _systemScroll,
         )),
         if (showBuildings || floors.isNotEmpty) ...[
-          const SliverToBoxAdapter(
-            child: _SectionTitleRow(title: 'RUIMTES', bottom: 6),
+          SliverToBoxAdapter(
+            child: _SectionTitleRow(title: context.l10n.dashRooms, bottom: 6),
           ),
           if (showBuildings)
             SliverToBoxAdapter(
@@ -603,7 +607,7 @@ class _FloorBrowseHeader extends StatelessWidget {
                   HeaderIconButton(
                     icon: Icons.arrow_back_ios_new,
                     onTap: onBack,
-                    tooltip: 'Terug',
+                    tooltip: context.l10n.actionBack,
                   ),
                   const SizedBox(width: backGap),
                   _SelectedBuildingChip(
@@ -624,7 +628,7 @@ class _FloorBrowseHeader extends StatelessWidget {
                           HeaderIconButton(
                             icon: Icons.arrow_back_ios_new,
                             onTap: onBack,
-                            tooltip: 'Terug',
+                            tooltip: context.l10n.actionBack,
                           ),
                           const SizedBox(width: backGap),
                           Flexible(
@@ -650,7 +654,7 @@ class _FloorBrowseHeader extends StatelessWidget {
                           HeaderIconButton(
                             icon: Icons.arrow_back_ios_new,
                             onTap: onBack,
-                            tooltip: 'Terug',
+                            tooltip: context.l10n.actionBack,
                           ),
                         Expanded(child: floorsBar),
                       ],
@@ -847,7 +851,7 @@ class _BuildingReorderSheetState extends ConsumerState<_BuildingReorderSheet> {
                       size: 20, color: LuxeColors.brass),
                   const SizedBox(width: 10),
                   Text(
-                    'Gebouwen rangschikken',
+                    context.l10n.dashReorderBuildings,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ],
@@ -998,7 +1002,7 @@ class _FloorsHomeBand extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SectionTitleRow(title: 'RUIMTES', bottom: 6),
+        _SectionTitleRow(title: context.l10n.dashRooms, bottom: 6),
         if (showBuildings)
           _BuildingTabBar(
             buildings: buildings,
@@ -1061,7 +1065,7 @@ class _FloorReorderSheetState extends ConsumerState<_FloorReorderSheet> {
                   Icon(Icons.layers_outlined,
                       size: 20, color: LuxeColors.brass),
                   SizedBox(width: 10),
-                  Text('Verdiepingen rangschikken',
+                  Text(context.l10n.dashReorderFloors,
                       style: Theme.of(context).textTheme.titleLarge),
                 ],
               ),
@@ -1146,7 +1150,7 @@ class _FloorReorderSheetState extends ConsumerState<_FloorReorderSheet> {
                   shape: const StadiumBorder(),
                 ),
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Klaar'),
+                child: Text(context.l10n.actionDone),
               ),
             ),
           ],
@@ -1200,7 +1204,7 @@ class _SceneReorderSheetState extends State<_SceneReorderSheet> {
                   Icon(Icons.sort_rounded,
                       size: 28, color: LuxeColors.brass),
                   SizedBox(width: 10),
-                  Text('Scenes rangschikken',
+                  Text(context.l10n.dashReorderScenes,
                       style: Theme.of(context).textTheme.titleLarge),
                 ],
               ),
@@ -1263,7 +1267,7 @@ class _SceneReorderSheetState extends State<_SceneReorderSheet> {
                   shape: const StadiumBorder(),
                 ),
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Klaar'),
+                child: Text(context.l10n.actionDone),
               ),
             ),
           ],
@@ -1393,7 +1397,7 @@ class _RoomReorderSheetState extends ConsumerState<_RoomReorderSheet> {
                   Icon(Icons.drag_indicator_rounded,
                       size: 20, color: LuxeColors.brass),
                   SizedBox(width: 10),
-                  Text('Kamers rangschikken',
+                  Text(context.l10n.dashReorderRooms,
                       style: Theme.of(context).textTheme.titleLarge),
                 ],
               ),
@@ -1455,7 +1459,7 @@ class _RoomReorderSheetState extends ConsumerState<_RoomReorderSheet> {
                   shape: const StadiumBorder(),
                 ),
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Klaar'),
+                child: Text(context.l10n.actionDone),
               ),
             ),
           ],
@@ -1583,7 +1587,7 @@ class _RoomDashboardRow extends ConsumerWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(hp, 0, hp, 14),
             child: Text(
-              'Geen apparaten.',
+              context.l10n.dashNoDevices,
               style: Theme.of(context)
                   .textTheme
                   .bodySmall
@@ -1605,14 +1609,8 @@ class _RoomDashboardRow extends ConsumerWidget {
   }
 }
 
-String _timeGreeting([DateTime? at]) {
-  final hour = (at ?? DateTime.now()).hour;
-  if (hour < 5) return 'Goedenacht';
-  if (hour < 12) return 'Goedemorgen';
-  if (hour < 18) return 'Goedemiddag';
-  if (hour < 23) return 'Goedenavond';
-  return 'Goedenacht';
-}
+String _timeGreeting(AppLocalizations l10n, [DateTime? at]) =>
+    timeGreeting(l10n, at);
 
 DateTime _nextGreetingBoundary(DateTime now) {
   const hours = [5, 12, 18, 23];
@@ -1670,7 +1668,7 @@ class _TimeGreetingTextState extends State<_TimeGreetingText>
   @override
   Widget build(BuildContext context) {
     return Text(
-      _timeGreeting().toUpperCase(),
+      _timeGreeting(context.l10n).toUpperCase(),
       style: Theme.of(context).textTheme.labelLarge?.copyWith(
             fontSize: context.isPhone ? 16 : 15,
           ),
@@ -1774,7 +1772,7 @@ Widget _header(
         if (auth.isInstaller) ...[
           _GlassIconButton(
             icon: Icons.construction_outlined,
-            tooltip: 'Technische configuratie',
+            tooltip: tr(context, 'Technische configuratie'),
             onTap: () => openTechnischeConfiguratie(context, auth),
           ),
           SizedBox(width: phone ? 8 : 10),
@@ -1790,10 +1788,9 @@ Widget _header(
             if (wallTabletDeviceSettingsApply) {
               final ok = await maybeConfirm(
                 context,
-                const ConfirmPrompt(
-                  title: 'Afmelden op dit paneel?',
-                  message:
-                      'Alleen doen bij onderhoud. Daarna moet opnieuw worden ingelogd.',
+                ConfirmPrompt(
+                  title: context.l10n.dashSignOutConfirm,
+                  message: context.l10n.dashSignOutMessage,
                 ),
               );
               if (!ok) return;
@@ -1908,7 +1905,7 @@ Widget _scenes(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _SectionTitleRow(
-        title: 'SCENES',
+        title: context.l10n.dashScenes,
         trailingIcon: scenes.length > 1 ? Icons.sort_rounded : null,
         onTrailingTap: () => showModalBottomSheet<void>(
           context: context,
@@ -1928,9 +1925,9 @@ Widget _scenes(
         ),
       ),
       if (scenes.isEmpty && !canEdit)
-        const _EmptyStripNote(
+        _EmptyStripNote(
           height: SceneStrip.stripHeight,
-          text: 'Geen scenes in dit gebouw',
+          text: context.l10n.dashNoScenesInBuilding,
         )
       else
         SceneStrip(
@@ -2135,7 +2132,7 @@ class _Systemen extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _SectionTitleRow(
-            title: 'SYSTEMEN',
+            title: context.l10n.dashSystems,
             bottom: 16,
             trailingIcon: chips.isEmpty ? null : Icons.tune_rounded,
             onTrailingTap: () => _openManageSheet(
@@ -2147,9 +2144,9 @@ class _Systemen extends ConsumerWidget {
             ),
           ),
           if (chips.isEmpty)
-            const _EmptyStripNote(
+            _EmptyStripNote(
               height: chipH + vPad * 2,
-              text: 'Geen systemen in dit gebouw',
+              text: context.l10n.dashNoSystemsInBuilding,
             )
           else
           SizedBox(
@@ -2295,7 +2292,7 @@ class _SystemManageSheetState extends ConsumerState<_SystemManageSheet> {
                     ring: light,
                   ),
                   const SizedBox(width: 10),
-                  Text('Systemen beheren',
+                  Text(context.l10n.dashManageSystems,
                       style: Theme.of(context).textTheme.titleLarge),
                 ],
               ),
@@ -2303,7 +2300,7 @@ class _SystemManageSheetState extends ConsumerState<_SystemManageSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 2, 22, 12),
               child: Text(
-                'Sleep om te rangschikken. Knop om te tonen of verbergen.',
+                context.l10n.dashManageSystemsHint,
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall
@@ -2406,7 +2403,7 @@ class _SystemManageSheetState extends ConsumerState<_SystemManageSheet> {
                   shape: const StadiumBorder(),
                 ),
                 onPressed: _save,
-                child: const Text('Opslaan'),
+                child: Text(context.l10n.actionSave),
               ),
             ),
           ],
@@ -2918,7 +2915,7 @@ class _SystemChipState extends ConsumerState<_SystemChip>
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        widget.data.name.toUpperCase(),
+                        localizedBuiltinSystemName(widget.data.name, context.l10n).toUpperCase(),
                         maxLines: 1,
                         softWrap: false,
                         style: TextStyle(
@@ -3089,13 +3086,13 @@ class _HouseActivityHeaderButtons extends ConsumerWidget {
     final buttons = <Widget>[
       if (lightsOn)
         _GlassStatusButton(
-          tooltip: 'Verlichting aan',
+          tooltip: context.l10n.dashLightingActive,
           onTap: () => _openSystem(context, 'Verlichting'),
           child: LightStatusIcon(size: _glyph, color: glyphColor),
         ),
       if (heaterOn)
         _GlassStatusButton(
-          tooltip: 'Heater aan',
+          tooltip: context.l10n.dashHeaterActive,
           onTap: () => appOpen(
             context,
             pathWithBuilding(
@@ -3107,19 +3104,19 @@ class _HouseActivityHeaderButtons extends ConsumerWidget {
         ),
       if (fireplaceOn)
         _GlassStatusButton(
-          tooltip: 'Openhaard aan',
+          tooltip: context.l10n.dashFireplaceActive,
           onTap: () => _openSystem(context, 'Openhaard'),
           child: _FireBadge(size: _glyph, color: glyphColor),
         ),
       if (acOn)
         _GlassStatusButton(
-          tooltip: 'Airco aan',
+          tooltip: context.l10n.dashAcActive,
           onTap: () => _openSystem(context, 'Klimaat'),
           child: SplitUnitIcon(size: _glyph, color: glyphColor),
         ),
       if (mediaPlaying)
         _GlassStatusButton(
-          tooltip: 'Muziek speelt',
+          tooltip: context.l10n.dashMusicPlaying,
           onTap: () => _openSystem(context, 'Audio'),
           child: EqualizerIcon(size: _glyph, color: glyphColor),
         ),

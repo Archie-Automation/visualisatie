@@ -10,6 +10,7 @@ import 'kiosk_mode.dart';
 import 'melding_nav.dart';
 import 'kiosk_system_ui.dart';
 import 'server_route.dart';
+import 'app_locale.dart';
 import 'theme.dart';
 import 'theme_mode.dart';
 import 'ui/responsive.dart';
@@ -329,12 +330,14 @@ class _ArchieOsAppState extends ConsumerState<ArchieOsApp>
     ref.watch(sipStartupProvider);
 
     final themeMode = ref.watch(effectiveThemeModeProvider);
+    final appLocale = ref.watch(appLocaleProvider);
 
     return MaterialApp.router(
       title: 'Archie Home',
       theme: buildLuxeTheme(Brightness.light),
       darkTheme: buildLuxeTheme(Brightness.dark),
       themeMode: themeMode,
+      locale: appLocale,
       debugShowCheckedModeBanner: false,
       scrollBehavior: _AppScrollBehavior(),
       localizationsDelegates: AppLocalizations.localizationsDelegates,

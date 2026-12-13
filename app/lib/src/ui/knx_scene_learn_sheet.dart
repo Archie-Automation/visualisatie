@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -359,7 +360,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Inlezing verwijderen?'),
+        title: Text(tr(context, 'Inlezing verwijderen?')),
         content: const Text(
           'Deze knop verdwijnt uit de app. De KNX-scene in ETS blijft bestaan. '
           'Daarna kunt u opnieuw inlezen.',
@@ -403,7 +404,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
     if (ga == null || number == null) return;
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Geef deze scene een naam (avond, dag, …).')),
+        SnackBar(content: Text('Geef deze scene een naam (avond, dag, …).')),
       );
       return;
     }
@@ -668,7 +669,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: [
               if (_members.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Text(
                     'Geen lampen of jaloezieën herkend bij deze scene.',
@@ -692,7 +693,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _storing ? null : _confirmWarn,
-                      child: const Text('Opnieuw inlezen'),
+                      child: Text(tr(context, 'Opnieuw inlezen')),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -706,7 +707,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Opslaan in KNX'),
+                          : Text('Opslaan in KNX'),
                     ),
                   ),
                 ],
@@ -715,7 +716,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
                 const SizedBox(height: 8),
                 TextButton(
                   onPressed: _storing ? null : _forgetExisting,
-                  child: const Text('Inlezing verwijderen'),
+                  child: Text(tr(context, 'Inlezing verwijderen')),
                 ),
               ],
             ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -45,7 +46,7 @@ class _KnxSceneLearnSectionState extends ConsumerState<KnxSceneLearnSection> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Inlezing verwijderen?'),
+        title: Text(tr(context, 'Inlezing verwijderen?')),
         content: Text(
           '“${scene.name}” verdwijnt uit de app. De KNX-scene in ETS blijft bestaan. '
           'Daarna kunt u opnieuw inlezen.',
@@ -167,7 +168,7 @@ class _RoomOverviewCard extends StatelessWidget {
                   children: [
                     if (btn.learned != null)
                       IconButton(
-                        tooltip: 'Verwijderen om opnieuw in te lezen',
+                        tooltip: tr(context, 'Verwijderen om opnieuw in te lezen'),
                         onPressed: () => onForget(btn.learned!),
                         icon: const Icon(Icons.delete_outline),
                       ),

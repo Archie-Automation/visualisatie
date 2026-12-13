@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -98,7 +99,7 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
       ref.invalidate(spotifyStatusProvider);
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Kon Spotify-login niet openen')),
+        SnackBar(content: Text('Kon Spotify-login niet openen')),
       );
     }
   }
@@ -251,7 +252,7 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
             const SizedBox(width: 8),
             TextButton(
               onPressed: _reconnectSpotify,
-              child: const Text('Verbind opnieuw'),
+              child: Text(tr(context, 'Verbind opnieuw')),
             ),
           ],
         ),
@@ -259,7 +260,7 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
 
   Widget _contentBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return Center(child: CircularProgressIndicator());
     }
     if (_error != null) {
       return _centered(Icons.error_outline_rounded, _error!);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 
 import '../intercom/intercom_release_ui.dart';
@@ -194,7 +195,7 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             ),
           ),
           _WizardTextField(
-            label: 'Naam intercom',
+            label: tr(context, 'Naam intercom'),
             value: name,
             hint: 'Voordeur',
             errorText: validateIntercomName(name),
@@ -204,9 +205,9 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             },
           ),
           _WizardTextField(
-            label: 'SIP-gebruiker',
+            label: tr(context, 'SIP-gebruiker'),
             value: sipUser,
-            hint: 'Zoals op het deurstation',
+            hint: tr(context, 'Zoals op het deurstation'),
             tooltip:
                 'Accountnaam van het deurstation op de Archie PBX '
                 '(vaak onder SIP/Telefoon in de webinterface).\n\n'
@@ -221,9 +222,9 @@ class IntercomDeviceSetupCard extends StatelessWidget {
             },
           ),
           _WizardTextField(
-            label: 'SIP-wachtwoord',
+            label: tr(context, 'SIP-wachtwoord'),
             value: sipPass,
-            hint: 'Zoals op het deurstation',
+            hint: tr(context, 'Zoals op het deurstation'),
             tooltip:
                 'Wachtwoord van het SIP-account op het deurstation — niet '
                 'per se het wachtwoord van de webinterface.',
@@ -304,8 +305,8 @@ class IntercomDeviceSetupCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           LuxeSwitchRow(
-            title: 'Toon bij Camera\'s',
-            infoTitle: 'Camera\'s',
+            title: tr(context, 'Toon bij Camera\'s'),
+            infoTitle: tr(context, 'Camera\'s'),
             infoBody:
                 'Live beeld van deze deurbel ook op de Camera\'s-pagina. '
                 'Alleen kijken, geen microfoon.',
@@ -317,7 +318,7 @@ class IntercomDeviceSetupCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           _WizardTextField(
-            label: 'Deuropen-code (DTMF)',
+            label: tr(context, 'Deuropen-code (DTMF)'),
             value: dtmf,
             hint: defaultDtmfDigit,
             tooltip:
@@ -516,7 +517,7 @@ class DoorbirdRelaysEditor extends StatelessWidget {
         const SizedBox(height: 8),
         LuxeSwitchRow(
           title: 'Tweede relais',
-          subtitle: 'Bij openen vraagt de app welk relais.',
+          subtitle: tr(context, 'Bij openen vraagt de app welk relais.'),
           value: dual,
           onChanged: (v) {
             if (v) {
@@ -739,7 +740,7 @@ class _BelgroepEditor extends StatelessWidget {
             children: [
               Expanded(
                 child: _WizardTextField(
-                  label: 'Naam groep',
+                  label: tr(context, 'Naam groep'),
                   value: (group['name'] as String?) ?? '',
                   hint: defaultBelgroepName,
                   errorText: ((group['name'] as String?) ?? '').trim().isEmpty
@@ -752,7 +753,7 @@ class _BelgroepEditor extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'Belgroep verwijderen',
+                tooltip: tr(context, 'Belgroep verwijderen'),
                 onPressed: canDelete ? onDelete : null,
                 icon: const Icon(Icons.delete_outline),
               ),
@@ -1070,7 +1071,7 @@ class _RingButtonRow extends StatelessWidget {
           key: ValueKey('ring-$deviceId-$button-$valid'),
           initialValue: valid,
           decoration: luxeFilledDecoration(
-            hint: 'Kies een belgroep',
+            hint: tr(context, 'Kies een belgroep'),
             helper: err ?? doorButtonDialHint(house, group),
             helperMaxLines: 3,
           ),

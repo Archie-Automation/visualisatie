@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -237,7 +238,7 @@ Future<DeviceTypePick?> showPickGeneralDeviceTypeSheet(BuildContext context) {
             for (final dt in _deviceTypesGeneral)
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                title: Text(_deviceTypeLabels[dt] ?? dt),
+                title: Text(tr(context, _deviceTypeLabels[dt] ?? dt)),
                 onTap: () => Navigator.pop(
                   ctx,
                   DeviceTypePick(type: dt, bus: DeviceBusCategory.knx),
@@ -1368,7 +1369,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             // LongPressDraggable (esp. 120ms on web) stole taps from copy/paste.
             _deviceMoveHandle(drag, name, compact: true, draggable: true),
             _rowTrash(
-              tooltip: 'Apparaat verwijderen',
+              tooltip: tr(context, 'Apparaat verwijderen'),
               compact: true,
               onPressed: () => _deleteDeviceAt(fi, ri, di),
             ),
@@ -1395,7 +1396,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     bool compact = true,
   }) {
     return IconButton(
-      tooltip: 'Apparaat kopiëren',
+      tooltip: tr(context, 'Apparaat kopiëren'),
       visualDensity: compact ? VisualDensity.compact : null,
       padding: compact ? EdgeInsets.zero : null,
       constraints: compact
@@ -1444,7 +1445,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           ),
           _roomPasteButton(fi, ri),
           IconButton(
-            tooltip: 'Apparaat toevoegen',
+            tooltip: tr(context, 'Apparaat toevoegen'),
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
@@ -1502,7 +1503,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               children: [
                 _roomPasteButton(fi, ri),
                 _rowTrash(
-                  tooltip: 'Kamer verwijderen',
+                  tooltip: tr(context, 'Kamer verwijderen'),
                   compact: true,
                   onPressed: () => _deleteRoomAt(fi, ri),
                 ),
@@ -1530,7 +1531,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             selected: selected,
             rounded: true,
             trailing: _rowTrash(
-              tooltip: 'Verdieping verwijderen',
+              tooltip: tr(context, 'Verdieping verwijderen'),
               onPressed: () => _deleteFloorAt(fi),
             ),
             onTap: () => _selectFocus(_Focus.floor(fi)),
@@ -1552,7 +1553,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     if (index < 0) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Apparaat niet gevonden')),
+        SnackBar(content: Text('Apparaat niet gevonden')),
       );
       return;
     }
@@ -1782,7 +1783,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kon het bestand niet lezen.')),
+        SnackBar(content: Text('Kon het bestand niet lezen.')),
       );
       return;
     }
@@ -1826,7 +1827,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       }
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Niets toegevoegd (alles bestond al).'),
         ),
       );
@@ -2259,7 +2260,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     ];
     if (choices.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Geen apparaten meer om toe te voegen')),
+        SnackBar(content: Text('Geen apparaten meer om toe te voegen')),
       );
       return;
     }
@@ -2417,7 +2418,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 36),
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(28, 8, 16, 0),
           child: LuxeInfoHeading(
             title: "Camera's",
@@ -2449,7 +2450,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   subtitle: _cameraListSubtitle(list[i]),
                   selected: _sel.kind == _FocusKind.cameraDetail && _sel.ci == i,
                   trailing: _rowTrash(
-                    tooltip: 'Camera verwijderen',
+                    tooltip: tr(context, 'Camera verwijderen'),
                     onPressed: () => _deleteCameraAt(i),
                   ),
                   onSecondaryTap: (pos) => _showDeviceClipboardMenu(
@@ -2467,7 +2468,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               if (list.isNotEmpty)
                 Divider(height: 1, color: LuxeColors.lineSoft),
               LuxeAddRow(
-                label: 'Camera toevoegen',
+                label: tr(context, 'Camera toevoegen'),
                 onTap: _addCamera,
               ),
             ],
@@ -2535,8 +2536,8 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     if (labels.isEmpty) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Voeg eerst een verdieping en kamer toe.')),
+        SnackBar(
+            content: Text(tr(context, 'Voeg eerst een verdieping en kamer toe.'))),
       );
       return;
     }
@@ -2569,12 +2570,12 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 36),
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(28, 8, 16, 0),
           child: LuxeInfoHeading(
             title: 'Audio',
             infoTitle: 'Audio',
-            infoBody: 'Apparaten staan in de gekozen kamer. Tik om te bewerken.',
+            infoBody: tr(context, 'Apparaten staan in de gekozen kamer. Tik om te bewerken.'),
           ),
         ),
         LuxeListCard(
@@ -2602,7 +2603,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                       '',
                   subtitle: rows[i].location,
                   trailing: _rowTrash(
-                    tooltip: 'Apparaat verwijderen',
+                    tooltip: tr(context, 'Apparaat verwijderen'),
                     onPressed: () => _deleteDeviceAt(
                       rows[i].fi,
                       rows[i].ri,
@@ -2656,7 +2657,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 8, 4),
                 child: LuxeSectionTitle(
                   icon: Icons.sensor_door_outlined,
@@ -2720,7 +2721,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                     ),
                   ),
                   trailing: _rowTrash(
-                    tooltip: 'Intercom verwijderen',
+                    tooltip: tr(context, 'Intercom verwijderen'),
                     onPressed: () => _deleteIntercomAt(i),
                   ),
                   onTap: () => _selectFocus(_Focus.intercomDetail(i)),
@@ -2729,7 +2730,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               if (list.isNotEmpty)
                 Divider(height: 1, color: LuxeColors.lineSoft),
               LuxeAddRow(
-                label: 'Intercom toevoegen',
+                label: tr(context, 'Intercom toevoegen'),
                 onTap: _addIntercom,
               ),
             ],
@@ -3078,8 +3079,8 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     if (!await _loadPasteClipboard()) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Niets om te plakken — kopieer eerst een apparaat'),
+        SnackBar(
+          content: Text(tr(context, 'Niets om te plakken — kopieer eerst een apparaat')),
         ),
       );
       return;
@@ -3189,7 +3190,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       default:
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
               'Open een kamer en tik op Plakken, of gebruik het plak-icoon bij de kamer.',
             ),
@@ -3367,7 +3368,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   children: [
                       HeaderIconButton(
                         icon: Icons.refresh,
-                        tooltip: 'Herladen van server',
+                        tooltip: tr(context, 'Herladen van server'),
                         onTap: _saving ? () {} : _load,
                       ),
                       const SizedBox(width: 6),
@@ -3539,7 +3540,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             ),
             LuxeNavRow(
               icon: Icons.security_outlined,
-              title: 'Satel alarm',
+              title: tr(context, 'Satel alarm'),
               selected: _sel.kind == _FocusKind.satel,
               trailing: _IntegrationBadge(
                   enabled: (_house?['satel']?['enabled'] as bool?) == true),
@@ -3547,7 +3548,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             ),
             LuxeNavRow(
               icon: Icons.sensors_outlined,
-              title: 'KNX-alarm',
+              title: tr(context, 'KNX-alarm'),
               selected: _sel.kind == _FocusKind.knxAlarm,
               trailing: _IntegrationBadge(
                   enabled: (_house?['knxAlarm']?['enabled'] as bool?) == true),
@@ -3556,7 +3557,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             LuxeNavRow(
               icon: Icons.account_tree_outlined,
               title: 'Logica',
-              subtitle: 'Geavanceerd · met tijdschema\'s',
+              subtitle: tr(context, 'Geavanceerd · met tijdschema\'s'),
               selected: _sel.kind == _FocusKind.logics,
               trailing: _IntegrationBadge(
                   enabled: ((_house?['logics'] as List?) ?? const []).isNotEmpty),
@@ -3596,7 +3597,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     return [
       LuxeNavRow(
         icon: Icons.home_work_outlined,
-        title: 'Gebouw(en)',
+        title: tr(context, 'Gebouw(en)'),
         selected: _sel.kind == _FocusKind.buildings,
         onTap: () => _selectFocus(const _Focus.buildings()),
       ),
@@ -3849,7 +3850,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       children: [
         if (visible.isEmpty)
           _plusUnderTrash(
-            tooltip: 'Verdieping toevoegen',
+            tooltip: tr(context, 'Verdieping toevoegen'),
             onPressed: _addFloor,
             rounded: true,
           )
@@ -3864,7 +3865,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             ),
             if (i == visible.last)
               _plusUnderTrash(
-                tooltip: 'Verdieping toevoegen',
+                tooltip: tr(context, 'Verdieping toevoegen'),
                 onPressed: _addFloor,
                 rounded: true,
               ),
@@ -3958,7 +3959,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             ),
             if (di == devices.length - 1)
               _plusUnderTrash(
-                tooltip: 'Apparaat toevoegen',
+                tooltip: tr(context, 'Apparaat toevoegen'),
                 onPressed: () => _addDeviceFromPicker(fi, ri),
                 rounded: true,
               ),
@@ -3989,7 +3990,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       children: [
         if (buildings.isEmpty)
           _plusUnderTrash(
-            tooltip: 'Gebouw toevoegen',
+            tooltip: tr(context, 'Gebouw toevoegen'),
             onPressed: _addBuilding,
             rounded: true,
           )
@@ -4002,7 +4003,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               selected: buildings[i]['id'] == active,
               rounded: true,
               trailing: _rowTrash(
-                tooltip: 'Gebouw verwijderen',
+                tooltip: tr(context, 'Gebouw verwijderen'),
                 onPressed: () {
                   _setVizBuilding(buildings[i]['id'] as String);
                   _confirmDeleteActiveBuilding();
@@ -4015,7 +4016,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             ),
             if (i == buildings.length - 1)
               _plusUnderTrash(
-                tooltip: 'Gebouw toevoegen',
+                tooltip: tr(context, 'Gebouw toevoegen'),
                 onPressed: _addBuilding,
                 rounded: true,
               ),
@@ -4047,7 +4048,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       children: [
         if (visible.isEmpty)
           _plusUnderTrash(
-            tooltip: 'Verdieping toevoegen',
+            tooltip: tr(context, 'Verdieping toevoegen'),
             onPressed: _addFloor,
             rounded: true,
           )
@@ -4062,14 +4063,14 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               selected: _sel.kind == _FocusKind.buildings && _sel.fi == fi,
               rounded: true,
               trailing: _rowTrash(
-                tooltip: 'Verdieping verwijderen',
+                tooltip: tr(context, 'Verdieping verwijderen'),
                 onPressed: () => _deleteFloorAt(fi),
               ),
               onTap: () => _selectFocus(_Focus.buildings(fi: fi)),
             ),
             if (fi == visible.last)
               _plusUnderTrash(
-                tooltip: 'Verdieping toevoegen',
+                tooltip: tr(context, 'Verdieping toevoegen'),
                 onPressed: _addFloor,
                 rounded: true,
               ),
@@ -4112,7 +4113,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               selected: _sel.fi == fi && _sel.ri == ri,
               rounded: true,
               trailing: _rowTrash(
-                tooltip: 'Kamer verwijderen',
+                tooltip: tr(context, 'Kamer verwijderen'),
                 compact: true,
                 onPressed: () => _deleteRoomAt(fi, ri),
               ),
@@ -4237,7 +4238,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             children: [
               if (buildings.isEmpty)
                 _plusUnderTrash(
-                  tooltip: 'Gebouw toevoegen',
+                  tooltip: tr(context, 'Gebouw toevoegen'),
                   onPressed: _addBuilding,
                 )
               else
@@ -4248,7 +4249,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                     selectedTextMatchesIcon: true,
                     selected: buildings[i]['id'] == active,
                     trailing: _rowTrash(
-                      tooltip: 'Gebouw verwijderen',
+                      tooltip: tr(context, 'Gebouw verwijderen'),
                       onPressed: () {
                         _setVizBuilding(buildings[i]['id'] as String);
                         _confirmDeleteActiveBuilding();
@@ -4261,7 +4262,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   ),
                   if (i == buildings.length - 1)
                     _plusUnderTrash(
-                      tooltip: 'Gebouw toevoegen',
+                      tooltip: tr(context, 'Gebouw toevoegen'),
                       onPressed: _addBuilding,
                     ),
                 ],
@@ -4284,7 +4285,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 22),
             child: _plusUnderTrash(
-              tooltip: 'Verdieping toevoegen',
+              tooltip: tr(context, 'Verdieping toevoegen'),
               onPressed: _addFloor,
             ),
           ),
@@ -4340,7 +4341,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 8, 4),
                 child: LuxeSectionTitle(
                   icon: Icons.layers_outlined,
@@ -4361,7 +4362,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   ),
                 ),
                 _plusUnderTrash(
-                  tooltip: 'Verdieping toevoegen',
+                  tooltip: tr(context, 'Verdieping toevoegen'),
                   onPressed: _addFloor,
                 ),
               ],
@@ -4376,14 +4377,14 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   selectedTextMatchesIcon: true,
                   selected: _sel.kind == _FocusKind.floor && _sel.fi == i,
                   trailing: _rowTrash(
-                    tooltip: 'Verdieping verwijderen',
+                    tooltip: tr(context, 'Verdieping verwijderen'),
                     onPressed: () => _deleteFloorAt(i),
                   ),
                   onTap: () => _selectFocus(_Focus.floor(i)),
                 ),
                 if (i == visible.last)
                   _plusUnderTrash(
-                    tooltip: 'Verdieping toevoegen',
+                    tooltip: tr(context, 'Verdieping toevoegen'),
                     onPressed: _addFloor,
                   ),
               ],
@@ -4412,7 +4413,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             selectedTextMatchesIcon: true,
             selected: floorSelected,
             trailing: _rowTrash(
-              tooltip: 'Verdieping verwijderen',
+              tooltip: tr(context, 'Verdieping verwijderen'),
               onPressed: () => _deleteFloorAt(fi),
             ),
             onTap: () => _selectFocus(_Focus.buildings(fi: fi)),
@@ -4461,7 +4462,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                     _sel.fi == fi &&
                     _sel.ri == ri,
                 trailing: _rowTrash(
-                  tooltip: 'Kamer verwijderen',
+                  tooltip: tr(context, 'Kamer verwijderen'),
                   onPressed: () => _deleteRoomAt(fi, ri),
                 ),
                 onTap: () => _selectFocus(_Focus.buildings(fi: fi, ri: ri)),
@@ -4487,7 +4488,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           ],
           if (addFloor)
             _plusUnderTrash(
-              tooltip: 'Verdieping toevoegen',
+              tooltip: tr(context, 'Verdieping toevoegen'),
               onPressed: _addFloor,
             ),
         ],
@@ -4528,7 +4529,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               icon: Icons.dashboard_outlined,
               title: title,
               trailing: IconButton(
-                tooltip: 'Tegel verwijderen',
+                tooltip: tr(context, 'Tegel verwijderen'),
                 icon: const Icon(Icons.delete_outline),
                 onPressed: () => _deleteHouseSystemTile(i),
               ),
@@ -4573,7 +4574,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           ),
           SwitchListTile(
             contentPadding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
-            title: const Text('Eerst alarm uitzetten'),
+            title: Text(tr(context, 'Eerst alarm uitzetten')),
             subtitle: const Text(
               'Bij openen met alarm aan: naar alarmscherm, deur opent '
               'pas na uitschakelen met code. Uit = direct openen.',
@@ -4611,7 +4612,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                     title: Text(deviceTitle),
                     subtitle: Text(sub),
                     trailing: IconButton(
-                      tooltip: 'Van tegel halen',
+                      tooltip: tr(context, 'Van tegel halen'),
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () {
                         _tileDeviceIds(tile).remove(rawId);
@@ -4625,7 +4626,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: LuxeAddRow(
-              label: 'Apparaat toevoegen',
+              label: tr(context, 'Apparaat toevoegen'),
               onTap: () => _pickDeviceForSystemTile(i),
             ),
           ),
@@ -4648,7 +4649,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 8, 4),
                 child: LuxeSectionTitle(
                   icon: Icons.dashboard_outlined,
@@ -4712,7 +4713,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 8, 4),
                 child: LuxeSectionTitle(
                   icon: Icons.devices_other_outlined,
@@ -4744,7 +4745,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   selected:
                       _sel.kind == _FocusKind.globalDevice && _sel.di == i,
                   trailing: _rowTrash(
-                    tooltip: 'Apparaat verwijderen',
+                    tooltip: tr(context, 'Apparaat verwijderen'),
                     onPressed: () => _deleteGlobalDeviceAt(i),
                   ),
                   onSecondaryTap: (pos) => _showDeviceClipboardMenu(
@@ -4822,7 +4823,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             ),
             if (di == devices.length - 1)
               _plusUnderTrash(
-                tooltip: 'Apparaat toevoegen',
+                tooltip: tr(context, 'Apparaat toevoegen'),
                 onPressed: () => _addDeviceFromPicker(fi, ri),
               ),
           ],
@@ -4915,7 +4916,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 14, 4),
                 child: LuxeSectionTitle(
                   icon: Icons.meeting_room_outlined,
@@ -5101,7 +5102,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               ),
             ),
             icon: const Icon(Icons.restart_alt, size: 18),
-            label: const Text('Terug naar fabrieksinstellingen'),
+            label: Text(tr(context, 'Terug naar fabrieksinstellingen')),
           ),
         ),
       ],
@@ -5215,8 +5216,8 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       if (a.length < 8) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Wachtwoord moet minstens 8 tekens zijn.'),
+            SnackBar(
+              content: Text(tr(context, 'Wachtwoord moet minstens 8 tekens zijn.')),
             ),
           );
         }
@@ -5225,7 +5226,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       if (confirm && a != second.text) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Wachtwoorden komen niet overeen.')),
+            SnackBar(content: Text('Wachtwoorden komen niet overeen.')),
           );
         }
         return null;
@@ -5254,7 +5255,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
       );
       if (!mounted || saved == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Versleutelde backup opgeslagen.')),
+        SnackBar(content: Text('Versleutelde backup opgeslagen.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -5280,7 +5281,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kon het bestand niet lezen.')),
+        SnackBar(content: Text('Kon het bestand niet lezen.')),
       );
       return;
     }
@@ -5292,7 +5293,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dit is geen huisbestand.')),
+        SnackBar(content: Text('Dit is geen huisbestand.')),
       );
       return;
     }
@@ -5855,7 +5856,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               if (list.isNotEmpty)
                 Divider(height: 1, color: LuxeColors.lineSoft),
               LuxeAddRow(
-                label: 'Gebruiker toevoegen',
+                label: tr(context, 'Gebruiker toevoegen'),
                 onTap: _addUser,
               ),
             ],
@@ -5869,7 +5870,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     final list = _users();
     final i = _sel.fi;
     if (i < 0 || i >= list.length) {
-      return const Center(child: Text('Selecteer een gebruiker.'));
+      return Center(child: Text('Selecteer een gebruiker.'));
     }
     return _InstallerUserForm(
       key: ValueKey(list[i]['id']),
@@ -6162,7 +6163,7 @@ class _InstallerUserFormState extends State<_InstallerUserForm> {
         OutlinedButton.icon(
           onPressed: widget.onDelete,
           icon: const Icon(Icons.delete_outline),
-          label: const Text('Gebruiker verwijderen'),
+          label: Text(tr(context, 'Gebruiker verwijderen')),
           style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
         ),
       ],
@@ -6202,7 +6203,7 @@ class _ProjectForm extends ConsumerWidget {
         _BoundStrField('name', project, onChanged),
         _BoundStrField('timezone', project, onChanged),
         const SizedBox(height: 12),
-        Text('Locatie (astro)', style: Theme.of(context).textTheme.titleSmall),
+        Text(tr(context, 'Locatie (astro)'), style: Theme.of(context).textTheme.titleSmall),
         _BoundStrField('lat', locMap, onChanged, number: true),
         _BoundStrField('lon', locMap, onChanged, number: true),
         if (showRestart) ...[
@@ -6290,7 +6291,7 @@ class _KnxInstallerSectionState extends State<_KnxInstallerSection> {
       await _refreshStatus();
       if (!context.mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('KNX-gateway opnieuw verbonden.')),
+        SnackBar(content: Text('KNX-gateway opnieuw verbonden.')),
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -6361,7 +6362,7 @@ class _KnxInstallerSectionState extends State<_KnxInstallerSection> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: LuxePrimaryButton(
-                  label: 'Opnieuw verbinden',
+                  label: tr(context, 'Opnieuw verbinden'),
                   icon: Icons.sync,
                   busy: _reconnectBusy,
                   onPressed: _reconnect,
@@ -6457,7 +6458,7 @@ class _LutronInstallerSectionState extends State<_LutronInstallerSection> {
       await _refreshStatus();
       if (!context.mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('Lutron opnieuw verbonden.')),
+        SnackBar(content: Text('Lutron opnieuw verbonden.')),
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -6514,7 +6515,7 @@ class _LutronInstallerSectionState extends State<_LutronInstallerSection> {
       await _loadZones();
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text('QSX gekoppeld.')),
+        SnackBar(content: Text('QSX gekoppeld.')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -6617,7 +6618,7 @@ class _LutronInstallerSectionState extends State<_LutronInstallerSection> {
                 runSpacing: 8,
                 children: [
                   LuxePrimaryButton(
-                    label: 'Opnieuw verbinden',
+                    label: tr(context, 'Opnieuw verbinden'),
                     icon: Icons.sync,
                     busy: _reconnectBusy,
                     onPressed: _reconnect,
@@ -6711,11 +6712,11 @@ class _LutronForm extends StatelessWidget {
                 telm,
                 onChanged,
                 labelOverride: 'IP-adres (verplicht)',
-                hintText: 'bijv. 192.168.1.50 (IP van de QSX/QS processor)',
+                hintText: tr(context, 'bijv. 192.168.1.50 (IP van de QSX/QS processor)'),
               ),
               if (paired)
                 LuxePrimaryButton(
-                  label: 'Zones in het huis zetten',
+                  label: tr(context, 'Zones in het huis zetten'),
                   icon: Icons.playlist_add_outlined,
                   onPressed: canImportZones ? onImportZones : null,
                 ),
@@ -6879,7 +6880,7 @@ class _KnxForm extends StatelessWidget {
                   knx,
                   onChanged,
                   labelOverride: 'Tijd naar bus (GA, optioneel)',
-                  hintText: 'DPT 10.001 — server → KNX',
+                  hintText: tr(context, 'DPT 10.001 — server → KNX'),
                   gaSearch: true,
                   gaDptHint: 'DPT10.001',
                   emptyMeansRemove: true,
@@ -6889,7 +6890,7 @@ class _KnxForm extends StatelessWidget {
                   knx,
                   onChanged,
                   labelOverride: 'Datum naar bus (GA, optioneel)',
-                  hintText: 'DPT 11.001 — server → KNX',
+                  hintText: tr(context, 'DPT 11.001 — server → KNX'),
                   gaSearch: true,
                   gaDptHint: 'DPT11.001',
                   emptyMeansRemove: true,
@@ -7045,7 +7046,7 @@ class _SceneAddressList extends StatelessWidget {
               onChanged();
             },
             icon: const Icon(Icons.add),
-            label: const Text('Scene-knop toevoegen'),
+            label: Text(tr(context, 'Scene-knop toevoegen')),
           ),
         ),
       ],
@@ -7119,7 +7120,7 @@ class _SceneAddressList extends StatelessWidget {
                       row,
                       onChanged,
                       labelOverride: 'Positie in de ruimte',
-                      hintText: 'bij de deur, naast het bed, …',
+                      hintText: tr(context, 'bij de deur, naast het bed, …'),
                       emptyMeansRemove: true,
                     ),
                   ),
@@ -7185,7 +7186,7 @@ class _SceneAddressList extends StatelessWidget {
   ) {
     final current = '${row['roomId'] ?? ''}'.trim();
     final items = <DropdownMenuItem<String>>[
-      const DropdownMenuItem(value: '', child: Text('Kies ruimte')),
+      DropdownMenuItem(value: '', child: Text('Kies ruimte')),
       for (final r in rooms)
         DropdownMenuItem(value: r.id, child: Text(r.label)),
     ];
@@ -7508,7 +7509,7 @@ class _SonosProbeCardState extends State<_SonosProbeCard> {
     }
     if (host == null || host.trim().isEmpty) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Vul eerst het IP-adres (host) in.')),
+        SnackBar(content: Text('Vul eerst het IP-adres (host) in.')),
       );
       return;
     }
@@ -7626,7 +7627,7 @@ class _HeosProbeCardState extends State<_HeosProbeCard> {
     }
     if (host == null || host.trim().isEmpty) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Vul eerst het IP-adres (host) in.')),
+        SnackBar(content: Text('Vul eerst het IP-adres (host) in.')),
       );
       return;
     }
@@ -7894,25 +7895,25 @@ class _ShadingUiSection extends StatelessWidget {
             ),
           LuxeSwitchRow(
             title: 'Rij knoppen onder positie-slider (omhoog/stop/omlaag)',
-            subtitle: 'Alleen als de positie-slider aan staat',
+            subtitle: tr(context, 'Alleen als de positie-slider aan staat'),
             value: _get('showMoveButtonsUnderSlider', defPosSlider && hasPos),
             onChanged: (hasPos && _get('showPositionSlider', defPosSlider))
                 ? (v) => _setBool('showMoveButtonsUnderSlider', v)
                 : null,
           ),
           LuxeSwitchRow(
-            title: 'Knop omhoog / open',
+            title: tr(context, 'Knop omhoog / open'),
             value: _get('showMoveUp', true),
             onChanged: (v) => _setBool('showMoveUp', v),
           ),
           LuxeSwitchRow(
-            title: 'Knop stop',
-            subtitle: hasStop ? null : 'Geen stop_step-GA in config',
+            title: tr(context, 'Knop stop'),
+            subtitle: hasStop ? null : tr(context, 'Geen stop_step-GA in config'),
             value: _get('showMoveStop', hasStop),
             onChanged: hasStop ? (v) => _setBool('showMoveStop', v) : null,
           ),
           LuxeSwitchRow(
-            title: 'Knop omlaag / dicht',
+            title: tr(context, 'Knop omlaag / dicht'),
             value: _get('showMoveDown', true),
             onChanged: (v) => _setBool('showMoveDown', v),
           ),
@@ -7924,7 +7925,7 @@ class _ShadingUiSection extends StatelessWidget {
           ),
           LuxeSwitchRow(
             title: 'Lamellen stap (+ / − 5 %)',
-            subtitle: hasSlat ? null : 'Geen slat-GA',
+            subtitle: hasSlat ? null : tr(context, 'Geen slat-GA'),
             value: _get('showSlatStepButtons', false),
             onChanged: hasSlat ? (v) => _setBool('showSlatStepButtons', v) : null,
           ),
@@ -8465,7 +8466,7 @@ class _FireplaceInstallerSection extends StatelessWidget {
           ],
           if (mode == _FireplaceOpMode.analogFlame) ...[
             const SizedBox(height: 20),
-            Text('Vlamsterkte (DPT5, 0–100 % op de bus)',
+            Text(tr(context, 'Vlamsterkte (DPT5, 0–100 % op de bus)'),
                 style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(
@@ -8659,7 +8660,7 @@ class _FireplaceInstallerSection extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          Text('Optioneel: veiligheidsslot', style: theme.textTheme.labelLarge),
+          Text(tr(context, 'Optioneel: veiligheidsslot'), style: theme.textTheme.labelLarge),
           const SizedBox(height: 4),
           Text(
             'Één bit-GA: als deze aan staat, kan de app de haard niet starten.',
@@ -8834,7 +8835,7 @@ class _DeviceSystemTilePicker extends StatelessWidget {
                   'Universeel en extra tegels: kies hier een tegel.',
             ),
             items: [
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: _auto,
                 child: Text('Automatisch (op type)'),
               ),
@@ -8945,7 +8946,7 @@ class _DeviceForm extends StatelessWidget {
                       ),
                     if (onCopy != null)
                       IconButton(
-                        tooltip: 'Kopiëren (Ctrl+Shift+C)',
+                        tooltip: tr(context, 'Kopiëren (Ctrl+Shift+C)'),
                         icon: const Icon(Icons.copy_outlined),
                         onPressed: onCopy,
                       ),
@@ -8967,7 +8968,7 @@ class _DeviceForm extends StatelessWidget {
                   selectAllWhileFresh: true,
                 ),
               LuxeSwitchRow(
-                title: 'Toon als favoriet op het dashboard',
+                title: tr(context, 'Toon als favoriet op het dashboard'),
                 infoTitle: 'Favoriet',
                 infoBody:
                     'Standaard voor alle gebruikers. Iedereen kan dit daarna '
@@ -9303,7 +9304,7 @@ class _CameraInstallerSectionState extends ConsumerState<_CameraInstallerSection
           },
           labelOverride: 'Stream-URL',
           maxLines: 3,
-          hintText: 'rtsp://gebruiker:wachtwoord@192.168.1.10:554/stream',
+          hintText: tr(context, 'rtsp://gebruiker:wachtwoord@192.168.1.10:554/stream'),
         ),
         const SizedBox(height: 8),
         _CameraStreamProbePanel(
@@ -9397,7 +9398,7 @@ class _CameraStreamProbePanelState extends State<_CameraStreamProbePanel> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.videocam_outlined, size: 18),
-          label: const Text('Verbinding testen'),
+          label: Text(tr(context, 'Verbinding testen')),
         ),
         if (_err != null)
           Padding(
@@ -9477,7 +9478,7 @@ class _RtspDeviceExtra extends StatelessWidget {
         ),
         if (includeRepublish)
           LuxeSwitchRow(
-          title: 'Stream opnieuw publiceren (go2rtc)',
+          title: tr(context, 'Stream opnieuw publiceren (go2rtc)'),
           subtitle: 
                 'Standaard aan. Zet uit alleen als go2rtc deze stream niet mag opnemen.',
           value: m['republish'] != false,
@@ -9496,12 +9497,12 @@ class _RtspDeviceExtra extends StatelessWidget {
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: EdgeInsets.zero,
-              title: const Text('Handmatige live-instellingen'),
+              title: Text(tr(context, 'Handmatige live-instellingen')),
               subtitle: const Text(
                   'Leeg = automatisch op basis van RTSP-url (Synology/NVR/camera)'),
               children: [
                 LuxeSwitchRow(
-          title: 'Forceer FFmpeg voor live',
+          title: tr(context, 'Forceer FFmpeg voor live'),
           subtitle:
               'Alleen nuttig bij NVR-URL’s. Directe camera’s en Synology gaan native (sneller).',
           value: m['go2rtcFfmpeg'] == true,
@@ -9515,7 +9516,7 @@ class _RtspDeviceExtra extends StatelessWidget {
                   },
         ),
                 LuxeSwitchRow(
-          title: 'Forceer: geen audio op RTSP',
+          title: tr(context, 'Forceer: geen audio op RTSP'),
           subtitle: 
                       'Helpt als WebRTC geen beeld geeft door audio op de stream',
           value: m['go2rtcVideoOnly'] == true,
@@ -9947,7 +9948,7 @@ class _IntercomKnxExtras extends StatelessWidget {
                   key: ValueKey('dbird-port-${device['id']}'),
                 ),
                 LuxeSwitchRow(
-                  title: 'Beveiligde verbinding (HTTPS)',
+                  title: tr(context, 'Beveiligde verbinding (HTTPS)'),
                   value: doorbird['useTls'] == true,
                   onChanged: (v) {
                     doorbird['useTls'] = v;
@@ -10423,7 +10424,7 @@ class _LogCard extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Log verwijderen',
+                  tooltip: tr(context, 'Log verwijderen'),
                   icon: const Icon(Icons.delete_outline),
                   onPressed: onDelete,
                 ),
@@ -10438,7 +10439,7 @@ class _LogCard extends StatelessWidget {
               hintText: 'bijv. Verbruik woonkamer',
             ),
             LuxeSwitchRow(
-              title: 'Zichtbaar voor gebruikers',
+              title: tr(context, 'Zichtbaar voor gebruikers'),
               subtitle:
                   'Anders alleen in de technische configuratie en voor de installer.',
               value: log['visibleToUsers'] == true,
@@ -10635,7 +10636,7 @@ class _SatelInstallerPanel extends ConsumerWidget {
                 ),
               ),
               if (loading)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
@@ -10649,7 +10650,7 @@ class _SatelInstallerPanel extends ConsumerWidget {
               else
                 LuxeSwitchRow(
                   title: 'Integratie',
-                  subtitle: 'Aanzetten schakelt het KNX-alarm uit.',
+                  subtitle: tr(context, 'Aanzetten schakelt het KNX-alarm uit.'),
                   value: enabled,
                   onChanged: (v) async {
                     // Eerst in _house — anders blijft AAN-badge uit en wist
@@ -11283,7 +11284,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
           ),
         ),
         if (list == null || (_reloading && list.isEmpty))
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           )
@@ -11603,7 +11604,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 18),
                 color: LuxeColors.inkSoft,
-                tooltip: 'Partitie verwijderen',
+                tooltip: tr(context, 'Partitie verwijderen'),
                 onPressed: widget.enabled ? widget.onRemove : null,
               ),
             ],
@@ -11715,7 +11716,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.close, size: 16),
                     color: LuxeColors.inkSoft,
-                    tooltip: 'Knop verwijderen',
+                    tooltip: tr(context, 'Knop verwijderen'),
                     onPressed: !widget.enabled
                         ? null
                         : () {
@@ -11748,7 +11749,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                       ]);
                     },
               icon: const Icon(Icons.add, size: 16),
-              label: const Text('Knop toevoegen'),
+              label: Text(tr(context, 'Knop toevoegen')),
             ),
           ),
         ],
@@ -11964,12 +11965,12 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
           ),
         ),
         if (list == null)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           )
         else if (list.isEmpty)
-          Text('Geen zones.', style: Theme.of(context).textTheme.bodySmall)
+          Text(tr(context, 'Geen zones.'), style: Theme.of(context).textTheme.bodySmall)
         else ...[
           const _SatelTableHeader([
             (label: 'Nr.', flex: 0, width: 56.0),
@@ -12315,7 +12316,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
           ),
         ),
         if (list == null)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           )

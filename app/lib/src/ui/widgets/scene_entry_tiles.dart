@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -441,14 +442,14 @@ class _OnOffRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return SegmentedButton<bool>(
       showSelectedIcon: false,
-      segments: const [
+      segments: [
         ButtonSegment(
           value: true,
-          label: Text('AAN'),
+          label: Text(context.l10n.deviceOn),
         ),
         ButtonSegment(
           value: false,
-          label: Text('UIT'),
+          label: Text(context.l10n.deviceOff),
         ),
       ],
       selected: {on},
@@ -630,7 +631,7 @@ class _DimmerControls extends StatelessWidget {
         if (entry.on) ...[
           const SizedBox(height: 14),
           _ValueSlider(
-            label: 'NIVEAU',
+            label: context.l10n.sceneLevel,
             value: entry.percent.toDouble(),
             min: 0,
             max: 100,
@@ -659,7 +660,7 @@ class _ShadingControls extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _ValueSlider(
-          label: 'POSITIE (100 = DICHT)',
+          label: context.l10n.scenePositionClosed,
           value: entry.position.toDouble(),
           min: 0,
           max: 100,
@@ -673,7 +674,7 @@ class _ShadingControls extends StatelessWidget {
           SizedBox(height: 10),
           _ValueSlider(
             accent: LuxeColors.brass,
-            label: 'LAMELLEN',
+            label: context.l10n.sceneSlats,
             value: (entry.slats ?? 50).toDouble(),
             min: 0,
             max: 100,
@@ -795,7 +796,7 @@ class _SceneFireplaceFlameBar extends StatelessWidget {
       items = [
         for (var i = 1; i <= legacySteps; i++)
           DeviceControlItem(
-            label: 'Stand $i',
+            label: context.l10n.sceneStandN(i),
             active: entry.flame == i,
             onTap: () => onStep(i),
           ),
@@ -804,7 +805,7 @@ class _SceneFireplaceFlameBar extends StatelessWidget {
       items = [
         for (var i = 0; i < kDefaultFlameStepPercents.length; i++)
           DeviceControlItem(
-            label: 'Stand ${i + 1}',
+            label: context.l10n.sceneStandN(i + 1),
             active: entry.flame == kDefaultFlameStepPercents[i],
             onTap: () => onStep(kDefaultFlameStepPercents[i]),
           ),
@@ -896,7 +897,7 @@ class _AcControls extends StatelessWidget {
         if (entry.on) ...[
           const SizedBox(height: 12),
           _SetpointAdjuster(
-            label: 'SETPOINT',
+            label: context.l10n.deviceSetpoint,
             value: entry.setpoint,
             spec: acSetpointSpec(entry.device),
             onChanged: (v) => onChanged(copy(sp: v)),
@@ -904,7 +905,7 @@ class _AcControls extends StatelessWidget {
           if (modes.isNotEmpty) ...[
             const SizedBox(height: 10),
             _OptionRow(
-              label: 'MODUS',
+              label: context.l10n.deviceMode,
               options: modes,
               active: entry.mode,
               onTap: (v) => onChanged(copy(mode: v)),
@@ -915,7 +916,7 @@ class _AcControls extends StatelessWidget {
           if (fans.isNotEmpty) ...[
             const SizedBox(height: 10),
             _OptionRow(
-              label: 'VENTILATOR',
+              label: context.l10n.deviceFan,
               options: fans,
               active: entry.fanSpeed,
               onTap: (v) => onChanged(copy(fan: v)),
@@ -968,7 +969,7 @@ class _OptionRow extends StatelessWidget {
                   minimumSize: const Size(0, 24),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('negeren',
+                child: Text(context.l10n.sceneIgnore,
                     style: TextStyle(fontSize: 11)),
               ),
           ],
@@ -1059,7 +1060,7 @@ class _FanControls extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Text('OSCILLATIE',
+                Text(context.l10n.sceneOscillation,
                     style: TextStyle(
                       color: LuxeColors.inkSoft,
                       fontSize: 11,
@@ -1172,11 +1173,11 @@ class _MediaControls extends ConsumerWidget {
         const SizedBox(height: 8),
         SegmentedButton<String?>(
           showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: null, label: Text('GEEN')),
-            ButtonSegment(value: 'play', label: Text('SPELEN')),
-            ButtonSegment(value: 'pause', label: Text('PAUZE')),
-            ButtonSegment(value: 'stop', label: Text('STOP')),
+          segments: [
+            ButtonSegment(value: null, label: Text(context.l10n.sceneNone)),
+            ButtonSegment(value: 'play', label: Text(context.l10n.scenePlay)),
+            ButtonSegment(value: 'pause', label: Text(context.l10n.scenePause)),
+            ButtonSegment(value: 'stop', label: Text(context.l10n.sceneStop)),
           ],
           selected: {transport},
           onSelectionChanged: (sel) {
@@ -1216,11 +1217,11 @@ class _MediaControls extends ConsumerWidget {
           DropdownButton<String?>(
             isExpanded: true,
             value: entry.presetId,
-            hint: const Text('Geen favoriet'),
+            hint: Text(context.l10n.sceneNoFavorite),
             items: [
-              const DropdownMenuItem<String?>(
+              DropdownMenuItem<String?>(
                 value: null,
-                child: Text('Geen favoriet'),
+                child: Text(context.l10n.sceneNoFavorite),
               ),
               for (final p in presets)
                 DropdownMenuItem(
@@ -1246,7 +1247,7 @@ class _MediaControls extends ConsumerWidget {
         SizedBox(height: 14),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Volume instellen'),
+          title: Text(context.l10n.sceneSetVolume),
           value: entry.setVolume,
           activeThumbColor: LuxeColors.brass,
           onChanged: (v) => onChanged(entry.copyWith(
@@ -1257,7 +1258,7 @@ class _MediaControls extends ConsumerWidget {
         ),
         if (entry.setVolume)
           _ValueSlider(
-            label: 'VOLUME',
+            label: context.l10n.sceneVolume,
             suffix: '%',
             value: (entry.volume ?? 25).toDouble(),
             min: 0,
@@ -1568,7 +1569,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
             children: [
               _modeChip(
                 context,
-                label: 'Kleur',
+                label: context.l10n.sceneColor,
                 selected: _rgbMode,
                 onTap: () {
                   setState(() => _rgbMode = true);
@@ -1578,7 +1579,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
               const SizedBox(width: 8),
               _modeChip(
                 context,
-                label: 'CW / WW',
+                label: context.l10n.sceneCwWw,
                 selected: !_rgbMode,
                 onTap: () {
                   setState(() => _rgbMode = false);
@@ -1610,7 +1611,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
           ),
           const SizedBox(height: 12),
           _ValueSlider(
-            label: 'Helderheid',
+            label: context.l10n.sceneBrightness,
             value: _val * 100,
             min: 0,
             max: 100,
@@ -1624,7 +1625,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
             const SizedBox(height: 8),
             LuxeGradientBar(
               value: (_white / 255).clamp(0.0, 1.0),
-              label: 'Wit (W)',
+              label: context.l10n.sceneWhiteW,
               colors: const [Colors.black, Colors.white],
               onChanged: (v) => setState(() => _white = v * 255),
               onChangeEnd: (v) {
@@ -1639,7 +1640,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
             const SizedBox(height: 14),
             LuxeGradientBar(
               value: _warmCool,
-              label: 'Kleurtemperatuur (warm → koud)',
+              label: context.l10n.sceneColorTemp,
               colors: const [
                 Color(0xFFFF9A3C),
                 Color(0xFFFFEFCF),
@@ -1654,7 +1655,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
             ),
             const SizedBox(height: 12),
             _ValueSlider(
-              label: 'Helderheid',
+              label: context.l10n.sceneBrightness,
               value: _val * 100,
               min: 0,
               max: 100,
@@ -1712,7 +1713,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
           ),
           const SizedBox(height: 12),
           _ValueSlider(
-            label: 'Helderheid',
+            label: context.l10n.sceneBrightness,
             value: _val * 100,
             min: 0,
             max: 100,
@@ -2070,7 +2071,7 @@ Future<List<Device>?> pickDevicesForScene(
                               }),
                             ),
                         _RoomSection(
-                          title: 'Algemeen',
+                          title: context.l10n.sceneGeneral,
                           devices:
                               config.globalDevices.where(keep).toList(),
                           selected: selected,
@@ -2104,7 +2105,7 @@ Future<List<Device>?> pickDevicesForScene(
                               minimumSize: const Size.fromHeight(48),
                               shape: const StadiumBorder(),
                             ),
-                            child: const Text('Annuleren'),
+                            child: Text(context.l10n.actionCancel),
                           ),
                         ),
                         const SizedBox(width: 12),

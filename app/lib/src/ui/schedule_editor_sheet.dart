@@ -1,6 +1,8 @@
 ﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -338,7 +340,7 @@ class _ScheduleEditorSheetState
           backgroundColor: LuxeColors.danger,
           behavior: SnackBarBehavior.floating,
           shape: const StadiumBorder(),
-          content: Text('Opslaan mislukt: $err'),
+          content: Text(context.l10n.commonSaveFailed('$err')),
         ),
       );
     } finally {
@@ -531,7 +533,7 @@ class _ScheduleEditorSheetState
           backgroundColor: LuxeColors.danger,
           behavior: SnackBarBehavior.floating,
           shape: const StadiumBorder(),
-          content: Text('Opslaan mislukt: $err'),
+          content: Text(context.l10n.commonSaveFailed('$err')),
         ),
       );
     } finally {
@@ -676,10 +678,10 @@ class _ScheduleEditorSheetState
   Widget _editor() {
     final d = _draft;
     if (d == null) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(48),
-          child: Text('Dit tijdschema is verwijderd.'),
+          padding: const EdgeInsets.all(48),
+          child: Text(context.l10n.scheduleDeleted),
         ),
       );
     }
@@ -704,7 +706,7 @@ class _ScheduleEditorSheetState
             children: [
               if (!locked) ...[
                 _SettingRow(
-                  title: 'Naam',
+                  title: context.l10n.scheduleName,
                   subtitle: _nameSummary(d),
                   done: _paneError(_EditPane.name, d) == null,
                   onTap: () => _openPane(_EditPane.name),
@@ -712,7 +714,7 @@ class _ScheduleEditorSheetState
                 Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
               ],
               _SettingRow(
-                title: 'Wanneer',
+                title: context.l10n.scheduleWhen,
                 subtitle: _whenSummary(d),
                 done: locked || _paneError(_EditPane.when, d) == null,
                 locked: !locked && !_canOpen(_EditPane.when, d),
@@ -721,7 +723,7 @@ class _ScheduleEditorSheetState
               if (!locked) ...[
                 Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
                 _SettingRow(
-                  title: 'Voorwaarde',
+                  title: context.l10n.scheduleCondition,
                   subtitle: _conditionSummary(d),
                   done: true,
                   locked: !_canOpen(_EditPane.condition, d),
@@ -729,7 +731,7 @@ class _ScheduleEditorSheetState
                 ),
                 Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
                 _SettingRow(
-                  title: 'Actie',
+                  title: context.l10n.scheduleAction,
                   subtitle: _actionSummary(d, locked: locked),
                   done: _paneError(_EditPane.action, d) == null,
                   locked: !_canOpen(_EditPane.action, d),
@@ -744,7 +746,7 @@ class _ScheduleEditorSheetState
           TextButton.icon(
             icon: Icon(Icons.delete_outline,
                 size: 18, color: LuxeColors.danger),
-            label: Text('Tijdschema verwijderen',
+            label: Text(context.l10n.scheduleDelete,
                 style: TextStyle(color: LuxeColors.danger)),
             onPressed: _deleteSelected,
           ),
@@ -783,19 +785,19 @@ class _ScheduleEditorSheetState
           _AstroTriggerEditor(draft: d, onTouch: touch),
           const SizedBox(height: 18),
           _SubBlock(
-            title: 'VERSCHUIVING',
+            title: context.l10n.scheduleOffset,
             child: _OffsetStepper(draft: d, onTouch: touch),
           ),
         ],
         const SizedBox(height: 18),
         _SubBlock(
-          title: 'DAGEN',
+          title: context.l10n.scheduleDays,
           child: _WeekdayRow(days: d.days, onTouch: touch),
         ),
         if (d.kind == _TriggerKind.astro) ...[
           const SizedBox(height: 18),
           _SubBlock(
-            title: 'BEGRENZING',
+            title: context.l10n.scheduleLimit,
             infoTitle: 'Begrenzing',
             infoBody:
                 'Optioneel. Voer alleen uit binnen een tijdvenster. '
@@ -805,7 +807,7 @@ class _ScheduleEditorSheetState
             child: Column(
               children: [
                 _GuardRow(
-                  label: 'Niet voor',
+                  label: context.l10n.scheduleNotBefore,
                   guard: d.notBefore,
                   onChanged: (g) {
                     d.notBefore = g;
@@ -814,7 +816,7 @@ class _ScheduleEditorSheetState
                 ),
                 const SizedBox(height: 8),
                 _GuardRow(
-                  label: 'Niet na',
+                  label: context.l10n.scheduleNotAfter,
                   guard: d.notAfter,
                   onChanged: (g) {
                     d.notAfter = g;
@@ -827,7 +829,7 @@ class _ScheduleEditorSheetState
         ],
         const SizedBox(height: 18),
         LuxeSwitchRow(
-          title: 'Geavanceerd',
+          title: context.l10n.scheduleAdvanced,
           subtitle: _showAdvanced
               ? 'Extra: inhalen bij aanzetten (o.a. via logica).'
               : 'Uit — gewoon tijdschema: start → actie.',
@@ -843,7 +845,7 @@ class _ScheduleEditorSheetState
         if (_showAdvanced) ...[
           const SizedBox(height: 18),
           _SubBlock(
-            title: 'ACTIEF VENSTER',
+            title: context.l10n.scheduleActiveWindow,
             infoTitle: 'Actief venster',
             infoBody:
                 'Voor programma\'s die je via logica aanzet (bijv. alleen '
@@ -856,7 +858,7 @@ class _ScheduleEditorSheetState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LuxeSwitchRow(
-                  title: 'Inhalen bij aanzetten',
+                  title: context.l10n.scheduleCatchUp,
                   subtitle: d.catchUpOnEnable
                       ? 'Meteen uitvoeren als nu tussen start en einde zit.'
                       : 'Uit — alleen op het startmoment.',
@@ -871,7 +873,7 @@ class _ScheduleEditorSheetState
                 if (d.catchUpOnEnable) ...[
                   const SizedBox(height: 8),
                   _GuardRow(
-                    label: 'Venster tot',
+                    label: context.l10n.scheduleWindowUntil,
                     guard: d.activeUntil,
                     onChanged: (g) {
                       d.activeUntil = g;
@@ -1000,16 +1002,16 @@ class _ScheduleEditorSheetState
   Widget _footer() {
     if (_themeLocked) {
       return _footerButtons(
-        cancelLabel: 'Annuleren',
+        cancelLabel: context.l10n.actionCancel,
         onCancel: () => Navigator.of(context).pop(),
-        saveLabel: 'Opslaan',
+        saveLabel: context.l10n.actionSave,
         onSave: _saving ? null : _save,
       );
     }
     if (_createFlow) {
       final last = _pane == _EditPane.action;
       return _footerButtons(
-        cancelLabel: 'Annuleren',
+        cancelLabel: context.l10n.actionCancel,
         onCancel: _saving
             ? null
             : () {
@@ -1019,22 +1021,22 @@ class _ScheduleEditorSheetState
                 }
                 _leavePane(revert: true);
               },
-        saveLabel: last ? 'Opslaan' : 'Volgende',
+        saveLabel: last ? context.l10n.actionSave : context.l10n.actionNext,
         onSave: _saving ? null : (last ? _save : _savePane),
       );
     }
     if (_pane != _EditPane.overview) {
       return _footerButtons(
-        cancelLabel: 'Annuleren',
+        cancelLabel: context.l10n.actionCancel,
         onCancel: _saving ? null : () => _leavePane(revert: true),
-        saveLabel: 'Opslaan',
+        saveLabel: context.l10n.actionSave,
         onSave: _saving ? null : _savePane,
       );
     }
     return _footerButtons(
-      cancelLabel: 'Annuleren',
+      cancelLabel: context.l10n.actionCancel,
       onCancel: _saving ? null : () => Navigator.of(context).pop(),
-      saveLabel: 'Schema opslaan',
+      saveLabel: tr(context, 'Schema opslaan'),
       onSave: (_saving || !_allSectionsReady) ? null : _save,
     );
   }
@@ -1283,16 +1285,16 @@ class _TriggerTypeSelector extends StatelessWidget {
       child: SegmentedButton<_TriggerKind>(
       showSelectedIcon: false,
       expandedInsets: EdgeInsets.zero,
-      segments: const [
+      segments: [
         ButtonSegment(
           value: _TriggerKind.time,
-          icon: Icon(Icons.access_time_rounded, size: 16),
-          label: Text('Tijd'),
+          icon: const Icon(Icons.access_time_rounded, size: 16),
+          label: Text(context.l10n.scheduleTime),
         ),
         ButtonSegment(
           value: _TriggerKind.astro,
-          icon: Icon(Icons.wb_twilight, size: 16),
-          label: Text('Astro'),
+          icon: const Icon(Icons.wb_twilight, size: 16),
+          label: Text(context.l10n.scheduleAstro),
         ),
       ],
       selected: {value},
@@ -1367,16 +1369,16 @@ class _AstroTriggerEditor extends StatelessWidget {
           child: SegmentedButton<AstroEvent>(
           showSelectedIcon: false,
           expandedInsets: EdgeInsets.zero,
-          segments: const [
+          segments: [
             ButtonSegment(
               value: AstroEvent.sunrise,
-              icon: Icon(Icons.wb_twilight, size: 16),
-              label: Text('Opkomst'),
+              icon: const Icon(Icons.wb_twilight, size: 16),
+              label: Text(context.l10n.astroSunrise),
             ),
             ButtonSegment(
               value: AstroEvent.sunset,
-              icon: Icon(Icons.nightlight_round, size: 16),
-              label: Text('Ondergang'),
+              icon: const Icon(Icons.nightlight_round, size: 16),
+              label: Text(context.l10n.astroSunset),
             ),
           ],
           selected: {draft.astroEvent},
@@ -1410,7 +1412,7 @@ class _OffsetStepper extends StatelessWidget {
     return Row(
       children: [
         _HoldStepButton(
-          tooltip: 'Een minuut eerder',
+          tooltip: tr(context, 'Een minuut eerder'),
           icon: Icons.remove_rounded,
           enabled: off > _min,
           onStep: () => _set(draft.offsetMin - 1),
@@ -1425,7 +1427,7 @@ class _OffsetStepper extends StatelessWidget {
           ),
         ),
         _HoldStepButton(
-          tooltip: 'Een minuut later',
+          tooltip: tr(context, 'Een minuut later'),
           icon: Icons.add_rounded,
           enabled: off < _max,
           onStep: () => _set(draft.offsetMin + 1),
@@ -1642,7 +1644,7 @@ class _GuardRow extends StatelessWidget {
       return Align(
         alignment: Alignment.centerLeft,
         child: PopupMenuButton<String>(
-          tooltip: 'Kies begrenzing',
+          tooltip: tr(context, 'Kies begrenzing'),
           offset: const Offset(0, 40),
           onSelected: (v) {
             if (v == 'time') {
@@ -2332,7 +2334,7 @@ class _DeviceEntryTile extends StatelessWidget {
                   onChanged: (ms) => onChanged(entry.withDelayMs(ms)),
                 ),
               IconButton(
-                tooltip: 'Huidige stand overnemen',
+                tooltip: tr(context, 'Huidige stand overnemen'),
                 icon: const Icon(Icons.download_rounded, size: 20),
                 onPressed: onSnapshot,
               ),

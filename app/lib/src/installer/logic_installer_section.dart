@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
@@ -153,7 +154,7 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
         child: FilledButton.icon(
           onPressed: _addLogic,
           icon: const Icon(Icons.add),
-          label: const Text('Logica toevoegen'),
+          label: Text(tr(context, 'Logica toevoegen')),
         ),
       ),
       const SizedBox(height: 16),
@@ -725,7 +726,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
               ),
               Divider(height: 1, indent: 16, color: LuxeColors.lineSoft),
               _SettingRow(
-                title: 'Alleen als',
+                title: tr(context, 'Alleen als'),
                 subtitle: _conditionsSummary(),
                 done: true,
                 trailing: Switch.adaptive(
@@ -808,7 +809,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                     ),
                     if (list.length > 1)
                       IconButton(
-                        tooltip: 'Start verwijderen',
+                        tooltip: tr(context, 'Start verwijderen'),
                         onPressed: () => setState(() {
                           list.removeAt(i);
                           _draft['triggers'] = list;
@@ -938,7 +939,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
           ),
           const SizedBox(height: 8),
           _StrField(
-            label: 'Partitie (optioneel, nummer)',
+            label: tr(context, 'Partitie (optioneel, nummer)'),
             value:
                 trigger['partition'] == null ? '' : '${trigger['partition']}',
             keyboard: TextInputType.number,
@@ -1066,8 +1067,8 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
             onChanged: (v) => setState(() => trigger['ga'] = v),
           ),
           LuxeSwitchRow(
-            title: 'Alleen bij “aan” (1)',
-            subtitle: 'Uit = elke wijziging op dit adres.',
+            title: tr(context, 'Alleen bij “aan” (1)'),
+            subtitle: tr(context, 'Uit = elke wijziging op dit adres.'),
             value: trigger['value'] == true ||
                 trigger['value'] == 1 ||
                 trigger['value'] == '1',
@@ -1088,7 +1089,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       children: [
         LuxeSwitchRow(
-          title: 'Alleen als (voorwaarden)',
+          title: tr(context, 'Alleen als (voorwaarden)'),
           subtitle: on
               ? 'Regel start alleen als alle voorwaarden waar zijn.'
               : 'Uit — regel start bij elke trigger, zonder extra check.',
@@ -1123,7 +1124,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
               conditions.add(_defaultCondition('alarm'));
             }),
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Voorwaarde toevoegen'),
+            label: Text(tr(context, 'Voorwaarde toevoegen')),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(44),
               shape: const StadiumBorder(),
@@ -1187,7 +1188,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                   'delayMs': 0,
                 });
               }),
-              child: const Text('+ Scène'),
+              child: Text(tr(context, '+ Scène')),
             ),
             OutlinedButton(
               onPressed: () => setState(() {
@@ -1223,7 +1224,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
               onPressed: () => setState(() {
                 steps.add(_defaultStep('schedule', scenes, media, schedules));
               }),
-              child: const Text('+ Tijdschema'),
+              child: Text(tr(context, '+ Tijdschema')),
             ),
           ],
         ),
@@ -1474,7 +1475,7 @@ class _ConditionCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _StrField(
-              label: 'Partitie (optioneel, nummer)',
+              label: tr(context, 'Partitie (optioneel, nummer)'),
               value: condition['partition'] == null
                   ? ''
                   : '${condition['partition']}',
@@ -1494,7 +1495,7 @@ class _ConditionCard extends StatelessWidget {
               if ('${condition['source'] ?? 'any'}' != 'knxAlarm') ...[
                 const SizedBox(height: 8),
                 _SelectField(
-                  label: 'Satel-modus (optioneel)',
+                  label: tr(context, 'Satel-modus (optioneel)'),
                   value: condition['armMode'] == null
                       ? ''
                       : '${condition['armMode']}',
@@ -1519,7 +1520,7 @@ class _ConditionCard extends StatelessWidget {
                   '${condition['source'] ?? 'any'}' != 'satel') ...[
                 const SizedBox(height: 8),
                 _SelectField(
-                  label: 'KNX-modus (optioneel)',
+                  label: tr(context, 'KNX-modus (optioneel)'),
                   value: '${condition['knxMode'] ?? ''}',
                   options: const {
                     '': 'Elke modus',
@@ -1564,7 +1565,7 @@ class _ConditionCard extends StatelessWidget {
           ],
           if (kind == 'timeWindow') ...[
             _StrField(
-              label: 'Van (HH:MM)',
+              label: tr(context, 'Van (HH:MM)'),
               value: '${condition['from'] ?? '18:00'}',
               onChanged: (v) {
                 condition['from'] = v.trim();
@@ -1696,7 +1697,7 @@ class _StepCard extends StatelessWidget {
           ),
           if (kind == 'scene')
             _SelectField(
-              label: 'Scène',
+              label: tr(context, 'Scène'),
               value: scenes.any((s) => s.id == step['sceneId'])
                   ? '${step['sceneId']}'
                   : (scenes.isNotEmpty ? scenes.first.id : ''),

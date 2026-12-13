@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -639,7 +640,7 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                 Expanded(
                                   child: _ActionButton(
                                     icon: Icons.call_end_rounded,
-                                    label: _hungUp ? 'OPGEHANGEN' : 'OPHANGEN',
+                                    label: _hungUp ? context.l10n.intercomHungUp : context.l10n.intercomHangUp,
                                     color: _kCallHangup,
                                     diameter: diameter,
                                     shake: ringing,
@@ -653,7 +654,7 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                     icon: taken
                                         ? Icons.phone_locked_outlined
                                         : Icons.call_rounded,
-                                    label: taken ? 'BEZET' : 'OPNEMEN',
+                                    label: taken ? context.l10n.intercomBusy : context.l10n.intercomAnswer,
                                     color: taken
                                         ? _kCallPhoto
                                         : _kCallAnswer,

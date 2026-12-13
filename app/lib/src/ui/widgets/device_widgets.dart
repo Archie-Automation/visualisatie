@@ -2,6 +2,8 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../../tr.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../ac_mode_config.dart';
@@ -1423,7 +1425,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
             trailing: _rgbSwitch(context, d, on, hasOnGa),
           ),
           SizedBox(height: 8),
-          Text('Ruwe bytes op één GA.',
+          Text(tr(context, 'Ruwe bytes op één GA.'),
               style: Theme.of(context)
                   .textTheme
                   .bodySmall
@@ -1822,12 +1824,12 @@ class _ShadingPositionStateIconState extends State<_ShadingPositionStateIcon>
   Widget build(BuildContext context) {
     final state = widget.isMoving ? _movingState : _restState;
     final tooltip = switch (state) {
-      _ShadingPosVisual.open => 'Open',
-      _ShadingPosVisual.half => 'Half open',
-      _ShadingPosVisual.closed => 'Dicht',
+      _ShadingPosVisual.open => context.l10n.deviceOpen,
+      _ShadingPosVisual.half => context.l10n.deviceHalfOpen,
+      _ShadingPosVisual.closed => context.l10n.deviceClose,
     };
     final movingHint = widget.isMoving
-        ? (_closing ? ' — sluit' : ' — opent')
+        ? (_closing ? context.l10n.deviceClosing : context.l10n.deviceOpening)
         : '';
 
     return Tooltip(
@@ -1942,21 +1944,21 @@ class _ShadingTileState extends ConsumerState<ShadingTile> {
       if (hasUpDown)
         DeviceControlItem(
           arrow: moveUpArrow,
-          label: 'Open',
+          label: context.l10n.deviceOpen,
           labelMode: DeviceControlLabelMode.iconOnly,
           onTap: () => move('up'),
         ),
       if (hasStopGa)
         DeviceControlItem(
           icon: Icons.stop_circle_outlined,
-          label: 'Stop',
+          label: context.l10n.deviceStop,
           labelMode: DeviceControlLabelMode.iconOnly,
           onTap: () => move('stop'),
         ),
       if (hasUpDown)
         DeviceControlItem(
           arrow: moveDownArrow,
-          label: 'Dicht',
+          label: context.l10n.deviceClose,
           labelMode: DeviceControlLabelMode.iconOnly,
           onTap: () => move('down'),
         ),
@@ -2147,7 +2149,7 @@ class _ShadingPopupState extends ConsumerState<_ShadingPopup> {
       positionSlider = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Open',
+          Text(context.l10n.deviceOpen,
               style: Theme.of(context)
                   .textTheme
                   .labelSmall
@@ -2247,7 +2249,7 @@ class _ShadingPopupState extends ConsumerState<_ShadingPopup> {
                     const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
-                    Text('Lamellen',
+                    Text(context.l10n.deviceSlats,
                         style: Theme.of(context).textTheme.labelLarge),
                     const Spacer(),
                     Text('${slatPct.round()}%',
@@ -2679,7 +2681,7 @@ class _ClimateTileState extends ConsumerState<ClimateTile> {
           if (showModes && opModes.isNotEmpty) ...[
             SizedBox(height: DeviceControlBar.sectionSpacing(context)),
             DeviceControlSection(
-              title: 'MODUS',
+              title: context.l10n.deviceMode,
               child: DeviceControlBar.gridAuto(
                 context,
                 [
@@ -3035,7 +3037,7 @@ class IntercomTile extends ConsumerWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  child: const Text('OPNEMEN'),
+                  child: Text(context.l10n.intercomAnswer),
                 ),
               ],
             ),
@@ -3589,7 +3591,7 @@ class _AcTileState extends ConsumerState<AcTile> {
                 children: [
                   if (visibleModeOptions.isNotEmpty)
                     DeviceControlSection(
-                      title: 'MODUS',
+                      title: context.l10n.deviceMode,
                       child: DeviceControlBar.gridAuto(
                         context,
                         [
@@ -3617,7 +3619,7 @@ class _AcTileState extends ConsumerState<AcTile> {
                     SizedBox(height: DeviceControlBar.sectionSpacing(context)),
                   if (fanSpeed != null)
                     DeviceControlSection(
-                      title: 'VENTILATOR',
+                      title: context.l10n.deviceFan,
                       child: DeviceControlBar.gridAuto(
                         context,
                         [
@@ -3776,7 +3778,7 @@ class _VentStandCard extends StatelessWidget {
           SizedBox(height: DeviceControlBar.sectionSpacing(context)),
           if (stands.isNotEmpty)
             DeviceControlSection(
-              title: 'STAND',
+              title: context.l10n.deviceLevel,
               child: DeviceControlBar.grid(
                 context,
                 items,
@@ -3825,7 +3827,7 @@ class FanTile extends ConsumerWidget {
     if (cfg['onOff'] == null && cfg['speed'] == null) {
       return _Placeholder(
         name: d.name,
-        hint: 'Kies het ventilatortype in de installer',
+        hint: tr(context, 'Kies het ventilatortype in de installer'),
       );
     }
 
@@ -3994,7 +3996,7 @@ class UniversalTile extends ConsumerWidget {
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: _FireplaceFlameBar(
-            title: 'STAND',
+            title: context.l10n.deviceLevel,
             stepRanges: ranges,
             legacySteps: null,
             activeStep: step.clamp(1, ranges.length),
@@ -4126,7 +4128,7 @@ class UniversalTile extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700)),
                     const SizedBox(height: DeviceTileLayout.titleStatusGap),
-                    Text(on ? 'AAN' : 'UIT',
+                    Text(on ? context.l10n.deviceOn : context.l10n.deviceOff,
                         style: Theme.of(context).textTheme.bodyMedium),
                   ],
                 ),
@@ -4525,7 +4527,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
     if (model == null || model.isEmpty) {
       return _Placeholder(
         name: device.name,
-        hint: 'Kies het WTW-type in de installer',
+        hint: context.l10n.wtwPickTypeHint,
       );
     }
     final z = _zehnder;
@@ -4534,7 +4536,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
     final mvMdl = _mvModel;
     final mbCfg = _modbus;
     if (z == null && duc == null && mvCfg == null && mbCfg == null) {
-      return _Placeholder(name: device.name, hint: 'WTW-config ontbreekt');
+      return _Placeholder(name: device.name, hint: context.l10n.wtwConfigMissing);
     }
     if (duc != null) return _buildDuco(context, duc);
     if (mvCfg != null && mvMdl != null) return _buildMv(context, mvMdl, mvCfg);
@@ -4580,10 +4582,10 @@ class _WtwTileState extends ConsumerState<WtwTile> {
       (id: 'stand2', label: '2'),
       (id: 'stand3', label: '3'),
     ];
-    const modeStands = <({String id, String label})>[
-      (id: 'auto', label: 'Automatisch'),
-      (id: 'away', label: 'Afwezig'),
-      (id: 'boost', label: 'Boost'),
+    final modeStands = <({String id, String label})>[
+      (id: 'auto', label: context.l10n.deviceAuto),
+      (id: 'away', label: context.l10n.deviceAbsent),
+      (id: 'boost', label: context.l10n.deviceBoost),
     ];
 
     String writeKey(String id) => switch (id) {
@@ -4666,7 +4668,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
           if (speedButtons.isNotEmpty) ...[
             SizedBox(height: DeviceControlBar.sectionSpacing(context)),
             DeviceControlSection(
-              title: 'STAND',
+              title: context.l10n.deviceLevel,
               child: DeviceControlBar.grid(
                 context,
                 speedButtons,
@@ -4677,7 +4679,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
           if (modeButtons.isNotEmpty) ...[
             const SizedBox(height: 8),
             DeviceControlSection(
-              title: 'MODUS',
+              title: context.l10n.deviceMode,
               child: DeviceControlBar.grid(
                 context,
                 modeButtons,
@@ -4747,9 +4749,9 @@ class _WtwTileState extends ConsumerState<WtwTile> {
       (id: 'stand2', label: '2'),
       (id: 'stand3', label: '3'),
     ];
-    const modeStands = <({String id, String label})>[
-      (id: 'auto', label: 'Automatisch'),
-      (id: 'away', label: 'Afwezig'),
+    final modeStands = <({String id, String label})>[
+      (id: 'auto', label: context.l10n.deviceAuto),
+      (id: 'away', label: context.l10n.deviceAbsent),
     ];
 
     List<DeviceControlItem> _ducoButtons(
@@ -4795,7 +4797,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
           ),
           SizedBox(height: DeviceControlBar.sectionSpacing(context)),
           DeviceControlSection(
-            title: 'STAND',
+            title: context.l10n.deviceLevel,
             child: DeviceControlBar.grid(
               context,
               _ducoButtons(speedStands),
@@ -4804,7 +4806,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
           ),
           const SizedBox(height: 8),
           DeviceControlSection(
-            title: 'MODUS',
+            title: context.l10n.deviceMode,
             child: DeviceControlBar.grid(
               context,
               _ducoButtons(modeStands),
@@ -4967,7 +4969,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
           SizedBox(height: DeviceControlBar.sectionSpacing(context)),
           if (standButtons.isNotEmpty)
             DeviceControlSection(
-              title: 'STAND',
+              title: context.l10n.deviceLevel,
               child: DeviceControlBar.grid(
                 context,
                 modbusButtons(standButtons),

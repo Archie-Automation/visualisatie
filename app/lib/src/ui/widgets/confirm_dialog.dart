@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter/services.dart';
 
 import '../../models.dart';
@@ -230,7 +231,7 @@ Future<bool?> _showSimpleDialog(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.45),
     builder: (ctx) {
-      final title = prompt.title ?? 'Bevestigen';
+      final title = prompt.title ?? context.l10n.confirmTitle;
       final message =
           prompt.message ?? 'Weet u zeker dat u wilt doorgaan?';
       return _LuxeDialog(
@@ -555,7 +556,7 @@ class _CancelButton extends StatelessWidget {
         foregroundColor: LuxeColors.inkSoft,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       ),
-      child: const Text('Annuleren'),
+      child: Text(context.l10n.actionCancel),
     );
   }
 }

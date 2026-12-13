@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -81,7 +82,7 @@ class _KnxSabotageNoticeState extends ConsumerState<KnxSabotageNotice> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Sabotage',
+                              context.l10n.sabotageShort,
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,

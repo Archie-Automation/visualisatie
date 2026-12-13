@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -94,7 +96,7 @@ class _UsersAdminSectionState extends ConsumerState<UsersAdminSection> {
           backgroundColor: LuxeColors.danger,
           shape: const StadiumBorder(),
           content: Text(
-            'Opslaan mislukt: ${e.toString().replaceFirst('Exception: ', '')}',
+            context.l10n.commonSaveFailed(e.toString().replaceFirst('Exception: ', '')),
           ),
         ),
       );
@@ -140,7 +142,7 @@ class _UsersAdminSectionState extends ConsumerState<UsersAdminSection> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.all(32),
         child: Center(
           child: SizedBox(
@@ -299,7 +301,7 @@ class _AddUserRow extends StatelessWidget {
             Icon(Icons.add_rounded, size: 20, color: LuxeColors.brassDeep),
             const SizedBox(width: 10),
             Text(
-              'Gebruiker toevoegen',
+              context.l10n.usersAddUser,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
           ],
@@ -420,7 +422,7 @@ class _UserEditorSheetState extends ConsumerState<_UserEditorSheet> {
       if (n != null && n.isNotEmpty) return n;
       final u = (_draft['username'] as String?)?.trim();
       if (u != null && u.isNotEmpty) return u;
-      return _isNew ? 'Nieuwe gebruiker' : 'Gebruiker';
+      return _isNew ? context.l10n.usersNewUser : context.l10n.usersUser;
     }();
 
     return Padding(
@@ -512,7 +514,7 @@ class _UserEditorSheetState extends ConsumerState<_UserEditorSheet> {
                             minimumSize: const Size.fromHeight(52),
                             shape: const StadiumBorder(),
                           ),
-                          child: const Text('Annuleren'),
+                          child: Text(context.l10n.actionCancel),
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -536,7 +538,7 @@ class _UserEditorSheetState extends ConsumerState<_UserEditorSheet> {
                                     color: LuxeColors.onInk,
                                   ),
                                 )
-                              : const Text('Opslaan'),
+                              : Text(context.l10n.actionSave),
                         ),
                       ),
                     ],
@@ -581,15 +583,15 @@ class _UserEditor extends StatelessWidget {
 
     final roleItems = <DropdownMenuItem<String>>[
       if (actorIsInstaller || isInstallerAccount)
-        const DropdownMenuItem(value: 'installer', child: Text('Installer')),
-      const DropdownMenuItem(value: 'superuser', child: Text('Super user')),
-      const DropdownMenuItem(value: 'user', child: Text('Gebruiker')),
+        DropdownMenuItem(value: 'installer', child: Text(context.l10n.roleInstaller)),
+      DropdownMenuItem(value: 'superuser', child: Text(context.l10n.roleSuperUser)),
+      DropdownMenuItem(value: 'user', child: Text(context.l10n.roleUser)),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _FieldLabel(label: 'Inlognaam'),
+        _FieldLabel(label: context.l10n.loginUserLabel),
         TextFormField(
           initialValue: user['username'] as String? ?? '',
           enabled: !lockInstaller,
@@ -602,7 +604,7 @@ class _UserEditor extends StatelessWidget {
           },
         ),
         const SizedBox(height: 16),
-        _FieldLabel(label: 'Weergavenaam'),
+        _FieldLabel(label: context.l10n.usersDisplayName),
         TextFormField(
           initialValue: user['displayName'] as String? ?? '',
           decoration: _userFieldDecoration(),
@@ -612,7 +614,7 @@ class _UserEditor extends StatelessWidget {
           },
         ),
         const SizedBox(height: 16),
-        _FieldLabel(label: 'Rol'),
+        _FieldLabel(label: context.l10n.usersRole),
         DropdownButtonFormField<String>(
           initialValue: switch (role) {
             AppRole.installer => 'installer',
@@ -668,10 +670,8 @@ class _UserEditor extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             role == AppRole.installer
-                ? 'Installer heeft alle toegang, inclusief technische configuratie. '
-                    'Dit account bestaat standaard; zet de schakelaar in de lijst uit als de installer klaar is.'
-                : 'Super user (eigenaar) ziet alles in de app, behalve technische configuratie. '
-                    'Kan gebruikers en mede-superusers aanmaken, en de installer in de lijst uitzetten.',
+                ? context.l10n.usersInstallerHint
+                : context.l10n.usersSuperUserHint,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: LuxeColors.inkSoft,
                 ),
@@ -688,11 +688,11 @@ class _UserEditor extends StatelessWidget {
                   : (user['username'] as String? ?? ''),
             ),
             icon: const Icon(Icons.qr_code_2_outlined),
-            label: const Text('Uitnodigen'),
+            label: Text(context.l10n.usersInvite),
           ),
           const SizedBox(height: 14),
           Text(
-            'Gekoppelde apparaten',
+            context.l10n.usersLinkedDevices,
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 4),
@@ -703,7 +703,7 @@ class _UserEditor extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: onDelete,
             icon: const Icon(Icons.delete_outline),
-            label: const Text('Gebruiker verwijderen'),
+            label: Text(context.l10n.usersDelete),
             style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
           ),
         ],

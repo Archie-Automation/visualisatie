@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -223,7 +224,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Woning verwijderen'),
+        title: Text(tr(context, 'Woning verwijderen')),
         content: Text(
           '${house.label} verdwijnt van dit apparaat. '
           'Het huis zelf blijft op de server staan.',
@@ -322,7 +323,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           _showAddress = false;
                                           _err = null;
                                         }),
-                                child: Text('Opgeslagen woningen',
+                                child: Text(tr(context, 'Opgeslagen woningen'),
                                     style: TextStyle(color: LuxeColors.inkSoft)),
                               ),
                             ],
@@ -379,7 +380,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       strokeWidth: 2, color: LuxeColors.onInk),
                                 )
                               : Text(
-                                  _canOpen ? 'Openen' : l10n.loginAction,
+                                  _canOpen ? l10n.loginOpen : l10n.loginAction,
                                   style: TextStyle(
                                     letterSpacing: 0.6,
                                     fontWeight: FontWeight.w600,
@@ -420,7 +421,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(height: 6),
                         TextButton(
                           onPressed: _busy ? null : () => context.go('/pair'),
-                          child: Text('Ik heb een koppelcode',
+                          child: Text(tr(context, 'Ik heb een koppelcode'),
                               style: TextStyle(color: LuxeColors.inkSoft)),
                         ),
                         if (_err != null) ...[
@@ -507,7 +508,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ),
               IconButton(
-                tooltip: 'Woning verwijderen',
+                tooltip: tr(context, 'Woning verwijderen'),
                 onPressed: _busy ? null : () => _removeHouse(house),
                 icon: Icon(
                   Icons.delete_outline,

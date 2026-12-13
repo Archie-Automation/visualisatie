@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -317,7 +318,7 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
       children: [
         FunctionScreenHeader(
           onBack: () => appBack(context),
-          title: 'Alarm',
+          title: context.l10n.alarmTitle,
           horizontalInset: hp,
         ),
         if (pendingDoor != null)
@@ -361,17 +362,17 @@ class _KnxAlarmPageState extends ConsumerState<_KnxAlarmPage> {
                     actions: off
                         ? [
                             AlarmConfirmAction(
-                              label: 'Aanwezig',
+                              label: context.l10n.alarmPresent,
                               onPressed: () => _armKnx('aanwezig'),
                             ),
                             AlarmConfirmAction(
-                              label: 'Afwezig',
+                              label: context.l10n.alarmAway,
                               onPressed: () => _armKnx('afwezig'),
                             ),
                           ]
                         : [
                             AlarmConfirmAction(
-                              label: 'Uitschakelen',
+                              label: context.l10n.alarmDisarm,
                               onPressed: _disarmKnx,
                             ),
                           ],
@@ -957,18 +958,18 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                               ),
                           if (forceForPage)
                             AlarmConfirmAction(
-                              label: 'Toch inschakelen',
+                              label: context.l10n.alarmArmAnyway,
                               secondary: true,
                               onPressed: _forceArmOffer,
                             ),
                           if (pageCanDisarm)
                             AlarmConfirmAction(
-                              label: 'Uitschakelen',
+                              label: context.l10n.alarmDisarm,
                               onPressed: () => _disarmPartition(p),
                             ),
                           if (pageCanClearAlarm)
                             AlarmConfirmAction(
-                              label: 'Alarm wissen',
+                              label: context.l10n.alarmClear,
                               secondary: true,
                               onPressed: () => _clearAlarm(p),
                             ),
@@ -1065,7 +1066,7 @@ class _PartitionTitleBar extends StatelessWidget {
               _PartitionBarChevron(
                 icon: Icons.arrow_back_ios_new_rounded,
                 onPressed: onPrev,
-                tooltip: 'Vorige partitie',
+                tooltip: context.l10n.alarmPrevPartition,
               ),
               Expanded(
                 child: Text(
@@ -1084,7 +1085,7 @@ class _PartitionTitleBar extends StatelessWidget {
               _PartitionBarChevron(
                 icon: Icons.arrow_forward_ios_rounded,
                 onPressed: onNext,
-                tooltip: 'Volgende partitie',
+                tooltip: context.l10n.alarmNextPartition,
               ),
             ],
           ),
@@ -1166,7 +1167,7 @@ class _PendingDoorBanner extends StatelessWidget {
               ),
               TextButton(
                 onPressed: onCancel,
-                child: const Text('Annuleren'),
+                child: Text(context.l10n.actionCancel),
               ),
             ],
           ),

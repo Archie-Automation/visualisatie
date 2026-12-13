@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tr.dart';
 
 import 'models.dart';
 import 'room_control_category.dart';

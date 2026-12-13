@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -113,7 +114,7 @@ class _SettingsAutomationLogicPanelState
             behavior: SnackBarBehavior.floating,
             backgroundColor: LuxeColors.ink,
             shape: const StadiumBorder(),
-            content: const Text('Logica opgeslagen'),
+            content: Text(tr(context, 'Logica opgeslagen')),
           ),
         );
       }
@@ -139,7 +140,7 @@ class _SettingsAutomationLogicPanelState
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
         child: Center(
           child: SizedBox(

@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
@@ -516,7 +517,7 @@ class _LutronButtonToKnxListEditorState
             title: lutronMappingHeading(maps[i], widget.buttons),
             subtitle: _subtitle(maps[i]),
             trailing: IconButton(
-              tooltip: 'Koppeling verwijderen',
+              tooltip: tr(context, 'Koppeling verwijderen'),
               icon: const Icon(Icons.delete_outline),
               onPressed: () => _delete(maps, i),
             ),
@@ -528,7 +529,7 @@ class _LutronButtonToKnxListEditorState
           Padding(
             padding: EdgeInsets.symmetric(horizontal: widget.framed ? 12 : 0),
             child: LuxeAddRow(
-              label: 'Knop koppelen',
+              label: tr(context, 'Knop koppelen'),
               onTap: () => _add(maps),
             ),
           ),
@@ -844,14 +845,14 @@ class _LutronGestureFields extends StatelessWidget {
           _ga('dimGa', 'Dimmen relatief', 'DPT 3.007'),
           if (fn == 'dim_1')
             _ga('statusGa', 'Status aan/uit', 'DPT 1.001',
-                hint: 'Leeg = het schakeladres'),
+                hint: tr(context, 'Leeg = het schakeladres')),
         ] else ...[
           _ga('ga', 'Op/neer', 'DPT 1.008'),
           _ga('stopGa', 'Stop/lamellen', 'DPT 1.007'),
         ],
         if (two)
           _InstallerDropdown(
-            label: 'Deze knop',
+            label: tr(context, 'Deze knop'),
             value: dim ? (on ? 'up' : 'down') : (on ? 'down' : 'up'),
             options: const ['up', 'down'],
             optionLabels: dim
@@ -1076,7 +1077,7 @@ class _LutronKnxCommand extends StatelessWidget {
               key: ValueKey('lutron-st-${identityHashCode(knx)}'),
               compact: true,
               label: 'Status groepsadres',
-              hint: 'Leeg = het groepsadres',
+              hint: tr(context, 'Leeg = het groepsadres'),
               value: knx['statusGa'] as String? ?? '',
               onChanged: (v) {
                 if (v.trim().isEmpty) {
@@ -1246,7 +1247,7 @@ class _UniversalPanelInstallerSectionState
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Eerst alarm uitzetten'),
+          title: Text(tr(context, 'Eerst alarm uitzetten')),
           subtitle: const Text(
             'Bij alarm aan: eerst alarmscherm, openen na uitschakelen. '
             'Uit = direct openen.',
@@ -1541,7 +1542,7 @@ class _HeaterLevelSection extends StatelessWidget {
               const SizedBox(height: 6),
               _InstallerStrField(
                 key: ValueKey('ht-lbl-$i-${rows.length}-$scale'),
-                label: 'Naam van de stand',
+                label: tr(context, 'Naam van de stand'),
                 value: rows[i]['label'] as String? ?? '',
                 onChanged: (v) {
                   final t = v.trim();
@@ -1575,7 +1576,7 @@ class _HeaterLevelSection extends StatelessWidget {
               ),
               _InstallerStrField(
                 key: ValueKey('ht-wr-$i-${rows.length}-$scale'),
-                label: 'Schrijf-% (optioneel)',
+                label: tr(context, 'Schrijf-% (optioneel)'),
                 value: rows[i]['write'] == null ? '' : '${rows[i]['write']}',
                 number: true,
                 integer: true,
@@ -2136,7 +2137,7 @@ class _UniversalButtonConfirmSectionState
         if (type == 'simple' || type == 'pin') ...[
           _InstallerStrField(
             key: ValueKey('ucf-${widget.button['id']}-${widget.confirmKey}-msg'),
-            label: 'Bevestigingstekst (optioneel)',
+            label: tr(context, 'Bevestigingstekst (optioneel)'),
             value: message ?? '',
             onChanged: (v) {
               final c = _ensureMap(widget.button, widget.confirmKey);
@@ -2429,7 +2430,7 @@ class _ClimateInstallerSectionState extends State<ClimateInstallerSection> {
         ),
         _InstallerStrField(
           key: ValueKey('cl-${widget.device['id']}-mode'),
-          label: 'Modus (schrijven)',
+          label: tr(context, 'Modus (schrijven)'),
           value: gaVal('mode'),
           onChanged: (v) => setGa('mode', v),
           gaSearch: true,
@@ -2437,7 +2438,7 @@ class _ClimateInstallerSectionState extends State<ClimateInstallerSection> {
         ),
         _InstallerStrField(
           key: ValueKey('cl-${widget.device['id']}-modest'),
-          label: 'Modus status (lezen)',
+          label: tr(context, 'Modus status (lezen)'),
           value: gaVal('mode_status'),
           onChanged: (v) => setGa('mode_status', v),
           gaSearch: true,
@@ -2475,7 +2476,7 @@ class _ClimateInstallerSectionState extends State<ClimateInstallerSection> {
         }),
         const SizedBox(height: 12),
         _InstallerInfoTitle(
-          title: relative ? 'Verschuiving in de app' : 'Setpoint in de app',
+          title: relative ? 'Verschuiving in de app' : tr(context, 'Setpoint in de app'),
           body: relative
               ? 'Grenzen van de plus/min-knoppen, in kelvin. '
                   'Leeg = −5 tot 5 K. '
@@ -2562,7 +2563,7 @@ class _ClimateInstallerSectionState extends State<ClimateInstallerSection> {
           onChanged: (v) { cfg['canCool'] = v; _notify(); },
         ),
         _SectionToggle(
-          label: 'Gebruiker mag omschakelen',
+          label: tr(context, 'Gebruiker mag omschakelen'),
           value: userCanSwitch,
           onChanged: (v) {
             cfg['userCanSwitchMode'] = v;
@@ -2681,7 +2682,7 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
         ),
         _InstallerStrField(
           key: ValueKey('ac-${widget.device['id']}-on-st'),
-          label: 'Status GA (optioneel)',
+          label: tr(context, 'Status GA (optioneel)'),
           value: onOff['statusGa'] as String? ?? '',
           onChanged: (v) {
             if (v.trim().isEmpty) {
@@ -2704,7 +2705,7 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
         ),
         _InstallerStrField(
           key: ValueKey('ac-${widget.device['id']}-sp-st'),
-          label: 'Status GA setpoint (optioneel)',
+          label: tr(context, 'Status GA setpoint (optioneel)'),
           value: setpoint['statusGa'] as String? ?? '',
           onChanged: (v) {
             if (v.trim().isEmpty) {
@@ -2804,13 +2805,13 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
         if (hasMode) ...[
           _InstallerStrField(
             key: ValueKey('ac-${widget.device['id']}-mode-ga'),
-            label: 'GA modus (schrijven)',
+            label: tr(context, 'GA modus (schrijven)'),
             value: mode!['ga'] as String? ?? '',
             onChanged: (v) { mode['ga'] = v; _notify(); },
           ),
           _InstallerStrField(
             key: ValueKey('ac-${widget.device['id']}-mode-st'),
-            label: 'Status GA modus (optioneel)',
+            label: tr(context, 'Status GA modus (optioneel)'),
             value: mode['statusGa'] as String? ?? '',
             onChanged: (v) {
               if (v.trim().isEmpty) {
@@ -2869,7 +2870,7 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
         const SizedBox(height: 12),
 
         _SectionToggle(
-          label: 'Ventilatorsnelheid toevoegen',
+          label: tr(context, 'Ventilatorsnelheid toevoegen'),
           value: hasFan,
           onChanged: (v) {
             if (v) {
@@ -2900,7 +2901,7 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
           ),
           _InstallerStrField(
             key: ValueKey('ac-${widget.device['id']}-fan-st'),
-            label: 'Status GA ventilator (optioneel)',
+            label: tr(context, 'Status GA ventilator (optioneel)'),
             value: (_ensureMap(ac, 'fanSpeed'))['statusGa'] as String? ?? '',
             onChanged: (v) {
               final fan = _ensureMap(ac, 'fanSpeed');
@@ -3413,7 +3414,7 @@ class RgbwWwInstallerSection extends StatelessWidget {
               onChanged();
             },
           ),
-          Text('Groepsadressen (leeg = kanaal niet aanwezig)',
+          Text(tr(context, 'Groepsadressen (leeg = kanaal niet aanwezig)'),
               style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(height: 6),
           for (final e in const [
@@ -3795,21 +3796,21 @@ class _WtwZehnderInstaller extends StatelessWidget {
               'de app zet Auto uit bij die keuze. Auto zelf is aan/uit.',
         ),
         _WtwBitGaPair(
-          label: 'Stand 1',
+          label: tr(context, 'Stand 1'),
           writeKey: 'stand1Ga',
           statusKey: 'stand1StatusGa',
           map: zehnder,
           onChanged: onChanged,
         ),
         _WtwBitGaPair(
-          label: 'Stand 2',
+          label: tr(context, 'Stand 2'),
           writeKey: 'stand2Ga',
           statusKey: 'stand2StatusGa',
           map: zehnder,
           onChanged: onChanged,
         ),
         _WtwBitGaPair(
-          label: 'Stand 3',
+          label: tr(context, 'Stand 3'),
           writeKey: 'stand3Ga',
           statusKey: 'stand3StatusGa',
           map: zehnder,
@@ -4154,7 +4155,7 @@ class _WtwMvInstallerState extends State<_WtwMvInstaller> {
         ],
         if (_isScene) ...[
           _InstallerInfoTitle(
-            title: '3 standen, 2 contacten (scene sturing)',
+            title: tr(context, '3 standen, 2 contacten (scene sturing)'),
             body:
                 'Twee relaiscontacten via KNX scene:\n'
                 '• Beide uit = laag\n'
@@ -4426,7 +4427,7 @@ class _ModbusStandsEditor extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _InstallerStrField(
-                            label: 'GA (optioneel)',
+                            label: tr(context, 'GA (optioneel)'),
                             value: stands[i]['ga']?.toString() ?? '',
                             gaSearch: true,
                             onChanged: (v) {
@@ -4442,7 +4443,7 @@ class _ModbusStandsEditor extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _InstallerDropdown(
-                            label: 'DPT (optioneel)',
+                            label: tr(context, 'DPT (optioneel)'),
                             value: (stands[i]['dpt'] as String?) ?? '',
                             options: const ['', ..._dptOptions],
                             optionLabels: const {
@@ -4577,7 +4578,7 @@ class _ModbusDiagEditor extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: _InstallerStrField(
-                            label: 'Reset GA (optioneel)',
+                            label: tr(context, 'Reset GA (optioneel)'),
                             value: diags[i]['resetGa']?.toString() ?? '',
                             gaSearch: true,
                             onChanged: (v) {
@@ -5365,7 +5366,7 @@ class _WtwLogicEditorSheetState extends State<_WtwLogicEditorSheet> {
         TextButton.icon(
           icon: Icon(Icons.delete_outline, size: 18, color: LuxeColors.danger),
           label:
-              Text('Logica verwijderen', style: TextStyle(color: LuxeColors.danger)),
+              Text(tr(context, 'Logica verwijderen'), style: TextStyle(color: LuxeColors.danger)),
           onPressed: _delete,
         ),
       ],
@@ -6314,9 +6315,9 @@ class _IconPickerField extends StatelessWidget {
                   : null,
             ),
             items: [
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: _none,
-                child: Text('(geen)'),
+                child: Text(tr(context, '(geen)')),
               ),
               for (final key in sorted)
                 DropdownMenuItem(
@@ -6367,9 +6368,9 @@ class _AcIconPickerField extends StatelessWidget {
         value: current,
         decoration: InputDecoration(labelText: label, isDense: true),
         items: [
-          const DropdownMenuItem(
+          DropdownMenuItem(
             value: _none,
-            child: Text('(geen)', style: TextStyle(color: Colors.grey)),
+            child: Text(tr(context, '(geen)'), style: TextStyle(color: Colors.grey)),
           ),
           for (final key in kAcModeIconKeys)
             DropdownMenuItem(
@@ -6427,7 +6428,7 @@ class _AcModeOptionEditor extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.delete_outline, size: 18),
                     color: Colors.red[400],
-                    tooltip: 'Modus verwijderen',
+                    tooltip: tr(context, 'Modus verwijderen'),
                     onPressed: onDelete,
                   ),
               ],
@@ -6507,7 +6508,7 @@ class _AcFanOptionEditor extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.delete_outline, size: 18),
                     color: Colors.red[400],
-                    tooltip: 'Stand verwijderen',
+                    tooltip: tr(context, 'Stand verwijderen'),
                     onPressed: onDelete,
                   ),
               ],
@@ -6865,7 +6866,7 @@ class _MeldingItemEditor extends StatelessWidget {
             child: IconButton(
               icon: const Icon(Icons.delete_outline, size: 18),
               color: LuxeColors.inkSoft,
-              tooltip: 'Verwijder melding',
+              tooltip: tr(context, 'Verwijder melding'),
               onPressed: onDelete,
             ),
           ),
@@ -7078,7 +7079,7 @@ class _MediaKnxInstallerSectionState extends State<MediaKnxInstallerSection> {
                   Padding(
                     padding: const EdgeInsets.only(top: 22),
                     child: IconButton(
-                      tooltip: 'Adres verwijderen',
+                      tooltip: tr(context, 'Adres verwijderen'),
                       onPressed: () => _removeField(keyName, i),
                       icon: Icon(
                         Icons.delete_outline,
@@ -7090,7 +7091,7 @@ class _MediaKnxInstallerSectionState extends State<MediaKnxInstallerSection> {
               ],
             ),
           LuxeAddRow(
-            label: 'Adres toevoegen',
+            label: tr(context, 'Adres toevoegen'),
             onTap: () => _addField(keyName),
           ),
         ],
@@ -7122,7 +7123,7 @@ class _MediaKnxInstallerSectionState extends State<MediaKnxInstallerSection> {
           dptHint: 'DPT1.001',
         ),
         _gaGroup(
-          title: 'Volume dim op/neer',
+          title: tr(context, 'Volume dim op/neer'),
           body:
               'DPT 3.007, één groepadres voor omhoog én omlaag. '
               'Vasthouden herhaalt stappen van 5% tot het stoptelegram (0). '
@@ -7179,7 +7180,7 @@ class _MediaKnxInstallerSectionState extends State<MediaKnxInstallerSection> {
         Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 8),
           child: LuxeSwitchRow(
-            title: 'Andere zones in de groep meenemen',
+            title: tr(context, 'Andere zones in de groep meenemen'),
             subtitle:
                 'Uit: alleen het volume van deze zone. '
                 'Aan: dezelfde schaling als de groepsvolume-slider in de app. '
