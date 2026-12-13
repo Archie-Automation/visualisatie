@@ -1,4 +1,4 @@
-package com.example.archie_os
+package com.archieautomation.archiehome
 
 import android.app.admin.DeviceAdminReceiver
 

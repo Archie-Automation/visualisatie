@@ -50,4 +50,4 @@ Iconen: `python app/tooling/make_ios_icons.py` (bron: `assets/images/app_icon.pn
 
 - Zonder betaald Developer-lidmaatschap: alleen beperkt “Personal Team”-testen.
 - ID Verification Rejected → wachten op Apple Support-reset; daarna Individual enrollen.
-- Android `applicationId` is nog `com.example.luxe_knx` — iOS is al op de nieuwe id; Android later alignen bij een bewuste release.
+- Android `applicationId` / namespace: `com.archieautomation.archiehome` (iOS bundle: `com.archieautomation.archieos`). Nieuwe id = opnieuw installeren naast oude sideload.

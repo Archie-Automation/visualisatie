@@ -203,7 +203,7 @@ Uit haalt het vastzetten weg en opent de keuze voor een ander startscherm. Een a
 Een lock waar Home niet meer uit kan, kan alleen als het tablet device-owner is. Dat lukt alleen op een schoon tablet, vóór een Google-account:
 
 ```bash
-adb shell dpm set-device-owner com.example.luxe_knx/com.example.archie_os.ScreenOffAdminReceiver
+adb shell dpm set-device-owner com.archieautomation.archiehome/com.archieautomation.archiehome.ScreenOffAdminReceiver
 ```
 
 Daarna de schakelaar aan. De app zet zich dan stil vast, ook na een herstart.

@@ -14,7 +14,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.example.archie_os"
+    namespace = "com.archieautomation.archiehome"
     // flutter_local_notifications and androidx.core 1.19 require API 37.
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -26,9 +26,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        // Install-id blijft luxe_knx: bestaande tablets krijgen Archie OS als update, niet als tweede app.
-        applicationId = "com.example.luxe_knx"
+        // Play Store / App Links. Nieuwe id = nieuwe install naast oude sideload (com.example.luxe_knx).
+        applicationId = "com.archieautomation.archiehome"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

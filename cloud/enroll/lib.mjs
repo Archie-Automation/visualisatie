@@ -19,10 +19,10 @@ export const env = {
   dataDir: process.env.DATA_DIR || "/data",
   peersConf: "/etc/wireguard/peers.conf",
   // App Links / Universal Links: koppellink opent de native app.
-  androidPackage: process.env.ANDROID_PACKAGE || "com.example.luxe_knx",
+  androidPackage: process.env.ANDROID_PACKAGE || "com.archieautomation.archiehome",
   androidCertSha256: (process.env.ANDROID_CERT_SHA256 || "").trim(),
   appleTeamId: (process.env.APPLE_TEAM_ID || "").trim(),
-  iosBundleId: process.env.IOS_BUNDLE_ID || "com.example.luxeKnx"
+  iosBundleId: process.env.IOS_BUNDLE_ID || "com.archieautomation.archieos"
 };
 
 const registryPath = () => path.join(env.dataDir, "registry.json");

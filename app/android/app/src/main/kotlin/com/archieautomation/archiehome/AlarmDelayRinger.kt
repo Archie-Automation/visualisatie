@@ -1,4 +1,4 @@
-package com.example.archie_os
+package com.archieautomation.archiehome
 
 import android.content.Context
 import android.media.AudioAttributes

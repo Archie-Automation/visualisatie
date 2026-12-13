@@ -1,4 +1,4 @@
-package com.example.archie_os
+package com.archieautomation.archiehome
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -332,6 +332,6 @@ class ApkInstaller(private val activity: Activity) {
     }
 
     companion object {
-        private const val ACTION = "com.example.archie_os.APK_INSTALL_STATUS"
+        private const val ACTION = "com.archieautomation.archiehome.APK_INSTALL_STATUS"
     }
 }

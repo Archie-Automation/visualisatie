@@ -56,10 +56,10 @@ services:
       - TURN_SECRET=${TURN_SECRET}
       - ENROLL_ADMIN_TOKEN=${ENROLL_ADMIN_TOKEN}
       - ACME_EMAIL=${ACME_EMAIL:-}
-      - ANDROID_PACKAGE=${ANDROID_PACKAGE:-com.example.luxe_knx}
+      - ANDROID_PACKAGE=${ANDROID_PACKAGE:-com.archieautomation.archiehome}
       - ANDROID_CERT_SHA256=${ANDROID_CERT_SHA256:-}
       - APPLE_TEAM_ID=${APPLE_TEAM_ID:-}
-      - IOS_BUNDLE_ID=${IOS_BUNDLE_ID:-com.example.luxeKnx}
+      - IOS_BUNDLE_ID=${IOS_BUNDLE_ID:-com.archieautomation.archieos}
       # Push: service-account in ./data/enroll/ (gemount als /data).
       - FIREBASE_SERVICE_ACCOUNT=${FIREBASE_SERVICE_ACCOUNT:-/data/firebase-service-account.json}
       - FCM_CLIENT_CONFIG=${FCM_CLIENT_CONFIG:-}

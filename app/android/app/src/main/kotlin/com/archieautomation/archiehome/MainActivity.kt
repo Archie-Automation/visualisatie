@@ -1,4 +1,4 @@
-package com.example.archie_os
+package com.archieautomation.archiehome
 
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
@@ -575,7 +575,7 @@ class MainActivity : FlutterActivity(), SensorEventListener {
 
     private fun homeComponent() = ComponentName(
         this,
-        "com.example.archie_os.KioskHomeActivity",
+        "com.archieautomation.archiehome.KioskHomeActivity",
     )
 
     private fun setHomeComponentEnabled(enabled: Boolean) {

@@ -59,7 +59,7 @@ belscherm; "Opnemen" opent het intercomscherm.
 
 Eenmalig:
 
-1. Firebase-project aanmaken, Android-app toevoegen (package `com.example.luxe_knx`).
+1. Firebase-project aanmaken, Android-app toevoegen (package `com.archieautomation.archiehome`).
 2. Projectinstellingen → Serviceaccounts → nieuwe privésleutel →
    `cloud/data/enroll/firebase-service-account.json`.
 3. `FCM_CLIENT_CONFIG` in `.env` (apiKey, appId, projectId, messagingSenderId
