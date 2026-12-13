@@ -236,7 +236,7 @@ class _RoomStickyHeader extends SliverPersistentHeaderDelegate {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        floor.name.toUpperCase(),
+                        tr(context, floor.name).toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -249,7 +249,7 @@ class _RoomStickyHeader extends SliverPersistentHeaderDelegate {
                       ),
                       SizedBox(height: 3),
                       Text(
-                        room.name,
+                        tr(context, room.name),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

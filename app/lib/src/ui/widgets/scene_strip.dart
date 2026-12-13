@@ -8,6 +8,7 @@ import '../../api.dart';
 import '../../models.dart';
 import '../../scene_api.dart';
 import '../../theme.dart';
+import '../../tr.dart';
 import '../responsive.dart';
 import '../scene_editor_sheet.dart';
 import 'device_tile_shell.dart';
@@ -308,7 +309,7 @@ class _SceneChipState extends State<_SceneChip>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final word in widget.scene.name
+                  for (final word in tr(context, widget.scene.name)
                       .toUpperCase()
                       .split(RegExp(r'\s+'))
                       .where((word) => word.isNotEmpty))

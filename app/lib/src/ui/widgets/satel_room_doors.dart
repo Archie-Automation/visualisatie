@@ -50,7 +50,7 @@ class _SatelDoorTileState extends ConsumerState<_SatelDoorTile> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(widget.door.name),
+        title: Text(tr(context, widget.door.name)),
         content: const Text('Weet u zeker dat u deze deur wilt openen?'),
         actions: [
           TextButton(
@@ -174,7 +174,7 @@ class _SatelDoorTileState extends ConsumerState<_SatelDoorTile> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      door.name,
+                      tr(context, door.name),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(

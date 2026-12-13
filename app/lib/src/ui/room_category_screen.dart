@@ -192,8 +192,9 @@ class _CategoryBody extends ConsumerWidget {
     // Use the proper title casing: for fixed categories use labelTitle,
     // for universal segments the name is already set as the device name.
     final titleText = segment.category?.labelTitle ??
-        segment.devices.firstOrNull?.name ??
-        segment.labelUpper;
+        (segment.devices.firstOrNull?.name != null
+            ? tr(context, segment.devices.first.name)
+            : tr(context, segment.labelUpper));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,7 +202,7 @@ class _CategoryBody extends ConsumerWidget {
         FunctionScreenHeader(
             onBack: onBack,
             title: titleText,
-            subtitle: '${room.name} · ${floor.name}',
+            subtitle: '${tr(context, room.name)} · ${tr(context, floor.name)}',
             subtitleFontSize: context.isPhone ? 13 : 15,
             trailing: IconButton(
               tooltip: isCatFav

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models.dart';
@@ -38,8 +39,10 @@ class FavoriteDeviceWrap extends ConsumerWidget {
                 behavior: SnackBarBehavior.floating,
                 content: Text(
                   wasFav
-                      ? '${device.name} verwijderd uit favorieten.'
-                      : '${device.name} toegevoegd aan favorieten.',
+                      ? tr(context, '{name} verwijderd uit favorieten.')
+                          .replaceAll('{name}', tr(context, device.name))
+                      : tr(context, '{name} toegevoegd aan favorieten.')
+                          .replaceAll('{name}', tr(context, device.name)),
                 ),
               ),
             );

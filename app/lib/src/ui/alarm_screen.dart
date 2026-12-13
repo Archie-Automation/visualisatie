@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../l10n_ext.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -887,8 +888,10 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       children: [
         FunctionScreenHeader(
           onBack: () => appBack(context),
-          title: current.name,
-          subtitle: demo ? 'Democode $kDemoPin' : null,
+          title: tr(context, current.name),
+          subtitle: demo
+              ? '${tr(context, 'Democode')} $kDemoPin'
+              : null,
           // Zelfde breedte/start als het statusvenster eronder.
           horizontalInset: hp,
           titleBar: multi
@@ -1070,7 +1073,7 @@ class _PartitionTitleBar extends StatelessWidget {
               ),
               Expanded(
                 child: Text(
-                  name,
+                  tr(context, name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -1255,7 +1258,7 @@ class _StatusCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              title,
+                              tr(context, title),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -1267,7 +1270,7 @@ class _StatusCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              subtitle,
+                              tr(context, subtitle),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

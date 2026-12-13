@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
+import '../../tr.dart';
 import '../../room_control_category.dart';
 import '../responsive.dart';
 import 'device_card_scale.dart';
@@ -335,6 +336,7 @@ class _LabeledSquareButton extends StatelessWidget {
     final mode = item.resolvedLabelMode;
     final disabled = item.onTap == null;
     final hasIcon = item.hasGlyph;
+    final shown = tr(context, item.label);
     final numeric = deviceControlNumericLabel(item.label);
     final btnSize = DeviceControlBar.buttonSizeFor(layoutContext);
     final glyphSize = DeviceControlBar.glyphSizeFor(layoutContext);
@@ -361,12 +363,12 @@ class _LabeledSquareButton extends StatelessWidget {
         );
       case DeviceControlLabelMode.numeric:
         inner = Text(
-          numeric ?? item.label,
+          numeric ?? shown,
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: DeviceControlBar.numericFontSizeFor(
               layoutContext,
-              numeric ?? item.label,
+              numeric ?? shown,
             ),
             height: 1,
             fontWeight: FontWeight.w700,
@@ -396,7 +398,7 @@ class _LabeledSquareButton extends StatelessWidget {
               ],
               if (item.label.isNotEmpty)
                 Text(
-                  item.label,
+                  shown,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

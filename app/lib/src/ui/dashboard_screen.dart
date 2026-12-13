@@ -724,7 +724,7 @@ class _ScopeChip extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              label,
+              tr(context, label),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -800,7 +800,7 @@ class _BuildingTabBar extends ConsumerWidget {
           itemBuilder: (context, i) {
             final building = buildings[i];
             return _ScopeChip(
-              label: building.name,
+              label: building.name, // tr in _ScopeChip
               icon: (color) =>
                   scopeBuildingGlyph(building.icon, size: 20, color: color),
               selected: i == selectedIndex,
@@ -892,7 +892,7 @@ class _BuildingReorderSheetState extends ConsumerState<_BuildingReorderSheet> {
                       index: i,
                       child: const Icon(Icons.drag_handle),
                     ),
-                    title: Text(building.name),
+                    title: Text(tr(context, building.name)),
                   );
                 },
               ),
@@ -1124,7 +1124,7 @@ class _FloorReorderSheetState extends ConsumerState<_FloorReorderSheet> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            floor.name,
+                            tr(context, floor.name),
                             style: TextStyle(
                               fontWeight: FontWeight.w500,
                               color: LuxeColors.ink,
@@ -1250,7 +1250,7 @@ class _SceneReorderSheetState extends State<_SceneReorderSheet> {
                         ),
                       ),
                     ),
-                    title: Text(scene.name,
+                    title: Text(tr(context, scene.name),
                         style: TextStyle(
                             fontWeight: FontWeight.w500,
                             color: LuxeColors.ink)),
@@ -1442,7 +1442,7 @@ class _RoomReorderSheetState extends ConsumerState<_RoomReorderSheet> {
                             color: LuxeColors.inkSoft),
                       ),
                     ),
-                    title: Text(room.name,
+                    title: Text(tr(context, room.name),
                         style: TextStyle(
                             fontWeight: FontWeight.w500,
                             color: LuxeColors.ink)),
@@ -1544,7 +1544,7 @@ class _RoomDashboardRow extends ConsumerWidget {
                     children: [
                       Flexible(
                         child: Text(
-                          room.name.toUpperCase(),
+                          tr(context, room.name).toUpperCase(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyLarge?.copyWith(

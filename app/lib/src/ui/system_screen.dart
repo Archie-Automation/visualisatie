@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../l10n_ext.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -299,11 +300,11 @@ class _SystemDevicesBody extends ConsumerWidget {
                       for (final fg in floorGroups) ...[
                         _SectionLabel(
                           floorIcon: fg.floor.icon,
-                          label: fg.floor.name.toUpperCase(),
+                          label: tr(context, fg.floor.name).toUpperCase(),
                           brass: true,
                         ),
                         for (final re in fg.rooms) ...[
-                          _SectionLabel(label: re.room.name.toUpperCase()),
+                          _SectionLabel(label: tr(context, re.room.name).toUpperCase()),
                           for (var i = 0; i < re.devices.length; i++) ...[
                             if (i > 0) const SizedBox(height: 18),
                             FavoriteDeviceWrap(
@@ -661,11 +662,12 @@ class _FavoriteShortcutRow extends StatelessWidget {
         ? '/floor/${floor.id}/room/${room.id}'
         : '/floor/${floor.id}/room/${room.id}/category/$slug';
     final title = category?.labelTitle ??
-        deviceSegment?.devices.firstOrNull?.name ??
-        room.name;
+        (deviceSegment?.devices.firstOrNull?.name != null
+            ? tr(context, deviceSegment!.devices.first.name)
+            : tr(context, room.name));
     final subtitle = slug == null
-        ? '${floor.name} · kamer'
-        : '${room.name} · ${floor.name}';
+        ? '${tr(context, floor.name)} · ${tr(context, 'kamer')}'
+        : '${tr(context, room.name)} · ${tr(context, floor.name)}';
 
     final icon = category?.icon ??
         deviceSegment?.icon ??

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../l10n_ext.dart';
+import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -418,7 +419,7 @@ class _ThumbStripItem extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              device.name,
+              tr(context, device.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,

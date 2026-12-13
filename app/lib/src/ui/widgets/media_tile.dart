@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api.dart';
 import '../../l10n_ext.dart';
+import '../../tr.dart';
 import '../../media_api.dart';
 import '../../models.dart';
 import '../../theme.dart';
@@ -1182,7 +1183,7 @@ class _NowPlaying extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          device.name,
+          tr(context, device.name),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),

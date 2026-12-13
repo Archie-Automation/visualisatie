@@ -240,9 +240,11 @@ Future<bool?> _showSimpleDialog(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.45),
     builder: (ctx) {
-      final title = prompt.title ?? context.l10n.confirmTitle;
-      final message =
-          prompt.message ?? 'Weet u zeker dat u wilt doorgaan?';
+      final title = tr(context, prompt.title ?? context.l10n.confirmTitle);
+      final message = tr(
+        context,
+        prompt.message ?? 'Weet u zeker dat u wilt doorgaan?',
+      );
       return _LuxeDialog(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -338,9 +340,12 @@ class _PinDialogState extends State<_PinDialog> {
   @override
   Widget build(BuildContext context) {
     final entered = _controller.text.length;
-    final title = widget.prompt.title ?? 'PIN-bevestiging';
-    final message =
-        widget.prompt.message ?? 'Voer de 4-cijferige PIN in om door te gaan.';
+    final title = tr(context, widget.prompt.title ?? 'PIN-bevestiging');
+    final message = tr(
+      context,
+      widget.prompt.message ??
+          'Voer de 4-cijferige PIN in om door te gaan.',
+    );
 
     return _LuxeDialog(
       child: Column(

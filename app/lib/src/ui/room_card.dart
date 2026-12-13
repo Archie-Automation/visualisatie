@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -86,12 +87,12 @@ class RoomCard extends ConsumerWidget {
           ),
           const Spacer(),
           Text(
-            floor.name.toUpperCase(),
+            tr(context, floor.name).toUpperCase(),
             style: Theme.of(context).textTheme.labelMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            room.name,
+            tr(context, room.name),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(

@@ -115,7 +115,7 @@ class _LightTileHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(name, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr(context, name), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: DeviceTileLayout.titleStatusGap),
           Text(status, style: Theme.of(context).textTheme.bodyMedium),
         ],
@@ -1156,7 +1156,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
               children: [
                 Expanded(
                   child: Text(
-                    d.name,
+                    tr(context, d.name),
                     style: Theme.of(context)
                         .textTheme
                         .titleMedium
@@ -1285,7 +1285,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
               children: [
                 Expanded(
                   child: Text(
-                    d.name,
+                    tr(context, d.name),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -1354,7 +1354,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
               children: [
                 Expanded(
                   child: Text(
-                    d.name,
+                    tr(context, d.name),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -1409,7 +1409,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
               children: [
                 Expanded(
                   child: Text(
-                    d.name,
+                    tr(context, d.name),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -1568,7 +1568,7 @@ class LutronHomeworksTile extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(device.name,
+                Text(tr(context, device.name),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 Text(
@@ -2008,7 +2008,7 @@ class _ShadingTileState extends ConsumerState<ShadingTile> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(d.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              Text(tr(context, d.name), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               if (isPositionActuator) ...[
                 const SizedBox(height: DeviceTileLayout.titleStatusGap),
                 Text(
@@ -2209,7 +2209,7 @@ class _ShadingPopupState extends ConsumerState<_ShadingPopup> {
                         ),
                   SizedBox(width: 10),
                   Expanded(
-                    child: Text(d.name,
+                    child: Text(tr(context, d.name),
                         style: Theme.of(context).textTheme.titleMedium),
                   ),
                   IconButton(
@@ -2620,7 +2620,7 @@ class _ClimateTileState extends ConsumerState<ClimateTile> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  d.name,
+                  tr(context, d.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -2954,7 +2954,7 @@ class CameraTile extends StatelessWidget {
                     color: LuxeColors.inkSoft, size: 20),
                 SizedBox(width: 12),
                 Expanded(
-                  child: Text(device.name,
+                  child: Text(tr(context, device.name),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 ),
                 Icon(Icons.open_in_full,
@@ -3023,7 +3023,7 @@ class IntercomTile extends ConsumerWidget {
                     color: LuxeColors.brass, size: 22),
                 SizedBox(width: 12),
                 Expanded(
-                  child: Text(device.name,
+                  child: Text(tr(context, device.name),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 ),
                 FilledButton.tonal(
@@ -3164,7 +3164,7 @@ class _Placeholder extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(name, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(tr(context, name), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             Text(hint, style: Theme.of(context).textTheme.bodyMedium),
           ],
@@ -3367,7 +3367,7 @@ class _FireplaceTileState extends ConsumerState<FireplaceTile> {
             content: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(device.name,
+                Text(tr(context, device.name),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: DeviceTileLayout.titleStatusGap),
                 Text(
@@ -3538,7 +3538,7 @@ class _AcTileState extends ConsumerState<AcTile> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.device.name,
+                  tr(context, widget.device.name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -4133,7 +4133,7 @@ class UniversalTile extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(device.name,
+                    Text(tr(context, device.name),
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700)),
                     const SizedBox(height: DeviceTileLayout.titleStatusGap),
@@ -4163,7 +4163,7 @@ class UniversalTile extends ConsumerWidget {
                 icon: headerGlyph == null ? iconData : null,
                 glyph: headerGlyph,
               ),
-              content: Text(device.name,
+              content: Text(tr(context, device.name),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700)),
             ),
@@ -4220,7 +4220,7 @@ class UniversalTile extends ConsumerWidget {
               icon: headerGlyph == null ? iconData : null,
               glyph: headerGlyph,
             ),
-            content: Text(device.name,
+            content: Text(tr(context, device.name),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           ),
           if (buttonItems.isNotEmpty) ...[
@@ -4667,7 +4667,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
             context: context,
             leading: DeviceTileIconBadge(icon: Icons.air_outlined),
             content: Text(
-              device.name,
+              tr(context, device.name),
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
@@ -4797,7 +4797,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
             context: context,
             leading: DeviceTileIconBadge(icon: Icons.air_outlined),
             content: Text(
-              device.name,
+              tr(context, device.name),
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
@@ -4957,7 +4957,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
             context: context,
             leading: DeviceTileIconBadge(icon: Icons.air_outlined),
             content: Text(
-              device.name,
+              tr(context, device.name),
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
@@ -5683,7 +5683,7 @@ class MeldingTile extends ConsumerWidget {
               accentColor: accentColor,
             ),
             content: Text(
-              device.name,
+              tr(context, device.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -5916,7 +5916,7 @@ class _MeldingChip extends StatelessWidget {
           Icon(MeldingTile._urgencyIcon(urgency), size: 12, color: color),
           const SizedBox(width: 4),
           Text(
-            '$count × ${MeldingTile._urgencyLabel(urgency)}',
+            '$count × ${tr(context, MeldingTile._urgencyLabel(urgency))}',
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
@@ -5946,11 +5946,14 @@ class _MeldingAlertRow extends ConsumerWidget {
     final quietInk = LuxeColors.inkSoft.withValues(alpha: 0.38);
     final quietMeta = LuxeColors.inkSoft.withValues(alpha: 0.26);
     final iconKey = item['icon'] as String?;
-    final label = active
-        ? (item['activeLabel'] as String? ??
-            item['label'] as String? ??
-            'Melding')
-        : (item['label'] as String? ?? 'Melding');
+    final label = tr(
+      context,
+      active
+          ? (item['activeLabel'] as String? ??
+              item['label'] as String? ??
+              'Melding')
+          : (item['label'] as String? ?? 'Melding'),
+    );
     final iconData =
         (iconKey != null ? kUniversalIconMap[iconKey] : null) ??
             MeldingTile._urgencyIcon(urgency);
@@ -6058,7 +6061,7 @@ class _MeldingAlertRow extends ConsumerWidget {
                       SizedBox(
                         width: 78,
                         child: Text(
-                          MeldingTile._urgencyLabel(urgency),
+                          tr(context, MeldingTile._urgencyLabel(urgency)),
                           textAlign: TextAlign.right,
                           style: TextStyle(
                             fontSize: 10,
@@ -6110,7 +6113,7 @@ class _MeldingAlertRow extends ConsumerWidget {
                       SizedBox(
                         width: 78,
                         child: Text(
-                          MeldingTile._urgencyLabel(urgency),
+                          tr(context, MeldingTile._urgencyLabel(urgency)),
                           textAlign: TextAlign.right,
                           style: TextStyle(
                             fontSize: 10,

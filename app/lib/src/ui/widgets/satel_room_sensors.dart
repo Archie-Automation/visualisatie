@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../satel_api.dart';
@@ -70,7 +71,7 @@ class _SensorIcon extends StatelessWidget {
     final cfg = satelDeviceConfig(zone.deviceType, on);
 
     return Tooltip(
-      message: '${zone.name}: ${on ? cfg.alertLabel : 'OK'}',
+      message: '${tr(context, zone.name)}: ${on ? tr(context, cfg.alertLabel) : 'OK'}',
       child: AnimatedScale(
         scale: on ? 1.08 : 1.0,
         duration: const Duration(milliseconds: 220),
