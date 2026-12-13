@@ -60,3 +60,12 @@ String displaySystemName(
   if (fromName != name) return fromName;
   return tr(context, name);
 }
+
+String timeGreeting(AppLocalizations l10n, [DateTime? at]) {
+  final hour = (at ?? DateTime.now()).hour;
+  if (hour < 5) return l10n.greetingNight;
+  if (hour < 12) return l10n.greetingMorning;
+  if (hour < 18) return l10n.greetingAfternoon;
+  if (hour < 23) return l10n.greetingEvening;
+  return l10n.greetingNight;
+}
