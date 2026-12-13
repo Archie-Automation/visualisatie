@@ -1759,9 +1759,15 @@ export interface HouseConfig {
      * Tablet mag buitentemp alleen tonen als outdoorTemperatureGa gezet is.
      */
     outdoorTemperatureGa?: string;
-    /** DPT 10.001 — optioneel. */
+    /**
+     * DPT 10.001 — optioneel. Indien gezet stuurt de NUC elke minuut de
+     * serverklok (project-tijdzone) naar deze GA. Leeg = niet sturen.
+     */
     timeGa?: string;
-    /** DPT 11.001 — optioneel. */
+    /**
+     * DPT 11.001 — optioneel. Indien gezet stuurt de NUC de serverdatum
+     * (bij start en bij dagwissel) naar deze GA. Leeg = niet sturen.
+     */
     dateGa?: string;
   };
   /** Lutron Homeworks telnet + optionele knop→KNX mappings. */

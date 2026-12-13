@@ -13,6 +13,7 @@ import { buildRouter } from "./routes";
 import { LogStore } from "./logStore";
 import { startLogSampler } from "./logSampler";
 import { startScheduler } from "./scheduler";
+import { startKnxClock } from "./knxClock";
 import {
   setLogicConfigChangedNotify,
   startLogicRuntime
@@ -217,6 +218,7 @@ function main() {
   });
   startVoipAmiWatch();
   const scheduler = startScheduler(bus, media);
+  const knxClock = startKnxClock(bus);
   const logic = startLogicRuntime(bus, media);
   setLogicConfigChangedNotify((version) => {
     wsHub.broadcastConfigChanged(version);
@@ -300,6 +302,7 @@ function main() {
   }
 
   const shutdown = () => {
+    knxClock.stop();
     logic.stop();
     media.stop();
     stopSnapshotWarmer();

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'guitar_icon.dart';
 import 'heater_icon.dart';
 
 /// Named icon → Material/custom icon. The keys are stored verbatim in house.json
@@ -29,6 +30,7 @@ IconData sceneIconFor(String? name) => switch (name) {
       'dinner' => Icons.restaurant_outlined,
       'coffee' => Icons.coffee_outlined,
       'music' => Icons.music_note_outlined,
+      'guitar' || 'gitaar' => guitarIconData,
       // Zelfde Material-outline taal als de rest van de palette (geen custom painters).
       'present' || 'aanwezig' => Icons.person_outline,
       'away' || 'afwezig' => Icons.person_off_outlined,
@@ -80,4 +82,5 @@ const kSceneIconPalette = <String>[
   'dinner',
   'coffee',
   'music',
+  'guitar',
 ];

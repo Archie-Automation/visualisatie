@@ -44,7 +44,7 @@ export const ROLE_DPT: Record<string, string> = {
   byte: "DPT5.010", // 0..255 unsigned int
   percent: "DPT5.001", // 0..100
   temperature: "DPT9.001", // 2-byte float – also used for all DPT9.x
-  /** Clock / calendar from the bus (huis-brede knx.timeGa / dateGa). */
+  /** Clock / calendar — server schrijft naar knx.timeGa / dateGa. */
   time: "DPT10.001",
   date: "DPT11.001",
   raw_int: "DPT5.010",

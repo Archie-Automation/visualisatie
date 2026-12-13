@@ -937,7 +937,7 @@ class HouseConfig {
   final Map<String, dynamic>? displayPanelJson;
   /// `house.knx.outdoorTemperatureGa` — vereist voor screensaver buitentemp.
   final String? outdoorTemperatureGa;
-  /// Optioneel `house.knx.timeGa` / `dateGa`.
+  /// Optioneel: NUC stuurt serverklok naar deze GAs (`house.knx.timeGa` / `dateGa`).
   final String? knxTimeGa;
   final String? knxDateGa;
   /// Satel / inbraakalarm aanwezig en aangezet in house.json.

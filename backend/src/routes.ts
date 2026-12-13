@@ -70,6 +70,7 @@ import {
   forgetKnxRoomScene
 } from "./knxSceneLearn";
 import type { SchedulerHandle } from "./scheduler";
+import { pushKnxClockNow } from "./knxClock";
 import type {
   CameraDevice,
   HouseConfig,
@@ -1514,6 +1515,7 @@ export function buildRouter(
     } catch (err) {
       logger.warn({ err }, "KNX GA refresh after reload failed");
     }
+    pushKnxClockNow();
     energyRuntime.refresh();
     ws.broadcastConfigChanged(getConfigVersion());
     res.json({
@@ -1741,6 +1743,7 @@ export function buildRouter(
     } catch (err) {
       logger.warn({ err }, `KNX GA refresh after ${action} failed`);
     }
+    pushKnxClockNow();
     energyRuntime.refresh();
     const version = getConfigVersion();
     ws.broadcastConfigChanged(version);
@@ -1920,6 +1923,7 @@ export function buildRouter(
     } catch (err) {
       logger.warn({ err }, "KNX GA refresh after installer save failed");
     }
+    pushKnxClockNow();
     energyRuntime.refresh();
     const version = getConfigVersion();
     ws.broadcastConfigChanged(version);

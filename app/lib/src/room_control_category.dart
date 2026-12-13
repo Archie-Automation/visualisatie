@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'models.dart';
 import 'ui/widgets/campfire_icon.dart';
+import 'ui/widgets/guitar_icon.dart';
 import 'ui/widgets/heater_icon.dart';
 import 'ui/widgets/pool_icons.dart';
 
@@ -202,6 +203,8 @@ const Map<String, IconData> kUniversalIconMap = {
   'projector': Icons.video_call_outlined,
   'screen': Icons.desktop_windows_outlined,
   'music': Icons.music_note_outlined,
+  'guitar': guitarIconData,
+  'gitaar': guitarIconData,
   'mic': Icons.mic_outlined,
 
   // ── Netwerk & ICT ─────────────────────────────────────────────────────────
@@ -276,6 +279,8 @@ const Map<String, String> kSwitchActuatorIconLabels = {
   'switch_box': 'Schakelkast',
   'tv': 'TV',
   'speaker': 'Audio',
+  'guitar': 'Gitaar',
+  'gitaar': 'Gitaar',
   'gate': 'Hek',
   'garage': 'Garage',
 };

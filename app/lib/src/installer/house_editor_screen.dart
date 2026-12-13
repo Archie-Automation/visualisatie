@@ -6854,11 +6854,14 @@ class _KnxForm extends StatelessWidget {
                     title: 'Weergave op bus',
                     body:
                         'Huis-brede groepadressen, niet gekoppeld aan een apparaat.\n\n'
-                        'Buitentemperatuur (DPT 9.001): de NUC abonneert dit adres. '
-                        'Pas daarna kun je op een wandtablet bij Screensaver '
-                        '“Buitentemperatuur” kiezen.\n\n'
-                        'Tijd (DPT 10.001) en datum (DPT 11.001): optioneel, '
-                        'voor later gebruik (klok vanaf de bus).',
+                        'Buitentemperatuur (DPT 9.001): de NUC leest dit adres '
+                        '(bus → server). Pas daarna kun je op een wandtablet bij '
+                        'Screensaver “Buitentemperatuur” kiezen.\n\n'
+                        'Tijd (DPT 10.001) en datum (DPT 11.001): optioneel. '
+                        'Als je een GA invult, stuurt de NUC de serverklok '
+                        '(tijdzone van het project, meestal via NTP) naar de bus '
+                        '— tijd elke minuut, datum bij start en bij dagwissel. '
+                        'Leeg laten = niet sturen.',
                   ),
                 ),
                 _BoundStrField(
@@ -6875,8 +6878,8 @@ class _KnxForm extends StatelessWidget {
                   'timeGa',
                   knx,
                   onChanged,
-                  labelOverride: 'Tijd (GA, optioneel)',
-                  hintText: 'DPT 10.001',
+                  labelOverride: 'Tijd naar bus (GA, optioneel)',
+                  hintText: 'DPT 10.001 — server → KNX',
                   gaSearch: true,
                   gaDptHint: 'DPT10.001',
                   emptyMeansRemove: true,
@@ -6885,8 +6888,8 @@ class _KnxForm extends StatelessWidget {
                   'dateGa',
                   knx,
                   onChanged,
-                  labelOverride: 'Datum (GA, optioneel)',
-                  hintText: 'DPT 11.001',
+                  labelOverride: 'Datum naar bus (GA, optioneel)',
+                  hintText: 'DPT 11.001 — server → KNX',
                   gaSearch: true,
                   gaDptHint: 'DPT11.001',
                   emptyMeansRemove: true,
