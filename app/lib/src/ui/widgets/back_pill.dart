@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
+import '../../tr.dart';
 import 'device_card_scale.dart';
 import 'device_tile_shell.dart';
 
@@ -45,7 +46,7 @@ class HeaderIconButton extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: tooltip ?? 'Terug',
+      label: tr(context, tooltip ?? 'Terug'),
       child: LayoutBuilder(
         builder: (context, constraints) {
           // Nooit platdrukken tot een rechthoek: side = min(wanted, maxW, maxH).

@@ -54,11 +54,11 @@ class _KnxSceneLearnSectionState extends ConsumerState<KnxSceneLearnSection> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(tr(context, 'Annuleren')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Verwijderen'),
+            child: Text(tr(context, 'Verwijderen')),
           ),
         ],
       ),

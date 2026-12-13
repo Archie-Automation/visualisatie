@@ -185,7 +185,10 @@ class _KnxAlarmInstallerState extends State<KnxAlarmInstaller> {
               TextField(
                 controller: _siren,
                 decoration: luxeFilledDecoration(
-                  helper: '1 = sirene aan, 0 = uit. Leeg = geen sirene.',
+                  helper: tr(
+                    context,
+                    '1 = sirene aan, 0 = uit. Leeg = geen sirene.',
+                  ),
                 ),
                 onChanged: (_) => _commit(),
               ),
@@ -202,7 +205,7 @@ class _KnxAlarmInstallerState extends State<KnxAlarmInstaller> {
                   child: TextButton.icon(
                     onPressed: () => setState(() => _openId = null),
                     icon: const Icon(Icons.arrow_back, size: 18),
-                    label: const Text('Sensoren'),
+                    label: Text(tr(context, 'Sensoren')),
                   ),
                 ),
                 _SensorForm(
@@ -363,7 +366,10 @@ class _SensorFormState extends State<_SensorForm> {
           decoration: luxeFilledDecoration(),
           items: [
             for (final e in knxAlarmSensorKinds.entries)
-              DropdownMenuItem(value: e.key, child: Text(e.value)),
+              DropdownMenuItem(
+                value: e.key,
+                child: Text(tr(context, e.value)),
+              ),
           ],
           onChanged: (v) {
             if (v == null) return;
@@ -414,7 +420,7 @@ class _SensorFormState extends State<_SensorForm> {
           alignment: Alignment.centerLeft,
           child: TextButton(
             onPressed: widget.onDelete,
-            child: const Text('Verwijderen'),
+            child: Text(tr(context, 'Verwijderen')),
           ),
         ),
       ],
@@ -442,7 +448,7 @@ class _SensorCheck extends StatelessWidget {
       controlAffinity: ListTileControlAffinity.leading,
       value: value,
       onChanged: (v) => onChanged(v ?? false),
-      title: Text(label),
+      title: Text(tr(context, label)),
     );
   }
 }

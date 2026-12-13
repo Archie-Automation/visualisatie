@@ -133,17 +133,20 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
     final embedded = widget.embedded;
     final children = <Widget>[
       if (!embedded) ...[
-        Text('Logica', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr(context, 'Logica'), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
       ],
       Text(
-        embedded
-            ? 'Regels (als dit → dan dat), o.a. tijdschema’s aan/uit. '
-                'Alleen terwijl de server online is.'
-            : 'Koppel systemen met eenvoudige regels (als dit → dan dat). '
-                'Gebruik dit samen met tijdschema’s (Instellingen → '
-                'Automatisering) voor aanwezigheid e.d. '
-                'Werkt alleen terwijl de server online is.',
+        tr(
+          context,
+          embedded
+              ? 'Regels (als dit → dan dat), o.a. tijdschema’s aan/uit. '
+                  'Alleen terwijl de server online is.'
+              : 'Koppel systemen met eenvoudige regels (als dit → dan dat). '
+                  'Gebruik dit samen met tijdschema’s (Instellingen → '
+                  'Automatisering) voor aanwezigheid e.d. '
+                  'Werkt alleen terwijl de server online is.',
+        ),
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: LuxeColors.inkSoft,
             ),
@@ -1246,7 +1249,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                   minimumSize: const Size.fromHeight(52),
                   shape: const StadiumBorder(),
                 ),
-                child: const Text('Terug'),
+                child: Text(tr(context, 'Terug')),
               ),
             ),
             const SizedBox(width: 14),
@@ -1259,7 +1262,9 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                   minimumSize: const Size.fromHeight(52),
                   shape: const StadiumBorder(),
                 ),
-                child: Text(last ? 'Opslaan' : 'Volgende'),
+                child: Text(
+                  tr(context, last ? 'Opslaan' : 'Volgende'),
+                ),
               ),
             ),
           ],
@@ -1278,7 +1283,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                   minimumSize: const Size.fromHeight(52),
                   shape: const StadiumBorder(),
                 ),
-                child: const Text('Terug'),
+                child: Text(tr(context, 'Terug')),
               ),
             ),
             const SizedBox(width: 14),
@@ -1309,7 +1314,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                 minimumSize: const Size.fromHeight(52),
                 shape: const StadiumBorder(),
               ),
-              child: const Text('Annuleren'),
+              child: Text(tr(context, 'Annuleren')),
             ),
           ),
           const SizedBox(width: 14),
@@ -1322,7 +1327,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                 minimumSize: const Size.fromHeight(52),
                 shape: const StadiumBorder(),
               ),
-              child: const Text('Opslaan'),
+              child: Text(tr(context, 'Opslaan')),
             ),
           ),
         ],

@@ -80,7 +80,7 @@ class _RgbFavoriteColorsSheetState extends State<RgbFavoriteColorsSheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Verwijderen'),
+            child: Text(tr(context, 'Verwijderen')),
           ),
         ],
       ),

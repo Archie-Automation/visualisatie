@@ -168,7 +168,7 @@ class _GaSearchDialogState extends State<_GaSearchDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Annuleren'),
+          child: Text(tr(context, 'Annuleren')),
         ),
       ],
     );

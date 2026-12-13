@@ -154,7 +154,7 @@ Future<void> showLuxeInfoDialog(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              child: const Text('SLUITEN'),
+              child: Text(tr(context, 'SLUITEN')),
             ),
           ),
         ],
@@ -222,7 +222,7 @@ Future<bool?> showHvacSwitchConfirmDialog(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                child: const Text('OMSCHAKELEN'),
+                child: Text(tr(context, 'OMSCHAKELEN')),
               ),
             ],
           ),
@@ -595,7 +595,7 @@ class _ConfirmButton extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
-      child: const Text('DOORGAAN'),
+      child: Text(tr(context, 'DOORGAAN')),
     );
   }
 }

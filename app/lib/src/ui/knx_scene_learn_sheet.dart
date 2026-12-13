@@ -117,7 +117,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(tr(context, 'Annuleren')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -368,11 +368,11 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(tr(context, 'Annuleren')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Verwijderen'),
+            child: Text(tr(context, 'Verwijderen')),
           ),
         ],
       ),
@@ -526,7 +526,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Annuleren'),
+                child: Text(tr(context, 'Annuleren')),
               ),
             ],
           ),
@@ -540,7 +540,7 @@ class _KnxSceneLearnSheetState extends ConsumerState<KnxSceneLearnSheet> {
                   style: Theme.of(context).textTheme.bodyLarge),
               const SizedBox(height: 16),
               FilledButton(
-                  onPressed: _confirmWarn, child: const Text('Opnieuw')),
+                  onPressed: _confirmWarn, child: Text(tr(context, 'Opnieuw'))),
             ],
           ),
         );

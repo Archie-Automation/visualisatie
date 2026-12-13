@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../tr.dart';
 
 import '../theme.dart';
 import '../ui/widgets/gate_icon.dart';
@@ -220,7 +221,7 @@ Future<DoorbirdRelayOption?> pickDoorbirdRelay({
               ],
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Annuleren'),
+                child: Text(tr(context, 'Annuleren')),
               ),
             ],
           ),

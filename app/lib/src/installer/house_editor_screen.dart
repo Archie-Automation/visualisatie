@@ -1638,7 +1638,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annuleren'),
+            child: Text(tr(context, 'Annuleren')),
           ),
         ],
       ),
@@ -1974,7 +1974,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(tr(context, 'Annuleren')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -2679,7 +2679,10 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
                   child: Text(
-                    'Nog geen deurstation. Voeg er één toe en vul de drie stappen in.',
+                    tr(
+                      context,
+                      'Nog geen deurstation. Voeg er één toe en vul de drie stappen in.',
+                    ),
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),
@@ -3306,7 +3309,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                 children: [
                   Text(_loadErr ?? 'Onbekende fout'),
                   const SizedBox(height: 16),
-                  FilledButton(onPressed: _load, child: const Text('Opnieuw')),
+                  FilledButton(onPressed: _load, child: Text(tr(context, 'Opnieuw'))),
                 ],
               ),
             ),
@@ -3379,7 +3382,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                       if (context.isPhone)
                         HeaderIconButton(
                           icon: Icons.check,
-                          tooltip: 'Opslaan',
+                          tooltip: tr(context, 'Opslaan'),
                           onTap: _saving ? () {} : _save,
                         )
                       else
@@ -3402,7 +3405,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Text('Opslaan'),
+                              : Text(tr(context, 'Opslaan')),
                         ),
                   ],
                 ),
@@ -5024,7 +5027,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
               onPressed: _confirmDeleteActiveBuilding,
               icon: Icon(Icons.delete_outline, color: LuxeColors.danger),
               label: Text(
-                'Gebouw verwijderen',
+                tr(context, 'Gebouw verwijderen'),
                 style: TextStyle(color: LuxeColors.danger),
               ),
             ),
@@ -5137,12 +5140,12 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
+        title: Text(tr(ctx, title)),
+        content: Text(tr(ctx, message)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(tr(ctx, 'Annuleren')),
           ),
           FilledButton(
             style: destructive
@@ -5152,7 +5155,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                   )
                 : null,
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(confirm),
+            child: Text(tr(ctx, confirm)),
           ),
         ],
       ),
@@ -5221,7 +5224,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Annuleren'),
+              child: Text(tr(context, 'Annuleren')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
@@ -5811,8 +5814,11 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Nieuwe gebruikers: vul een inlogcode in en kies Opslaan. '
-                  'Bestaande: laat de inlogcode leeg om hem te houden.',
+                  tr(
+                    context,
+                    'Nieuwe gebruikers: vul een inlogcode in en kies Opslaan. '
+                    'Bestaande: laat de inlogcode leeg om hem te houden.',
+                  ),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: LuxeColors.inkSoft,
                       ),
@@ -5837,7 +5843,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                   child: Text(
-                    'Nog geen gebruikers',
+                    tr(context, 'Nog geen gebruikers'),
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),
@@ -5889,7 +5895,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     final list = _users();
     final i = _sel.fi;
     if (i < 0 || i >= list.length) {
-      return Center(child: Text('Selecteer een gebruiker.'));
+      return Center(child: Text(tr(context, 'Selecteer een gebruiker.')));
     }
     return _InstallerUserForm(
       key: ValueKey(list[i]['id']),
@@ -5987,7 +5993,7 @@ class _InstallerUserFormState extends State<_InstallerUserForm> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text('Gebruiker', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr(context, 'Gebruiker'), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 16),
         _BoundStrField('id', u, widget.onChanged),
         _BoundStrField(
@@ -6012,10 +6018,19 @@ class _InstallerUserFormState extends State<_InstallerUserForm> {
               DropdownButtonFormField<String>(
                 initialValue: roleValue,
                 decoration: luxeFilledDecoration(),
-                items: const [
-                  DropdownMenuItem(value: 'installer', child: Text('Installer')),
-                  DropdownMenuItem(value: 'superuser', child: Text('Super user')),
-                  DropdownMenuItem(value: 'user', child: Text('Gebruiker')),
+                items: [
+                  DropdownMenuItem(
+                    value: 'installer',
+                    child: Text(tr(context, 'Installer')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'superuser',
+                    child: Text(tr(context, 'Super user')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'user',
+                    child: Text(tr(context, 'Gebruiker')),
+                  ),
                 ],
                 onChanged: (v) {
                   if (v != null) {
@@ -6167,7 +6182,10 @@ class _InstallerUserFormState extends State<_InstallerUserForm> {
         ),
         if (role == AppRole.user) ...[
           const SizedBox(height: 16),
-          Text('Vrijgegeven toegang', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            tr(context, 'Vrijgegeven toegang'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           UserAccessEditor(
             user: u,
             floors: widget.floors,
@@ -6216,7 +6234,7 @@ class _ProjectForm extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text('Project', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr(context, 'Project'), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 16),
         _BoundStrField('id', project, onChanged),
         _BoundStrField('name', project, onChanged),
@@ -10744,12 +10762,12 @@ class _SatelTableHeader extends StatelessWidget {
             if (cells[i].width != null)
               SizedBox(
                 width: cells[i].width,
-                child: Text(cells[i].label, style: style),
+                child: Text(tr(context, cells[i].label), style: style),
               )
             else
               Expanded(
                 flex: cells[i].flex,
-                child: Text(cells[i].label, style: style),
+                child: Text(tr(context, cells[i].label), style: style),
               ),
           ],
         ],
@@ -11299,7 +11317,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
               if (list != null)
                 TextButton.icon(
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Toevoegen'),
+                  label: Text(tr(context, 'Toevoegen')),
                   onPressed:
                       (_reloading || list.length >= 32) ? null : _add,
                 ),
@@ -11378,7 +11396,9 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.refresh, size: 16),
-              label: Text(_reloading ? 'Herladen…' : 'Herladen'),
+              label: Text(
+                tr(context, _reloading ? 'Herladen…' : 'Herladen'),
+              ),
             ),
           ],
         ),
@@ -11981,7 +12001,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
               if (list != null)
                 TextButton.icon(
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Toevoegen'),
+                  label: Text(tr(context, 'Toevoegen')),
                   onPressed: list.length < 128 ? _add : null,
                 ),
             ],
@@ -12148,12 +12168,15 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
             ),
             TextButton(
               onPressed: list == null ? null : _load,
-              child: const Text('Herladen'),
+              child: Text(tr(context, 'Herladen')),
             ),
           ],
         ),
         Text(
-          'Zelfde Opslaan als bij Partities: knoppen + zones + uitgangen samen.',
+          tr(
+            context,
+            'Zelfde Opslaan als bij Partities: knoppen + zones + uitgangen samen.',
+          ),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: LuxeColors.inkSoft,
               ),
@@ -12332,7 +12355,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
               if (list != null)
                 TextButton.icon(
                   icon: const Icon(Icons.add, size: 16),
-                  label: const Text('Toevoegen'),
+                  label: Text(tr(context, 'Toevoegen')),
                   onPressed: list.length < 128 ? _add : null,
                 ),
             ],
@@ -12345,7 +12368,10 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
           )
         else if (list.isEmpty)
           Text(
-            'Geen uitgangen. Gebruik Uitlezen of voeg handmatig toe.',
+            tr(
+              context,
+              'Geen uitgangen. Gebruik Uitlezen of voeg handmatig toe.',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           )
         else ...[
@@ -12500,7 +12526,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
             ),
             TextButton(
               onPressed: list == null ? null : _load,
-              child: const Text('Herladen'),
+              child: Text(tr(context, 'Herladen')),
             ),
           ],
         ),
@@ -12634,7 +12660,7 @@ class _SatelEncryptionCardState extends ConsumerState<_SatelEncryptionCard> {
             if (hasEnc)
               TextButton.icon(
                 icon: const Icon(Icons.lock_open_outlined, size: 16),
-                label: const Text('Encryptie uit'),
+                label: Text(tr(context, 'Encryptie uit')),
                 onPressed: _saving ? null : () => _saveKey(''),
               ),
           ],

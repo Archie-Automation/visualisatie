@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../tr.dart';
 import '../../l10n_ext.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -104,7 +105,7 @@ class _KnxSabotageNoticeState extends ConsumerState<KnxSabotageNotice> {
                               height: 48,
                               child: FilledButton(
                                 onPressed: () => setState(() => _message = ''),
-                                child: const Text('Sluiten'),
+                                child: Text(tr(context, 'Sluiten')),
                               ),
                             ),
                           ],

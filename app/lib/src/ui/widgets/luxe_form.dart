@@ -368,16 +368,17 @@ class LuxePrimaryButton extends StatelessWidget {
         color: Theme.of(context).colorScheme.onPrimary,
       ),
     );
+    final shown = tr(context, label);
     if (icon == null || busy) {
       return FilledButton(
         onPressed: busy ? null : onPressed,
-        child: busy ? spinner : Text(label),
+        child: busy ? spinner : Text(shown),
       );
     }
     return FilledButton.icon(
       onPressed: onPressed,
       icon: Icon(icon, size: 18),
-      label: Text(label),
+      label: Text(shown),
     );
   }
 }
@@ -400,7 +401,7 @@ class LuxeAddRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                label,
+                tr(context, label),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyLarge,
@@ -522,7 +523,7 @@ class LuxeSectionTitle extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        title.toUpperCase(),
+                        tr(context, title).toUpperCase(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelLarge,
@@ -537,7 +538,7 @@ class LuxeSectionTitle extends StatelessWidget {
                 if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
-                    subtitle!,
+                    tr(context, subtitle!),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w400,
                           color: LuxeColors.inkSoft,

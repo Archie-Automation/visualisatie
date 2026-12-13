@@ -80,11 +80,11 @@ class _HouseSwitchSectionState extends ConsumerState<HouseSwitchSection> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(tr(context, 'Annuleren')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Verwijderen'),
+            child: Text(tr(context, 'Verwijderen')),
           ),
         ],
       ),

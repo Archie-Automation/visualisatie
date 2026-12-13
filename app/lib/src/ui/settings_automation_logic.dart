@@ -166,7 +166,7 @@ class _SettingsAutomationLogicPanelState
               alignment: Alignment.centerLeft,
               child: TextButton(
                 onPressed: _reload,
-                child: const Text('Opnieuw'),
+                child: Text(tr(context, 'Opnieuw')),
               ),
             ),
           ],

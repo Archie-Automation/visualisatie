@@ -48,7 +48,7 @@ class RoomScreen extends ConsumerWidget {
                       backgroundColor: LuxeColors.ink),
                   onPressed: () => appBack(context),
                   icon: const Icon(Icons.arrow_back_rounded),
-                  label: const Text('Terug'),
+                  label: Text(tr(context, 'Terug')),
                 ),
               ],
             ),
