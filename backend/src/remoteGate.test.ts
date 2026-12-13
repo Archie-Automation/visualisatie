@@ -134,6 +134,8 @@ describe("remote gate middleware", () => {
     const opened = run("10.80.0.1", `/pair?ticket=${encodeURIComponent(gateTicket)}`);
     assert.equal(opened.nexted, true);
     assert.match(opened.headers["set-cookie"] ?? "", /archie_gate=/);
+    const preview = run("10.80.0.1", `/pair?ticket=${encodeURIComponent(gateTicket)}`);
+    assert.equal(preview.nexted, true);
     assert.equal(run("10.80.0.1", "/pair?ticket=nope").nexted, false);
   });
 });

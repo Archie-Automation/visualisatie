@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { JWT_SECRET } from "./jwtSecret";
 import { remoteUrl } from "./remoteAccess";
-import { consumeGateTicket, gateGrantLive, gateTicketValid, rememberGate } from "./sessions";
+import { gateGrantLive, gateTicketValid, rememberGate } from "./sessions";
 
 const COOKIE = "archie_gate";
 /** Korte TTL: ticket/cookie openen cloud toegang; daarna opnieuw via koppellink. */
@@ -215,12 +215,9 @@ export function remoteGate(req: Request, res: Response, next: NextFunction): voi
   if (path === "/ws") return next();
 
   if (path === "/pair" && gateTicketValid(queryTicket(req))) {
-    const ticket = queryTicket(req);
-    // Eén grant per ticket — hergebruik van dezelfde link geeft geen nieuwe cookie.
-    if (!consumeGateTicket(ticket)) {
-      closedPage(req, res);
-      return;
-    }
+    // Ticket blijft geldig tot de code is ingewisseld. Safari (link preview,
+    // plakken in de adresbalk) doet vaak een extra GET; die mag de uitnodiging
+    // niet opgebruiken.
     setGateCookie(res);
     return next();
   }
