@@ -3200,12 +3200,15 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     }
   }
 
-  String get _headerTitle {
+  String _headerTitle(BuildContext context) {
     final wide = _isInstallerWide();
-    if (!wide && _mobileShowDetail) return _focusTitle(_sel);
-    return widget.useCustomerSession
-        ? 'Technische configuratie'
-        : 'Huisconfiguratie';
+    if (!wide && _mobileShowDetail) return tr(context, _focusTitle(_sel));
+    return tr(
+      context,
+      widget.useCustomerSession
+          ? 'Technische configuratie'
+          : 'Huisconfiguratie',
+    );
   }
 
   String _focusTitle(_Focus sel) => switch (sel.kind) {
@@ -3361,7 +3364,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
             children: [
               FunctionScreenHeader(
                 onBack: () => _onHeaderBack(wide: wide),
-                title: _headerTitle,
+                title: _headerTitle(context),
                 // Zelfde breedte als LuxeListCard-tegels eronder.
                 horizontalInset: LuxeListCard.hPad,
                 trailing: Row(
@@ -3445,7 +3448,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
       child: Text(
-        title.toUpperCase(),
+        tr(context, title).toUpperCase(),
         style: Theme.of(context).textTheme.labelLarge,
       ),
     );
@@ -3592,7 +3595,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
   }
 
   String _countLabel(int n, String one, String many) =>
-      n == 1 ? '1 $one' : '$n $many';
+      n == 1 ? '1 ${tr(context, one)}' : '$n ${tr(context, many)}';
 
   List<Widget> _visualizationNavRows() {
     return [
@@ -4505,7 +4508,10 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           color: LuxeColors.ink,
         ) ??
         Icon(icon, size: 18, color: LuxeColors.ink);
-    final label = Text(key, overflow: TextOverflow.ellipsis);
+    final label = Text(
+      tr(context, universalIconLabel(key)),
+      overflow: TextOverflow.ellipsis,
+    );
     return Row(
       children: [
         glyph,
@@ -5033,16 +5039,19 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        Text('Backup', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr(context, 'Backup'), style: Theme.of(context).textTheme.titleLarge),
         if (busy) ...[
           const SizedBox(height: 16),
           const LinearProgressIndicator(),
         ],
         const SizedBox(height: 12),
         Text(
-          'Sla eerst alle wijzigingen op. De backup is versleuteld met een '
-          'wachtwoord (AES-256) — zonder dat wachtwoord is het bestand onbruikbaar. '
-          'Bewaar het wachtwoord apart van het bestand.',
+          tr(
+            context,
+            'Sla eerst alle wijzigingen op. De backup is versleuteld met een '
+            'wachtwoord (AES-256) — zonder dat wachtwoord is het bestand onbruikbaar. '
+            'Bewaar het wachtwoord apart van het bestand.',
+          ),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
                 height: 1.35,
@@ -5054,16 +5063,19 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           child: FilledButton.icon(
             onPressed: busy ? null : _downloadHouseBackup,
             icon: const Icon(Icons.lock_outline, size: 18),
-            label: const Text('Versleutelde backup downloaden'),
+            label: Text(tr(context, 'Versleutelde backup downloaden')),
           ),
         ),
         const SizedBox(height: 36),
-        Text('Backup inladen', style: Theme.of(context).textTheme.titleMedium),
+        Text(tr(context, 'Backup inladen'), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         Text(
-          'Zet een eerder opgeslagen configuratie terug. Bij een '
-          'versleutelde backup vraagt de app om het wachtwoord. Oude '
-          'onversleutelde .json-backups blijven werken.',
+          tr(
+            context,
+            'Zet een eerder opgeslagen configuratie terug. Bij een '
+            'versleutelde backup vraagt de app om het wachtwoord. Oude '
+            'onversleutelde .json-backups blijven werken.',
+          ),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
                 height: 1.35,
@@ -5075,20 +5087,23 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           child: OutlinedButton.icon(
             onPressed: busy ? null : _pickHouseRestore,
             icon: const Icon(Icons.upload_file_outlined, size: 18),
-            label: const Text('Backup inladen'),
+            label: Text(tr(context, 'Backup inladen')),
           ),
         ),
         const SizedBox(height: 36),
         Text(
-          'Fabrieksinstellingen',
+          tr(context, 'Fabrieksinstellingen'),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 12),
         Text(
-          'Wist kamers, apparaten, camera\'s, koppelingen, alarmconfig '
-          '(incl. IP), catalogus én alle gebruikersaccounts. Daarna geldt '
-          'weer admin / admin; u wordt uitgelogd en moet opnieuw inloggen '
-          '(en het wachtwoord wijzigen).',
+          tr(
+            context,
+            'Wist kamers, apparaten, camera\'s, koppelingen, alarmconfig '
+            '(incl. IP), catalogus én alle gebruikersaccounts. Daarna geldt '
+            'weer admin / admin; u wordt uitgelogd en moet opnieuw inloggen '
+            '(en het wachtwoord wijzigen).',
+          ),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: LuxeColors.inkSoft,
                 height: 1.35,
@@ -7390,12 +7405,14 @@ class _BoundStrFieldState extends State<_BoundStrField> {
               _selectFreshText();
             },
             decoration: luxeFilledDecoration(
-              hint: widget.hintText,
+              hint: widget.hintText == null
+                  ? null
+                  : tr(context, widget.hintText!),
               helper: resolvedName,
               suffixIcon: gaSearch
                   ? IconButton(
                       icon: const Icon(Icons.search),
-                      tooltip: 'Groepsadres zoeken',
+                      tooltip: tr(context, 'Groepsadres zoeken'),
                       onPressed: _pickGa,
                     )
                   : null,
@@ -8609,10 +8626,10 @@ class _FireplaceInstallerSection extends StatelessWidget {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    row('on', 'Aan'),
-                    row('off', 'Uit'),
-                    row('up', 'Omhoog'),
-                    row('down', 'Omlaag'),
+                    row('on', tr(context, 'Aan')),
+                    row('off', tr(context, 'Uit')),
+                    row('up', tr(context, 'Omhoog')),
+                    row('down', tr(context, 'Omlaag')),
                   ],
                 );
               },
@@ -10150,7 +10167,7 @@ class _SwitchActuatorIconSection extends StatelessWidget {
               for (final e in entries)
                 _SwitchActuatorIconChip(
                   iconKey: e.key,
-                  label: e.value,
+                  label: tr(context, e.value),
                   selected: e.key == current,
                   onTap: () {
                     device['icon'] = e.key;
@@ -10351,7 +10368,7 @@ class _LogsInstallerPanel extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
-              'Nog geen eigen logs aangemaakt.',
+              tr(context, 'Nog geen eigen logs aangemaakt.'),
               style: Theme.of(context)
                   .textTheme
                   .bodyMedium
@@ -10374,7 +10391,7 @@ class _LogsInstallerPanel extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: _addLog,
             icon: const Icon(Icons.add),
-            label: const Text('Log toevoegen'),
+            label: Text(tr(context, 'Log toevoegen')),
           ),
         ),
       ],

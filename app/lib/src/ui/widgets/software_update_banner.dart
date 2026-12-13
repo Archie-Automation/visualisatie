@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../l10n_ext.dart';
+import '../../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -80,7 +81,7 @@ class _SoftwareUpdateBannerState extends ConsumerState<SoftwareUpdateBanner> {
 
     if (update.serverUpdating) {
       return _Banner(
-        message: update.serverProgress ?? 'Server bijwerken…',
+        message: tr(context, update.serverProgress ?? 'Server bijwerken…'),
         progress: 0,
       );
     }
@@ -95,8 +96,9 @@ class _SoftwareUpdateBannerState extends ConsumerState<SoftwareUpdateBanner> {
         return _Banner(
           message: update.error ??
               (ver.isEmpty
-                  ? 'Nieuwe software. Eén tik werkt de server bij.'
-                  : 'Nieuwe software ($ver). Eén tik werkt de server bij.'),
+                  ? tr(context, 'Nieuwe software. Eén tik werkt de server bij.')
+                  : tr(context, 'Nieuwe software ({v}). Eén tik werkt de server bij.')
+                      .replaceAll('{v}', ver)),
           actionLabel: context.l10n.bannerUpdateAction,
           onAction: () => ref
               .read(softwareUpdateControllerProvider.notifier)
@@ -105,9 +107,15 @@ class _SoftwareUpdateBannerState extends ConsumerState<SoftwareUpdateBanner> {
       }
       return _Banner(
         message: ver.isEmpty
-            ? 'Nieuwe versie. Eenmalig op de NUC: sudo bash docker/install.sh. Daarna vanaf de app.'
-            : 'Nieuwe versie ($ver). Eenmalig op de NUC: sudo bash docker/install.sh. Daarna vanaf de app.',
-        actionLabel: latest?.htmlUrl != null ? 'Bekijken' : null,
+            ? tr(
+                context,
+                'Nieuwe versie. Eenmalig op de NUC: sudo bash docker/install.sh. Daarna vanaf de app.',
+              )
+            : tr(
+                context,
+                'Nieuwe versie ({v}). Eenmalig op de NUC: sudo bash docker/install.sh. Daarna vanaf de app.',
+              ).replaceAll('{v}', ver),
+        actionLabel: latest?.htmlUrl != null ? tr(context, 'Bekijken') : null,
         onAction: latest?.htmlUrl != null
             ? () => openReleasePage(latest!.htmlUrl)
             : null,
@@ -117,9 +125,12 @@ class _SoftwareUpdateBannerState extends ConsumerState<SoftwareUpdateBanner> {
     if (admin && status.clientStale && kIsWeb) {
       return _Banner(
         message: status.running.version.isEmpty
-            ? 'Nieuwe softwarestand beschikbaar. Vernieuw de app.'
-            : 'Nieuwe softwarestand beschikbaar (${status.running.version}). Vernieuw de app.',
-        actionLabel: 'Vernieuwen',
+            ? tr(context, 'Nieuwe softwarestand beschikbaar. Vernieuw de app.')
+            : tr(
+                context,
+                'Nieuwe softwarestand beschikbaar ({v}). Vernieuw de app.',
+              ).replaceAll('{v}', status.running.version),
+        actionLabel: tr(context, 'Vernieuwen'),
         onAction: reload.reloadApp,
       );
     }

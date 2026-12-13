@@ -371,9 +371,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       children: [
         FunctionScreenHeader(
           onBack: () => setState(() => _topic = null),
-          title: title,
+          title: tr(context, title),
           subtitle: topic == _SettingsTopic.tablet
-              ? 'Alleen dit scherm'
+              ? tr(context, 'Alleen dit scherm')
               : null,
           // Zelfde breedte als LuxeListCard / _SettingsCard-tegels.
           horizontalInset: LuxeListCard.hPad,
@@ -458,17 +458,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'TECHNISCHE CONFIGURATIE',
+                        tr(ctx, 'TECHNISCHE CONFIGURATIE'),
                         style: Theme.of(ctx).textTheme.labelLarge,
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        locked
-                            ? 'Alleen voor de installer — tik voor uitleg. '
-                                'Super user beheert gebruikers via Gebruikers hierboven.'
-                            : 'Kamers, KNX, camera’s, IP, streams. '
-                                'Ook: gereedschap-icoon op het dashboard. '
-                                'Herstart backend/app: open dit scherm en kies links Project.',
+                        tr(
+                          ctx,
+                          locked
+                              ? 'Alleen voor de installer — tik voor uitleg. '
+                                  'Super user beheert gebruikers via Gebruikers hierboven.'
+                              : 'Kamers, KNX, camera’s, IP, streams. '
+                                  'Ook: gereedschap-icoon op het dashboard. '
+                                  'Herstart backend/app: open dit scherm en kies links Project.',
+                        ),
                         style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
                               color: locked ? LuxeColors.inkSoft : null,
                             ),
@@ -1177,7 +1180,7 @@ class _MinutesDropdown extends StatelessWidget {
             (m) => DropdownMenuItem(
               value: m,
               child: Text(
-                allowOff && m == 0 ? 'Uit' : '$m min',
+                allowOff && m == 0 ? context.l10n.commonOff : '$m min',
               ),
             ),
           )
@@ -2583,8 +2586,8 @@ class _VersionFooter extends ConsumerWidget {
     final server = status?.running.version;
     final app = status?.clientVersion?.version ?? kAppVersion;
     final line = auth.isInstaller && server != null && server.isNotEmpty
-        ? 'app $app · server $server'
-        : 'versie $app';
+        ? '${tr(context, 'app')} $app · ${tr(context, 'server')} $server'
+        : '${tr(context, 'versie')} $app';
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Center(

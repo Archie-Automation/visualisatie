@@ -308,6 +308,36 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get commonOff;
 
+  /// No description provided for @commonOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get commonOffline;
+
+  /// No description provided for @mediaStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get mediaStopped;
+
+  /// No description provided for @mediaPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get mediaPaused;
+
+  /// No description provided for @mediaStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get mediaStarting;
+
+  /// No description provided for @colorTemperature.
+  ///
+  /// In en, this message translates to:
+  /// **'Color temperature'**
+  String get colorTemperature;
+
   /// No description provided for @commonAuto.
   ///
   /// In en, this message translates to:
@@ -407,7 +437,7 @@ abstract class AppLocalizations {
   /// No description provided for @dashAlarm.
   ///
   /// In en, this message translates to:
-  /// **'Alarm'**
+  /// **'Security'**
   String get dashAlarm;
 
   /// No description provided for @dashEnergy.
@@ -1607,7 +1637,7 @@ abstract class AppLocalizations {
   /// No description provided for @fnAlarm.
   ///
   /// In en, this message translates to:
-  /// **'Alarm'**
+  /// **'Security'**
   String get fnAlarm;
 
   /// No description provided for @settingsSchedulesInfoBodyMain.

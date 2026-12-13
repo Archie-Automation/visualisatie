@@ -29,7 +29,7 @@ class SoftwareUpdateIndicator extends ConsumerWidget {
       padding: EdgeInsets.only(right: phone ? 8 : 10),
       child: Semantics(
         button: true,
-        label: 'Update beschikbaar',
+        label: tr(context, 'Update beschikbaar'),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => showSoftwareUpdateDialog(context),
@@ -88,7 +88,7 @@ class _SoftwareUpdateDialog extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(s.serverProgress ?? 'Server bijwerken…'),
+          Text(tr(context, s.serverProgress ?? 'Server bijwerken…')),
           const SizedBox(height: 16),
           const LinearProgressIndicator(),
         ],
@@ -102,8 +102,11 @@ class _SoftwareUpdateDialog extends ConsumerWidget {
         children: [
           Text(
             s.received > 0
-                ? 'App downloaden… $mb MB. Bevestig daarna Installeren op het tablet.'
-                : 'De server haalt de app op.',
+                ? tr(
+                    context,
+                    'App downloaden… {mb} MB. Bevestig daarna Installeren op het tablet.',
+                  ).replaceAll('{mb}', mb)
+                : tr(context, 'De server haalt de app op.'),
           ),
           const SizedBox(height: 16),
           LinearProgressIndicator(value: p != null && p > 0 && p < 1 ? p : null),
@@ -111,17 +114,22 @@ class _SoftwareUpdateDialog extends ConsumerWidget {
       );
     } else {
       final lines = <String>[
-        if (s.error != null) s.error!,
+        if (s.error != null) tr(context, s.error!),
         if (s.error == null && offer.app)
           offer.appVersion.isEmpty
-              ? 'Er is een nieuwe versie van de app. Wil je de app nu bijwerken?'
-              : 'Er is een nieuwe versie van de app (${offer.appVersion}). '
-                  'Wil je de app nu bijwerken?',
+              ? tr(
+                  context,
+                  'Er is een nieuwe versie van de app. Wil je de app nu bijwerken?',
+                )
+              : tr(
+                  context,
+                  'Er is een nieuwe versie van de app ({v}). Wil je de app nu bijwerken?',
+                ).replaceAll('{v}', offer.appVersion),
         if (s.error == null && offer.server)
-          '${offer.serverVersion.isEmpty ? 'Er is nieuwe serversoftware.' : 'Er is nieuwe serversoftware (${offer.serverVersion}).'} '
+          '${offer.serverVersion.isEmpty ? tr(context, 'Er is nieuwe serversoftware.') : tr(context, 'Er is nieuwe serversoftware ({v}).').replaceAll('{v}', offer.serverVersion)} '
               '${context.l10n.bannerUpdateDuration}'
-              '${offer.appWaitsForServer ? ' De app volgt daarna.' : ''}',
-        if (s.error == null && !offer.any) 'Alles is bijgewerkt.',
+              '${offer.appWaitsForServer ? tr(context, ' De app volgt daarna.') : ''}',
+        if (s.error == null && !offer.any) tr(context, 'Alles is bijgewerkt.'),
       ];
       body = Text(lines.join('\n\n'));
     }
@@ -136,13 +144,15 @@ class _SoftwareUpdateDialog extends ConsumerWidget {
           ? [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Verbergen'),
+                child: Text(tr(context, 'Verbergen')),
               ),
             ]
           : [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: Text(offer.any ? 'Later' : 'Sluiten'),
+                child: Text(offer.any
+                    ? tr(context, 'Later')
+                    : context.l10n.actionClose),
               ),
               if (offer.server)
                 TextButton(
@@ -152,7 +162,7 @@ class _SoftwareUpdateDialog extends ConsumerWidget {
               if (offer.app)
                 FilledButton(
                   onPressed: () => run(() => ctrl.installApk(offer.apk)),
-                  child: const Text('App bijwerken'),
+                  child: Text(tr(context, 'App bijwerken')),
                 ),
             ],
     );

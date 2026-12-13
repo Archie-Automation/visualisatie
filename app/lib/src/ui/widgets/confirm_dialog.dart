@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../l10n_ext.dart';
+import '../../tr.dart';
 import 'package:flutter/services.dart';
 
 import '../../models.dart';
@@ -51,10 +52,14 @@ class LuxeInfoIconButton extends StatelessWidget {
     if (compact) {
       return Semantics(
         button: true,
-        label: tooltip,
+        label: tr(context, tooltip),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => showLuxeInfoDialog(context, title: title, message: body),
+          onTap: () => showLuxeInfoDialog(
+            context,
+            title: tr(context, title),
+            message: tr(context, body),
+          ),
           child: Padding(
             padding: const EdgeInsets.only(left: 4),
             child: SizedBox(
@@ -81,10 +86,14 @@ class LuxeInfoIconButton extends StatelessWidget {
       padding: const EdgeInsets.only(left: 10),
       child: Semantics(
         button: true,
-        label: tooltip,
+        label: tr(context, tooltip),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => showLuxeInfoDialog(context, title: title, message: body),
+          onTap: () => showLuxeInfoDialog(
+            context,
+            title: tr(context, title),
+            message: tr(context, body),
+          ),
           child: SizedBox(
             width: size,
             height: size,

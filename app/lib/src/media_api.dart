@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
+import '../l10n/app_localizations.dart';
 import 'api.dart';
 
 /// Transport state as published by the backend's `MediaManager`.
@@ -22,13 +23,13 @@ enum MediaTransport {
 
   bool get isActive => this == playing || this == buffering;
 
-  /// Dutch status when there is no track title — no technical terms like
+  /// Status when there is no track title — no technical terms like
   /// "buffering" / "transitioning" for end users.
-  String get customerStatusLine => switch (this) {
-        stopped => 'Gestopt',
-        paused => 'Gepauzeerd',
-        buffering => 'Starten…',
-        playing => 'Starten…',
+  String customerStatusLine(AppLocalizations l10n) => switch (this) {
+        stopped => l10n.mediaStopped,
+        paused => l10n.mediaPaused,
+        buffering => l10n.mediaStarting,
+        playing => l10n.mediaStarting,
       };
 }
 
@@ -65,14 +66,17 @@ extension MediaStateDisplay on MediaState {
     return a;
   }
 
-  String headline({required bool revealMetadata}) {
-    if (!online) return 'Offline';
+  String headline({
+    required bool revealMetadata,
+    required AppLocalizations l10n,
+  }) {
+    if (!online) return l10n.commonOffline;
     if (revealMetadata) {
       final t = cleanTitle;
       if (t != null) return t;
     }
-    if (transport.isActive) return 'Starten…';
-    return transport.customerStatusLine;
+    if (transport.isActive) return l10n.mediaStarting;
+    return transport.customerStatusLine(l10n);
   }
 
   String metaLine({required bool revealMetadata}) {
@@ -83,14 +87,21 @@ extension MediaStateDisplay on MediaState {
   }
 
   /// Eén regel voor compacte tegels (titel + artiest).
-  String compactLine({required bool revealMetadata}) {
-    if (!online) return 'Offline';
+  String compactLine({
+    required bool revealMetadata,
+    required AppLocalizations l10n,
+  }) {
+    if (!online) return l10n.commonOffline;
     if (!revealMetadata) {
-      return transport.isActive ? 'Starten…' : transport.customerStatusLine;
+      return transport.isActive
+          ? l10n.mediaStarting
+          : transport.customerStatusLine(l10n);
     }
     final t = cleanTitle;
     if (t == null) {
-      return transport.isActive ? 'Starten…' : transport.customerStatusLine;
+      return transport.isActive
+          ? l10n.mediaStarting
+          : transport.customerStatusLine(l10n);
     }
     final a = cleanArtist;
     if (a != null) return '$t — $a';

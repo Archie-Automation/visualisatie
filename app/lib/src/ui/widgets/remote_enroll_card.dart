@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../api.dart';
-import '../../theme.dart';
 import 'glass_card.dart';
 
 class RemoteEnrollStatus {
@@ -151,7 +150,7 @@ class _RemoteEnrollCardState extends ConsumerState<RemoteEnrollCard> {
           if (linked != null) ...[
             const SizedBox(height: 6),
             Text(
-              'Gekoppeld: $linked',
+              '${tr(context, 'Gekoppeld')}: $linked',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -159,26 +158,28 @@ class _RemoteEnrollCardState extends ConsumerState<RemoteEnrollCard> {
           TextField(
             controller: _code,
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(
-              labelText: 'Koppelcode',
+            decoration: InputDecoration(
+              labelText: tr(context, 'Koppelcode'),
               hintText: 'W4NA-E5CB',
             ),
             enabled: !_busy,
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(tr(context, _error!), style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ],
           if ((_status?.message.isNotEmpty ?? false) && _error == null) ...[
             const SizedBox(height: 8),
-            Text(_status!.message, style: Theme.of(context).textTheme.bodySmall),
+            Text(tr(context, _status!.message), style: Theme.of(context).textTheme.bodySmall),
           ],
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton(
               onPressed: _busy ? null : _submit,
-              child: Text(_busy ? 'Koppelen…' : 'Koppelen'),
+              child: Text(_busy
+                  ? tr(context, 'Koppelen…')
+                  : tr(context, 'Koppelen')),
             ),
           ),
         ],

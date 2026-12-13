@@ -2753,12 +2753,12 @@ class _SystemChipState extends ConsumerState<_SystemChip>
       return names.join(', ');
     }
     final alarmLabel = switch (alarmState) {
-      SatelPartitionState.fireAlarm => 'Brand!',
-      SatelPartitionState.alarm => 'Inbraak!',
+      SatelPartitionState.fireAlarm => tr(context, 'Brand!'),
+      SatelPartitionState.alarm => tr(context, 'Inbraak!'),
       SatelPartitionState.armed =>
-        satelPartLabel(SatelPartitionState.armed) ?? 'Aan',
-      SatelPartitionState.entryDelay => 'Inloop!',
-      SatelPartitionState.exitDelay => 'Uitloop',
+        satelPartLabel(SatelPartitionState.armed) ?? context.l10n.commonOn,
+      SatelPartitionState.entryDelay => tr(context, 'Inloop!'),
+      SatelPartitionState.exitDelay => tr(context, 'Uitloop'),
       _ => null, // no sub-label when disarmed
     };
 

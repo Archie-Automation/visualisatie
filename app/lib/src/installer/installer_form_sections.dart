@@ -6332,7 +6332,10 @@ class _IconPickerField extends StatelessWidget {
                           Icon(kUniversalIconMap[key], size: 18),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text(key, overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          tr(context, universalIconLabel(key)),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),

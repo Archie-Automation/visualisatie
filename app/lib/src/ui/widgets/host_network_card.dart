@@ -118,21 +118,29 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
     final gateway = _gateway.text.trim();
     if (_static) {
       if (address.isEmpty || gateway.isEmpty || prefix == null) {
-        setState(() => _error = 'Vul adres, netmasker en gateway in.');
+        setState(() => _error = tr(context, 'Vul adres, netmasker en gateway in.'));
         return;
       }
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Serveradres wijzigen?'),
+        title: Text(tr(context, 'Serveradres wijzigen?')),
         content: Text(
           _static
-              ? 'De server gaat naar $address. Open daarna http://$address:${_port()} '
-                  'binnen 2 minuten. Lukt dat niet, dan gaat het vorige adres terug.'
-              : 'De server vraagt een adres aan de router. Blijft het adres hetzelfde, '
+              ? tr(
+                  context,
+                  'De server gaat naar {address}. Open daarna http://{address}:{port} '
+                  'binnen 2 minuten. Lukt dat niet, dan gaat het vorige adres terug.',
+                )
+                  .replaceAll('{address}', address)
+                  .replaceAll('{port}', '${_port()}')
+              : tr(
+                  context,
+                  'De server vraagt een adres aan de router. Blijft het adres hetzelfde, '
                   'dan is er niets te doen. Verandert het, open het nieuwe adres binnen '
                   '2 minuten, anders gaat het vorige terug.',
+                ),
         ),
         actions: [
           TextButton(
@@ -141,7 +149,7 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Toepassen'),
+            child: Text(tr(context, 'Toepassen')),
           ),
         ],
       ),
@@ -205,13 +213,16 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
         builder: (ctx) => AlertDialog(
           title: Text(tr(context, 'Open het nieuwe adres')),
           content: Text(
-            'Deze pagina valt zo weg. Open $next binnen 2 minuten. '
-            'Doe je dat niet, dan gaat het vorige adres terug.',
+            tr(
+              context,
+              'Deze pagina valt zo weg. Open {url} binnen 2 minuten. '
+              'Doe je dat niet, dan gaat het vorige adres terug.',
+            ).replaceAll('{url}', next),
           ),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Openen'),
+              child: Text(tr(context, 'Openen')),
             ),
           ],
         ),
@@ -227,13 +238,16 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
     final reached = await _waitUntilReached();
     if (!mounted) return;
     if (reached) {
-      setState(() => _info = 'De server staat op $address. Dit tablet gebruikt dat adres.');
+      setState(() => _info = tr(context, 'De server staat op {address}. Dit tablet gebruikt dat adres.').replaceAll('{address}', address));
       return;
     }
     await setApiBase(previous);
     setState(() {
-      _error = 'Dit tablet kreeg $address niet te pakken. '
-          'Open $next binnen 2 minuten. Lukt dat niet, dan gaat het vorige adres terug.';
+      _error = tr(
+        context,
+        'Dit tablet kreeg {address} niet te pakken. '
+        'Open {url} binnen 2 minuten. Lukt dat niet, dan gaat het vorige adres terug.',
+      ).replaceAll('{address}', address).replaceAll('{url}', next);
     });
   }
 
@@ -242,8 +256,11 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
     if (!mounted) return;
     if (body == null) {
       setState(() {
-        _error = 'Het adres is waarschijnlijk veranderd. Kijk op de router welk '
-            'adres de server heeft en open dat binnen 2 minuten.';
+        _error = tr(
+          context,
+          'Het adres is waarschijnlijk veranderd. Kijk op de router welk '
+          'adres de server heeft en open dat binnen 2 minuten.',
+        );
       });
       return;
     }
@@ -279,7 +296,7 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'IP-adres Archie OS server',
+            tr(context, 'IP-adres Archie OS server'),
             style: Theme.of(context).textTheme.labelLarge,
           ),
           const SizedBox(height: 12),
@@ -287,9 +304,12 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
             const LinearProgressIndicator(minHeight: 2)
           else ...[
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('DHCP')),
-                ButtonSegment(value: true, label: Text('Vast adres')),
+              segments: [
+                const ButtonSegment(value: false, label: Text('DHCP')),
+                ButtonSegment(
+                  value: true,
+                  label: Text(tr(context, 'Vast adres')),
+                ),
               ],
               selected: {_static},
               onSelectionChanged: (next) {
@@ -301,38 +321,38 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
               const SizedBox(height: 12),
               TextField(
                 controller: _address,
-                decoration: const InputDecoration(labelText: 'Adres'),
+                decoration: InputDecoration(labelText: tr(context, 'Adres')),
                 keyboardType: TextInputType.number,
                 enabled: !_busy && !_pending,
               ),
               TextField(
                 controller: _prefix,
-                decoration: const InputDecoration(labelText: 'Netmasker (8–30)'),
+                decoration: InputDecoration(labelText: tr(context, 'Netmasker (8–30)')),
                 keyboardType: TextInputType.number,
                 enabled: !_busy && !_pending,
               ),
               TextField(
                 controller: _gateway,
-                decoration: const InputDecoration(labelText: 'Gateway'),
+                decoration: InputDecoration(labelText: tr(context, 'Gateway')),
                 keyboardType: TextInputType.number,
                 enabled: !_busy && !_pending,
               ),
               TextField(
                 controller: _dns,
-                decoration: const InputDecoration(
-                  labelText: 'DNS (optioneel, komma)',
+                decoration: InputDecoration(
+                  labelText: tr(context, 'DNS (optioneel, komma)'),
                 ),
                 enabled: !_busy && !_pending,
               ),
             ],
             if (_info != null && _info!.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text(_info!, style: Theme.of(context).textTheme.bodyMedium),
+              Text(tr(context, _info!), style: Theme.of(context).textTheme.bodyMedium),
             ],
             if (_error != null) ...[
               const SizedBox(height: 12),
               Text(
-                _error!,
+                tr(context, _error!),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -343,7 +363,9 @@ class _HostNetworkCardState extends ConsumerState<HostNetworkCard> {
               width: double.infinity,
               child: FilledButton(
                 onPressed: _busy || _pending || _loading ? null : _save,
-                child: Text(_busy ? 'Bezig…' : 'Adres toepassen'),
+                child: Text(_busy
+                    ? tr(context, 'Bezig…')
+                    : tr(context, 'Adres toepassen')),
               ),
             ),
           ],

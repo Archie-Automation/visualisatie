@@ -117,6 +117,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonOff => 'Off';
 
   @override
+  String get commonOffline => 'Offline';
+
+  @override
+  String get mediaStopped => 'Stopped';
+
+  @override
+  String get mediaPaused => 'Paused';
+
+  @override
+  String get mediaStarting => 'Starting…';
+
+  @override
+  String get colorTemperature => 'Color temperature';
+
+  @override
   String get commonAuto => 'Auto';
 
   @override
@@ -171,7 +186,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dashFavorites => 'Favorites';
 
   @override
-  String get dashAlarm => 'Alarm';
+  String get dashAlarm => 'Security';
 
   @override
   String get dashEnergy => 'Energy';
@@ -801,7 +816,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fnMisc => 'Misc';
 
   @override
-  String get fnAlarm => 'Alarm';
+  String get fnAlarm => 'Security';
 
   @override
   String get settingsSchedulesInfoBodyMain =>

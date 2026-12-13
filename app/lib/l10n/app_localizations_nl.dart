@@ -117,6 +117,21 @@ class AppLocalizationsNl extends AppLocalizations {
   String get commonOff => 'Uit';
 
   @override
+  String get commonOffline => 'Offline';
+
+  @override
+  String get mediaStopped => 'Gestopt';
+
+  @override
+  String get mediaPaused => 'Gepauzeerd';
+
+  @override
+  String get mediaStarting => 'Starten…';
+
+  @override
+  String get colorTemperature => 'Kleurtemperatuur';
+
+  @override
   String get commonAuto => 'Auto';
 
   @override

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api.dart';
+import '../../l10n_ext.dart';
 import '../../media_api.dart';
 import '../../models.dart';
 import '../../theme.dart';
@@ -583,9 +584,12 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                       builder: (ctx, reveal) {
                         final title = pending != null
                             ? pending.name
-                            : state.headline(revealMetadata: reveal);
+                            : state.headline(
+                                revealMetadata: reveal,
+                                l10n: ctx.l10n,
+                              );
                         final meta = pending != null
-                            ? 'Starten…'
+                            ? ctx.l10n.mediaStarting
                             : state.metaLine(revealMetadata: reveal);
                         return Column(
                           mainAxisSize: MainAxisSize.min,
@@ -1141,7 +1145,10 @@ class _NowPlaying extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusLine = state.compactLine(revealMetadata: revealMetadata);
+    final statusLine = state.compactLine(
+      revealMetadata: revealMetadata,
+      l10n: context.l10n,
+    );
 
     final hideZoneName = device.name.trim().toLowerCase() ==
         state.brand.label.toLowerCase();

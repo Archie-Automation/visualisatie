@@ -37,10 +37,13 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr(context, 'Server bijwerken?')),
-        content: const Text(
-          'De server haalt de nieuwste software op en installeert die opnieuw. '
-          'Meestal 1–3 minuten. Het huis blijft werken tot een korte herstart aan het eind. '
-          'Huisconfiguratie en wachtwoorden blijven bewaard.',
+        content: Text(
+          tr(
+            context,
+            'De server haalt de nieuwste software op en installeert die opnieuw. '
+            'Meestal 1–3 minuten. Het huis blijft werken tot een korte herstart aan het eind. '
+            'Huisconfiguratie en wachtwoorden blijven bewaard.',
+          ),
         ),
         actions: [
           TextButton(
@@ -49,7 +52,7 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Bijwerken'),
+            child: Text(tr(context, 'Bijwerken')),
           ),
         ],
       ),
@@ -60,7 +63,7 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
     setState(() {
       _busy = true;
       _error = null;
-      _progress = 'Update starten…';
+      _progress = tr(context, 'Update starten…');
     });
     try {
       await postServerUpdate(token);
@@ -94,7 +97,7 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
     if (mounted) {
       setState(() {
         _busy = false;
-        _progress = 'Klaar.';
+        _progress = tr(context, 'Klaar.');
       });
     }
   }
@@ -191,25 +194,34 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
 
     String body;
     if (_error != null) {
-      body = _error!;
+      body = tr(context, _error!);
     } else if (_busy) {
-      body = _progress ?? 'Bezig…';
+      body = _progress ?? tr(context, 'Bezig…');
     } else if (!agentReady) {
-      body =
-          'Nog niet beschikbaar. Eenmalig op de NUC: sudo bash docker/install.sh. '
-          'Daarna kun je vanaf deze app bijwerken.';
+      body = tr(
+        context,
+        'Nog niet beschikbaar. Eenmalig op de NUC: sudo bash docker/install.sh. '
+        'Daarna kun je vanaf deze app bijwerken.',
+      );
     } else if (ahead) {
-      body = beta
-          ? 'Deze server draait een nieuwere versie dan de beta. Er wordt niet teruggedraaid.'
-          : 'Beta staat uit. Deze server draait een nieuwere versie dan de normale. Er wordt niet teruggedraaid.';
+      body = tr(
+        context,
+        beta
+            ? 'Deze server draait een nieuwere versie dan de beta. Er wordt niet teruggedraaid.'
+            : 'Beta staat uit. Deze server draait een nieuwere versie dan de normale. Er wordt niet teruggedraaid.',
+      );
     } else if (newer) {
       body = latest == null
-          ? 'Er is een nieuwere versie beschikbaar.'
-          : 'Er is een nieuwere versie ($latest).';
+          ? tr(context, 'Er is een nieuwere versie beschikbaar.')
+          : tr(context, 'Er is een nieuwere versie ({v}).')
+              .replaceAll('{v}', latest);
     } else {
-      body = beta
-          ? 'Dit is de laatste beta.'
-          : 'Dit is de laatste normale versie.';
+      body = tr(
+        context,
+        beta
+            ? 'Dit is de laatste beta.'
+            : 'Dit is de laatste normale versie.',
+      );
     }
 
     return GlassCard(
@@ -224,13 +236,13 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
                   color: LuxeColors.brassDeep, size: 22),
               const SizedBox(width: 10),
               Text(
-                'SERVER BIJWERKEN',
+                tr(context, 'SERVER BIJWERKEN'),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Text('SERVERVERSIE', style: Theme.of(context).textTheme.labelLarge),
+          Text(tr(context, 'SERVERVERSIE'), style: Theme.of(context).textTheme.labelLarge),
           const SizedBox(height: 4),
           Text(
             running == null || running.isEmpty ? '…' : running,
@@ -238,7 +250,7 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
           ),
           if (newer && latest != null && latest.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text('NIEUWE VERSIE', style: Theme.of(context).textTheme.labelLarge),
+            Text(tr(context, 'NIEUWE VERSIE'), style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(
               latest,
@@ -270,8 +282,11 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
                   : const Icon(Icons.system_update_alt_rounded),
               label: Text(
                 _busy
-                    ? 'Bezig…'
-                    : (newer ? 'Server bijwerken' : 'Opnieuw bouwen'),
+                    ? tr(context, 'Bezig…')
+                    : tr(
+                        context,
+                        newer ? 'Server bijwerken' : 'Opnieuw bouwen',
+                      ),
               ),
               onPressed: _busy || !agentReady ? null : _confirmAndUpdate,
             ),
@@ -286,14 +301,17 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'AUTOMATISCHE UPDATES',
+                      tr(context, 'AUTOMATISCHE UPDATES'),
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      autoUpdate
-                          ? 'De app toont een melding wanneer er een nieuwe versie is.'
-                          : 'Automatische updatemelding is uitgeschakeld.',
+                      tr(
+                        context,
+                        autoUpdate
+                            ? 'De app toont een melding wanneer er een nieuwe versie is.'
+                            : 'Automatische updatemelding is uitgeschakeld.',
+                      ),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -321,14 +339,17 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'BETA-UPDATES',
+                      tr(context, 'BETA-UPDATES'),
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      beta
-                          ? 'Aan. Server bijwerken haalt testversies op.'
-                          : 'Uit. Alleen de normale versie. Een nieuwe installatie staat uit.',
+                      tr(
+                        context,
+                        beta
+                            ? 'Aan. Server bijwerken haalt testversies op.'
+                            : 'Uit. Alleen de normale versie. Een nieuwe installatie staat uit.',
+                      ),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],

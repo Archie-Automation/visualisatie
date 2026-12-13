@@ -286,7 +286,16 @@ const Map<String, String> kSwitchActuatorIconLabels = {
   'gitaar': 'Gitaar',
   'gate': 'Hek',
   'garage': 'Garage',
+  'security': 'Beveiliging',
+  'alarm': 'Alarm',
+  'alarm_off': 'Alarm uit',
+  'shield': 'Schild',
+  'lock': 'Slot',
+  'camera': "Camera",
 };
+
+String universalIconLabel(String key) =>
+    kSwitchActuatorIconLabels[key] ?? key;
 
 const String kSwitchActuatorDefaultIcon = 'plug';
 

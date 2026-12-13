@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../tr.dart';
+import '../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api.dart';
@@ -69,21 +70,27 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isMe ? 'Dit apparaat afmelden?' : 'Apparaat afmelden?'),
+        title: Text(tr(
+          context,
+          isMe ? 'Dit apparaat afmelden?' : 'Apparaat afmelden?',
+        )),
         content: Text(
           isMe
-              ? 'Je wordt op dit apparaat meteen uitgelogd.'
-              : '${_label(s)} wordt meteen uitgelogd. Het cloudadres op dat '
+              ? tr(context, 'Je wordt op dit apparaat meteen uitgelogd.')
+              : tr(
+                  context,
+                  '{device} wordt meteen uitgelogd. Het cloudadres op dat '
                   'apparaat gaat dicht tot een nieuwe koppellink.',
+                ).replaceAll('{device}', tr(context, _label(s))),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuleren'),
+            child: Text(context.l10n.actionCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Afmelden'),
+            child: Text(tr(context, 'Afmelden')),
           ),
         ],
       ),
@@ -95,7 +102,7 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
       if (!mounted) return;
       if (!done) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Afmelden mislukt')),
+          SnackBar(content: Text(tr(context, 'Afmelden mislukt'))),
         );
         return;
       }
@@ -153,12 +160,19 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
     return Icons.devices_other_outlined;
   }
 
-  static String _ago(DateTime t) {
+  static String _ago(BuildContext context, DateTime t) {
     final d = DateTime.now().difference(t);
-    if (d.inMinutes < 2) return 'zojuist';
-    if (d.inHours < 1) return '${d.inMinutes} min geleden';
-    if (d.inDays < 1) return '${d.inHours} uur geleden';
-    if (d.inDays < 30) return '${d.inDays} dagen geleden';
+    if (d.inMinutes < 2) return tr(context, 'zojuist');
+    if (d.inHours < 1) {
+      return tr(context, '{n} min geleden')
+          .replaceAll('{n}', '${d.inMinutes}');
+    }
+    if (d.inDays < 1) {
+      return tr(context, '{n} uur geleden').replaceAll('{n}', '${d.inHours}');
+    }
+    if (d.inDays < 30) {
+      return tr(context, '{n} dagen geleden').replaceAll('{n}', '${d.inDays}');
+    }
     return '${t.day}-${t.month}-${t.year}';
   }
 
@@ -173,10 +187,10 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
           Row(
             children: [
               Expanded(
-                child: Text('Gekoppelde apparaten', style: t.titleMedium),
+                child: Text(tr(context, 'Gekoppelde apparaten'), style: t.titleMedium),
               ),
               IconButton(
-                tooltip: 'Vernieuwen',
+                tooltip: tr(context, 'Vernieuwen'),
                 onPressed: _loading ? null : _load,
                 icon: const Icon(Icons.refresh, size: 20),
               ),
@@ -198,8 +212,11 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
         else if (items == null || items.isEmpty)
           Text(
             widget.userId == null
-                ? 'Alleen dit apparaat (ingelogd met wachtwoord vóór de koppelfunctie).'
-                : 'Nog geen apparaat gekoppeld.',
+                ? tr(
+                    context,
+                    'Alleen dit apparaat (ingelogd met wachtwoord vóór de koppelfunctie).',
+                  )
+                : tr(context, 'Nog geen apparaat gekoppeld.'),
             style: t.bodySmall?.copyWith(color: LuxeColors.inkSoft),
           )
         else
@@ -217,7 +234,7 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
                         Row(
                           children: [
                             Flexible(
-                              child: Text(_label(s),
+                              child: Text(tr(context, _label(s)),
                                   style: t.bodyMedium,
                                   overflow: TextOverflow.ellipsis),
                             ),
@@ -231,7 +248,7 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  'dit apparaat',
+                                  tr(context, 'dit apparaat'),
                                   style: t.labelSmall
                                       ?.copyWith(color: LuxeColors.onInk),
                                 ),
@@ -240,7 +257,12 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
                           ],
                         ),
                         Text(
-                          'Actief ${_ago(s.lastUsedAt)} · gekoppeld ${_ago(s.createdAt)}',
+                          tr(
+                            context,
+                            'Actief {last} · gekoppeld {since}',
+                          )
+                              .replaceAll('{last}', _ago(context, s.lastUsedAt))
+                              .replaceAll('{since}', _ago(context, s.createdAt)),
                           style: t.bodySmall
                               ?.copyWith(color: LuxeColors.inkSoft),
                         ),
@@ -257,7 +279,7 @@ class _DeviceSessionsListState extends ConsumerState<DeviceSessionsList> {
                           onPressed: () => _revoke(s),
                           style: TextButton.styleFrom(
                               foregroundColor: LuxeColors.danger),
-                          child: const Text('Afmelden'),
+                          child: Text(tr(context, 'Afmelden')),
                         ),
                 ],
               ),

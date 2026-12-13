@@ -146,7 +146,7 @@ class LightSwitchTile extends ConsumerWidget {
       glow: on,
       child: _LightTileHeader(
         name: device.name,
-        status: on ? 'Aan' : 'Uit',
+        status: on ? context.l10n.commonOn : context.l10n.commonOff,
         on: on,
         icon: isActuator
             ? null
@@ -341,7 +341,7 @@ class _LightDimmerTileState extends ConsumerState<LightDimmerTile> {
         children: [
           _LightTileHeader(
             name: d.name,
-            status: lit ? '${shown.round()}%' : 'Uit',
+            status: lit ? '${shown.round()}%' : context.l10n.commonOff,
             on: lit,
             onChanged: (x) {
               if (d.isLutronBusControl) {
@@ -1058,7 +1058,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
             color: tone(!rgb),
             filled: false,
           ),
-          tooltip: 'Kleurtemperatuur',
+          tooltip: context.l10n.colorTemperature,
           onTap: () => select(false),
         ),
         if (favorites) ...[
@@ -1200,7 +1200,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
                                 children: [
                                   LuxeGradientBar(
                                     value: _warmCool,
-                                    label: 'Kleurtemperatuur (warm → koud)',
+                                    label: context.l10n.sceneColorTemp,
                                     colors: const [
                                       Color(0xFFFF9A3C),
                                       Color(0xFFFFEFCF),
@@ -1367,7 +1367,7 @@ class _RgbwWwTileState extends ConsumerState<RgbwWwTile> {
           // CCT gradient strip (warm → cool)
           LuxeGradientBar(
             value: _warmCool,
-            label: 'Kleurtemperatuur (warm → koud)',
+            label: context.l10n.sceneColorTemp,
             colors: const [Color(0xFFFF9A3C), Color(0xFFFFEFCF), Color(0xFFCCE8FF)],
             onChanged:  (v) => setState(() => _warmCool = v),
             onChangeEnd: (v) {
@@ -2874,13 +2874,16 @@ class _ClimateMeasuredStatusRow extends StatelessWidget {
             if (showDemandIcon) ...[
               if (showMeasuredSlot || actual != null) const SizedBox(width: 8),
               Tooltip(
-                message: demandActive
-                    ? (isHeating
-                        ? 'Warmtevraag actief'
-                        : 'Koudevraag actief')
-                    : (isHeating
-                        ? 'Geen warmtevraag'
-                        : 'Geen koudevraag'),
+                message: tr(
+                  context,
+                  demandActive
+                      ? (isHeating
+                          ? 'Warmtevraag actief'
+                          : 'Koudevraag actief')
+                      : (isHeating
+                          ? 'Geen warmtevraag'
+                          : 'Geen koudevraag'),
+                ),
                 child: _HvacDemandGlyph(
                   heating: isHeating,
                   active: demandActive,
@@ -3248,7 +3251,7 @@ class _FireplaceTileState extends ConsumerState<FireplaceTile> {
         );
     final statusLabel = hasStatusBits
         ? fireplaceComposeStatusLabel(bus.values, statusBits)
-        : (on ? 'Aan' : 'Uit');
+        : (on ? context.l10n.commonOn : context.l10n.commonOff);
 
     final discreteLevel =
         cfg['discreteLevel'] as Map<String, dynamic>?;
@@ -3368,7 +3371,13 @@ class _FireplaceTileState extends ConsumerState<FireplaceTile> {
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: DeviceTileLayout.titleStatusGap),
                 Text(
-                  statusLabel ?? (on ? 'Aan' : 'Uit'),
+                  tr(
+                    context,
+                    statusLabel ??
+                        (on
+                            ? context.l10n.commonOn
+                            : context.l10n.commonOff),
+                  ),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
@@ -3536,7 +3545,7 @@ class _AcTileState extends ConsumerState<AcTile> {
                 ),
                 const SizedBox(height: DeviceTileLayout.titleStatusGap),
                 Text(
-                  on ? 'Aan' : 'Uit',
+                  on ? context.l10n.commonOn : context.l10n.commonOff,
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],

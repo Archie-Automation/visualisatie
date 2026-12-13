@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../l10n_ext.dart';
+import '../../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api.dart';
@@ -23,10 +24,13 @@ class _AdminFullRestartCardState extends ConsumerState<AdminFullRestartCard> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Alles herstarten?'),
-        content: const Text(
-          'De server-api wordt kort herstart (inclusief camera-streaming). '
-          'De app laadt daarna opnieuw zodra de server weer bereikbaar is.',
+        title: Text(tr(context, 'Alles herstarten?')),
+        content: Text(
+          tr(
+            context,
+            'De server-api wordt kort herstart (inclusief camera-streaming). '
+            'De app laadt daarna opnieuw zodra de server weer bereikbaar is.',
+          ),
         ),
         actions: [
           TextButton(
@@ -35,7 +39,7 @@ class _AdminFullRestartCardState extends ConsumerState<AdminFullRestartCard> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Herstarten'),
+            child: Text(tr(context, 'Herstarten')),
           ),
         ],
       ),
@@ -55,7 +59,10 @@ class _AdminFullRestartCardState extends ConsumerState<AdminFullRestartCard> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: LuxeColors.danger,
             shape: const StadiumBorder(),
-            content: Text('Kon server niet herstarten: $e'),
+            content: Text(
+              tr(context, 'Kon server niet herstarten: {e}')
+                  .replaceAll('{e}', '$e'),
+            ),
           ),
         );
       }
@@ -80,15 +87,18 @@ class _AdminFullRestartCardState extends ConsumerState<AdminFullRestartCard> {
                   color: LuxeColors.brassDeep, size: 22),
               SizedBox(width: 10),
               Text(
-                'BEHEERDER: HERSTART',
+                tr(context, 'BEHEERDER: HERSTART'),
                 style: Theme.of(context).textTheme.labelLarge,
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'Herstart de backend op de server en laad deze app opnieuw. '
-            'Gebruik bij vastlopende streams of na grote configuratiewijzigingen.',
+            tr(
+              context,
+              'Herstart de backend op de server en laad deze app opnieuw. '
+              'Gebruik bij vastlopende streams of na grote configuratiewijzigingen.',
+            ),
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 16),
@@ -110,7 +120,9 @@ class _AdminFullRestartCardState extends ConsumerState<AdminFullRestartCard> {
                       ),
                     )
                   : const Icon(Icons.restart_alt),
-              label: Text(_busy ? 'Even geduld…' : 'Herstart backend en app'),
+              label: Text(_busy
+                  ? tr(context, 'Even geduld…')
+                  : tr(context, 'Herstart backend en app')),
               onPressed: _busy ? null : _confirmAndRestart,
             ),
           ),

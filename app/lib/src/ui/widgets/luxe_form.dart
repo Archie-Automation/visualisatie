@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
+import '../../tr.dart';
 import 'confirm_dialog.dart';
 import 'glass_card.dart';
 
@@ -84,7 +85,7 @@ class LuxeFieldLabel extends StatelessWidget {
         children: [
           Flexible(
             child: Text(
-              label,
+              tr(context, label),
               style: Theme.of(context).textTheme.labelMedium,
             ),
           ),
@@ -138,7 +139,7 @@ class LuxeLockedBlur extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                reason,
+                tr(context, reason),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: LuxeColors.inkSoft,
                     ),
@@ -195,7 +196,7 @@ class LuxeSwitchRow extends StatelessWidget {
                   children: [
                     Flexible(
                       child: Text(
-                        title,
+                        tr(context, title),
                         style: Theme.of(context).textTheme.bodyLarge,
                       ),
                     ),
@@ -205,7 +206,7 @@ class LuxeSwitchRow extends StatelessWidget {
                 if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
                   const SizedBox(height: 1),
                   Text(
-                    subtitle!,
+                    tr(context, subtitle!),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -271,7 +272,7 @@ class LuxeNavRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          title,
+          tr(context, title),
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: selectedLabelColor,
@@ -282,7 +283,7 @@ class LuxeNavRow extends StatelessWidget {
         if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
           const SizedBox(height: 1),
           Text(
-            subtitle!,
+            tr(context, subtitle!),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: selectedLabelColor,
                 ),
@@ -456,7 +457,7 @@ class LuxeInfoHeading extends StatelessWidget {
       children: [
         Flexible(
           child: Text(
-            title,
+            tr(context, title),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: style ?? Theme.of(context).textTheme.titleLarge,

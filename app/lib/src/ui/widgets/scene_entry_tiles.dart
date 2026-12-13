@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../l10n_ext.dart';
+import '../../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -1768,9 +1769,9 @@ class _TriStateChip extends StatelessWidget {
     return Wrap(
       spacing: 6,
       children: [
-        _pill(context, 'Aan', value == true, () => onChanged(true)),
-        _pill(context, 'Uit', value == false, () => onChanged(false)),
-        _pill(context, 'Negeren', value == null, () => onChanged(null)),
+        _pill(context, context.l10n.commonOn, value == true, () => onChanged(true)),
+        _pill(context, context.l10n.commonOff, value == false, () => onChanged(false)),
+        _pill(context, tr(context, 'Negeren'), value == null, () => onChanged(null)),
       ],
     );
   }
