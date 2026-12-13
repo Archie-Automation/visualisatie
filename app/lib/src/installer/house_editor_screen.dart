@@ -6026,7 +6026,7 @@ class _InstallerUserFormState extends State<_InstallerUserForm> {
                 autocorrect: false,
                 decoration: luxeFilledDecoration(
                   hint: u['_new'] == true
-                      ? 'Minstens 4 tekens'
+                      ? tr(context, 'Minstens 8 tekens')
                       : '••••••••',
                   helper: u['_new'] == true
                       ? 'Verplicht bij een nieuw account.'

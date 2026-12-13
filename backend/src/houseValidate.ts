@@ -32,7 +32,7 @@ type UserLoginDraft = {
   password?: unknown;
 };
 
-/** Unique inlognaam + code (min. 4) for new accounts. Call before hashing. */
+/** Unique inlognaam + code (min. 8) for new accounts. Call before hashing. */
 export function assertUserLoginCredentials(
   users: UserLoginDraft[] | undefined,
   previous: User[]

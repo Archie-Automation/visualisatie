@@ -533,5 +533,6 @@
   "Keypad ? KNX (QSX/QS)": "Keypad → KNX (QSX/QS)",
   "Groepsadressen verschuiven": "Shift group addresses",
   "Hoofd": "Main",
-  "Midden": "Middle"
+  "Midden": "Middle",
+  "Minstens 8 tekens": "At least 8 characters"
 }

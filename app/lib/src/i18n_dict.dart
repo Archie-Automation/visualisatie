@@ -288,6 +288,7 @@ const Map<String, String> kDutchToEnglish = {
   'Mertik GV60 — per functie één bit-GA. De app stuurt 1 en daarna 0. Pulsduur standaard 250 ms.': 'Mertik GV60 — one bit GA per function. The app sends 1 then 0. Default pulse duration 250 ms.',
   'Mertik GV60: 4 pulscontacten. De app stuurt 1 en daarna 0': 'Mertik GV60: 4 pulse contacts. The app sends 1 then 0',
   'Midden': 'Middle',
+  'Minstens 8 tekens': 'At least 8 characters',
   'Modus (schrijven)': 'Mode (write)',
   'Modus status (lezen)': 'Mode status (read)',
   'Modus verwijderen': 'Remove mode',

@@ -1,7 +1,7 @@
-const kMinUserCodeLength = 4;
+const kMinUserCodeLength = 8;
 
 /// Client-side check before PUT /users or installer save.
-/// New accounts must set `_new: true` and a `password` of at least 4 chars.
+/// New accounts must set `_new: true` and a `password` of at least 8 chars.
 String? validateUsersLoginCredentials(List<Map<String, dynamic>> users) {
   final names = <String>[];
   for (final u in users) {

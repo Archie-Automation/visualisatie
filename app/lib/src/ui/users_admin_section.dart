@@ -642,7 +642,9 @@ class _UserEditor extends StatelessWidget {
             controller: password,
             obscureText: true,
             decoration: _userFieldDecoration(
-              hint: user['_new'] == true ? 'Minstens 4 tekens' : null,
+              hint: user['_new'] == true
+                  ? tr(context, 'Minstens 8 tekens')
+                  : null,
             ),
             onChanged: (s) {
               if (s.isEmpty) {
