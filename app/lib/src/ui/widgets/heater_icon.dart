@@ -116,9 +116,26 @@ Widget? iconWidgetForData(
   }
   if (icon == poolCoverIconData) return PoolCoverIcon(size: size, color: color);
   if (icon == jetstreamIconData) return JetstreamIcon(size: size, color: color);
-  // Font Awesome: niet via [Icon] (clipping); [FaIcon] houdt de echte breedte.
+  // Font Awesome: niet via [Icon] (clipping). Vierkant + Center: FaIcon is
+  // een Text-glyph (baseline), anders hangt hij in het cirkeltje scheef.
   if (icon.fontPackage == 'font_awesome_flutter') {
-    return FaIcon(FaIconData(icon), size: size * 0.88, color: color);
+    final guitar = icon.codePoint == FontAwesomeIcons.guitar.codePoint;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Center(
+        child: Transform.translate(
+          offset: guitar
+              ? Offset(size * 0.05, -size * 0.08)
+              : Offset.zero,
+          child: FaIcon(
+            FaIconData(icon),
+            size: size * (guitar ? 0.78 : 0.86),
+            color: color,
+          ),
+        ),
+      ),
+    );
   }
   return null;
 }

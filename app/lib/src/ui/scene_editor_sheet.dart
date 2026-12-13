@@ -988,6 +988,7 @@ class _IconPicker extends StatelessWidget {
             child: Container(
               width: 44,
               height: 44,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: name == selected ? LuxeColors.ink : LuxeColors.surface,
