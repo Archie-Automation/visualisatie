@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,14 +10,19 @@ import '../../server_route.dart';
 import '../../demo/demo_camera_view.dart';
 import '../../demo/demo_session.dart';
 import '../../models.dart';
+import '../../tr.dart';
 import 'camera_player.dart';
 import 'camera_snapshot.dart';
 import 'webrtc_camera_player.dart';
 
-/// Single-camera live view: WebRTC als beschikbaar, anders HLS (geen klantkeuze).
+/// Single-camera live view.
+///
+/// Snelheid: HLS start meteen (ook remote). Op LAN komt WebRTC eroverheen
+/// zodra er bewegende frames zijn; dan stopt HLS. Warm + retries op de
+/// achtergrond. Tik om opnieuw bij totale mislukking.
 ///
 /// Ook bruikbaar voor intercom-preview: [snapshotKind] + [signallingPath]
-/// + [hlsUrlOverride] (poster blijft staan tot live pixels er zijn).
+/// + [hlsUrlOverride].
 class CameraLivePlayer extends ConsumerStatefulWidget {
   const CameraLivePlayer({
     super.key,
@@ -30,14 +37,10 @@ class CameraLivePlayer extends ConsumerStatefulWidget {
 
   final CameraInfo info;
   final BoxFit fit;
-  /// Fill the parent instead of locking to [CameraInfo.aspectRatio].
   final bool expand;
-  /// Real frame width/height once the stream has a picture.
   final ValueChanged<double>? onIntrinsicAspect;
   final SnapshotKind snapshotKind;
-  /// Override, bijv. `intercoms/{id}` i.p.v. `cameras/{id}`.
   final String? signallingPath;
-  /// Override HLS-manifest; leeg = cameras-pad.
   final String? hlsUrlOverride;
 
   @override
@@ -45,21 +48,94 @@ class CameraLivePlayer extends ConsumerStatefulWidget {
 }
 
 class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
-  /// When WebRTC fails to deliver video, fall back to HLS instead of snapshots.
-  bool _useHlsFallback = false;
+  /// WebRTC levert bewegende frames → HLS mag weg.
+  bool _webrtcLive = false;
+  /// WebRTC opgegeven → blijf op HLS.
+  bool _webrtcGaveUp = false;
+  bool _hlsFailed = false;
+  int _hlsGen = 0;
+  int _hlsAttempt = 0;
+  static const _maxHlsAttempts = 3;
 
-  void _onWebRtcFailed() {
-    if (_effectiveHlsUrl.isEmpty || !mounted) return;
-    setState(() => _useHlsFallback = true);
+  @override
+  void initState() {
+    super.initState();
+    _warm();
   }
 
-  /// Cloudadres of de app-route buitenshuis. Thuis blijft WebRTC.
+  @override
+  void didUpdateWidget(covariant CameraLivePlayer old) {
+    super.didUpdateWidget(old);
+    if (old.info.id != widget.info.id ||
+        old.signallingPath != widget.signallingPath ||
+        old.hlsUrlOverride != widget.hlsUrlOverride) {
+      _resetPipeline();
+      _warm();
+    }
+  }
+
+  void _resetPipeline() {
+    _webrtcLive = false;
+    _webrtcGaveUp = !_canTryWebRtc;
+    _hlsFailed = false;
+    _hlsGen = 0;
+    _hlsAttempt = 0;
+  }
+
+  Future<void> _warm() async {
+    final token = ref.read(authProvider).token;
+    final path = _signallingPath;
+    try {
+      if (path.startsWith('intercoms/')) {
+        final id = path.substring('intercoms/'.length);
+        await warmIntercomStream(intercomId: id, token: token);
+      } else {
+        await warmCameraStream(cameraId: widget.info.id, token: token);
+      }
+    } catch (_) {}
+  }
+
+  void _onWebRtcLive() {
+    if (!mounted || _webrtcLive) return;
+    setState(() {
+      _webrtcLive = true;
+      _webrtcGaveUp = false;
+    });
+  }
+
+  void _onWebRtcFailed() {
+    if (!mounted || _webrtcLive) return;
+    setState(() => _webrtcGaveUp = true);
+  }
+
+  void _onHlsFailed() {
+    if (!mounted) return;
+    // Als WebRTC nog bezig is: HLS mag falen zonder drama.
+    if (_canTryWebRtc && !_webrtcGaveUp && !_webrtcLive) return;
+    if (_hlsAttempt + 1 < _maxHlsAttempts) {
+      setState(() {
+        _hlsAttempt++;
+        _hlsGen++;
+        _hlsFailed = false;
+      });
+      return;
+    }
+    setState(() => _hlsFailed = true);
+  }
+
+  void _retryAll() {
+    if (!mounted) return;
+    setState(_resetPipeline);
+    _warm();
+  }
+
   bool get _offLan {
     if (kIsWeb) {
       final host = Uri.base.host.toLowerCase();
       if (host == 'localhost' || host == '127.0.0.1') return false;
       if (RegExp(r'^192\.168\.\d{1,3}\.\d{1,3}$').hasMatch(host)) return false;
-      if (RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$').hasMatch(host)) {
+      if (RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$')
+          .hasMatch(host)) {
         return false;
       }
       final ten = RegExp(r'^10\.(\d{1,3})\.\d{1,3}\.\d{1,3}$').firstMatch(host);
@@ -69,8 +145,9 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
     return activeRoute == RouteKind.remote;
   }
 
-  /// Altijd via de host waar de app nu op zit. De API kan een LAN-adres
-  /// teruggeven; dat haalt een telefoon buitenshuis niet op.
+  bool get _canTryWebRtc =>
+      widget.info.webrtcUrl.isNotEmpty && !_offLan;
+
   String get _effectiveHlsUrl {
     final override = widget.hlsUrlOverride?.trim();
     if (override != null && override.isNotEmpty) return override;
@@ -81,6 +158,14 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
       widget.signallingPath?.trim().isNotEmpty == true
           ? widget.signallingPath!.trim()
           : 'cameras/${widget.info.id}';
+
+  bool get _wantHls =>
+      _effectiveHlsUrl.isNotEmpty && !_webrtcLive && !_hlsFailed;
+
+  bool get _wantWebRtc => _canTryWebRtc && !_webrtcGaveUp;
+
+  bool get _totalFail =>
+      !_wantHls && !_wantWebRtc && (_hlsFailed || !_canTryWebRtc);
 
   @override
   Widget build(BuildContext context) {
@@ -99,59 +184,82 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
       );
     }
 
-    // Buitenshuis is UDP 8555 dicht. De stream komt dan via de server (HLS),
-    // niet via een directe WebRTC-kandidaat die de telefoon niet kan bereiken.
-    final tryWebRtc = widget.info.webrtcUrl.isNotEmpty &&
-        !_useHlsFallback &&
-        !_offLan;
+    final hlsUrl = _hlsGen == 0
+        ? _effectiveHlsUrl
+        : '$_effectiveHlsUrl${_effectiveHlsUrl.contains('?') ? '&' : '?'}r=$_hlsGen';
 
-    final Widget live;
-    if (tryWebRtc) {
-      live = WebRTCCameraPlayer(
-        key: ValueKey('webrtc-$_signallingPath'),
-        signallingPath: _signallingPath,
+    final layers = <Widget>[
+      CameraSnapshot(
+        cameraId: widget.info.id,
         aspectRatio: widget.info.aspectRatio,
         fit: widget.fit,
         expand: true,
-        opaqueBackground: false,
-        videoOnly: true,
-        onFailed: _onWebRtcFailed,
+        showLiveBadge: false,
+        radius: 0,
+        kind: widget.snapshotKind,
+        refresh: const Duration(days: 365),
         onIntrinsicAspect: widget.onIntrinsicAspect,
-      );
-    } else if (_effectiveHlsUrl.isNotEmpty) {
-      live = CameraPlayer(
-        key: ValueKey('hls-$_effectiveHlsUrl'),
-        hlsUrl: _effectiveHlsUrl,
-        aspectRatio: widget.info.aspectRatio,
-        muted: true,
-        fit: widget.fit,
-        expand: true,
-        poster: true,
-        onIntrinsicAspect: widget.onIntrinsicAspect,
-      );
-    } else {
-      live = const SizedBox.shrink();
-    }
-
-    // Still één keer als poster (geen 10s-poll: dat trekt mee aan de RTSP-
-    // sessie en voelt als lage FPS). Live WebRTC/HLS eroverheen.
-    final picture = Stack(
-      fit: StackFit.expand,
-      children: [
-        CameraSnapshot(
-          cameraId: widget.info.id,
+      ),
+      if (_wantHls)
+        CameraPlayer(
+          key: ValueKey('hls-$hlsUrl'),
+          hlsUrl: hlsUrl,
+          aspectRatio: widget.info.aspectRatio,
+          muted: true,
+          fit: widget.fit,
+          expand: true,
+          poster: true,
+          // Op remote: LIVE-badge op HLS. Op LAN: WebRTC neemt die over.
+          showLiveBadge: !_wantWebRtc,
+          onIntrinsicAspect: widget.onIntrinsicAspect,
+          onFailed: _onHlsFailed,
+        ),
+      if (_wantWebRtc)
+        WebRTCCameraPlayer(
+          key: ValueKey('webrtc-$_signallingPath'),
+          signallingPath: _signallingPath,
           aspectRatio: widget.info.aspectRatio,
           fit: widget.fit,
           expand: true,
-          showLiveBadge: false,
-          radius: 0,
-          kind: widget.snapshotKind,
-          refresh: const Duration(days: 365),
+          opaqueBackground: false,
+          videoOnly: true,
+          maxAttempts: 2,
+          connectTimeout: const Duration(seconds: 10),
+          onFailed: _onWebRtcFailed,
+          onLive: _onWebRtcLive,
           onIntrinsicAspect: widget.onIntrinsicAspect,
         ),
-        live,
-      ],
-    );
+      if (_totalFail)
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _retryAll,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.videocam_off_outlined,
+                    color: Colors.white70,
+                    size: 36,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    tr(context, 'Tik om opnieuw te laden'),
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+    ];
+
+    final picture = Stack(fit: StackFit.expand, children: layers);
     if (widget.expand) return picture;
     return AspectRatio(
       aspectRatio: widget.info.aspectRatio,

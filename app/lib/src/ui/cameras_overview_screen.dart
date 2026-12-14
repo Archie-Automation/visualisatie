@@ -40,6 +40,8 @@ class CamerasOverviewScreen extends ConsumerStatefulWidget {
 class _CamerasOverviewScreenState extends ConsumerState<CamerasOverviewScreen> {
   String? _selectedId;
   final Map<String, GlobalKey> _liveStageKeys = {};
+  /// Warm producers zodra de strip zichtbaar is (remote + LAN).
+  bool _didPrefetchWarms = false;
 
   /// Zelfde element bij kantelen. Een nieuwe key per camera, zodat wisselen
   /// wél een nieuwe verbinding opent.
@@ -141,6 +143,15 @@ class _CamerasOverviewScreenState extends ConsumerState<CamerasOverviewScreen> {
         final selId = _resolveSelectedId(cameras);
         final selectedDevice =
             cameras.firstWhere((d) => d.id == selId, orElse: () => cameras.first);
+
+        if (!_didPrefetchWarms) {
+          _didPrefetchWarms = true;
+          final ids = cameras.map((d) => d.id).toList();
+          final token = ref.read(authProvider).token;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            prefetchCameraWarms(cameraIds: ids, token: token);
+          });
+        }
 
         return OrientationBuilder(
           builder: (context, orientation) {

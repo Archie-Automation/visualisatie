@@ -26,6 +26,7 @@ class WebRTCCameraPlayer extends ConsumerStatefulWidget {
     this.maxAttempts = 5,
     this.onFailed,
     this.onConnected,
+    this.onLive,
     this.onIntrinsicAspect,
   });
 
@@ -43,6 +44,8 @@ class WebRTCCameraPlayer extends ConsumerStatefulWidget {
   final int maxAttempts;
   final VoidCallback? onFailed;
   final VoidCallback? onConnected;
+  /// Fires once inbound frames are advancing (real motion, not just ICE).
+  final VoidCallback? onLive;
   /// Real frame width/height. Used to drop the black bars around [fit].
   final ValueChanged<double>? onIntrinsicAspect;
 
@@ -59,17 +62,20 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
   Timer? _connectTimeout;
   Timer? _iceWatchdog;
   Timer? _firstFrameTimeout;
+  Timer? _framesWatchdog;
   bool _failedNotified = false;
   int _attempt = 0;
   bool _rendererReady = false;
   bool _videoSized = false;
-  double? _frozenW;
-  double? _frozenH;
   Timer? _stableTimer;
   DateTime? _firstPlausibleAt;
   int _stableToken = 0;
+  int? _lastFramesDecoded;
+  DateTime? _lastFramesAdvanceAt;
+  bool _framesMoving = false;
 
   static const _retryDelay = Duration(seconds: 2);
+  static const _framesStallLimit = Duration(seconds: 4);
 
   @override
   void initState() {
@@ -128,20 +134,73 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     final dh = swapped ? w : h;
     final aspect = dw / dh;
     if (!aspect.isFinite || aspect < 0.2 || aspect > 5) return;
-    _frozenW = dw;
-    _frozenH = dh;
     _videoSized = true;
-    _firstFrameTimeout?.cancel();
     widget.onIntrinsicAspect?.call(aspect);
     setState(() {});
   }
 
   void _armFirstFrameTimeout() {
     _firstFrameTimeout?.cancel();
-    _firstFrameTimeout = Timer(const Duration(seconds: 6), () {
-      if (!mounted || _videoSized || _failedNotified) return;
+    _firstFrameTimeout = Timer(const Duration(seconds: 5), () {
+      if (!mounted || _failedNotified) return;
+      // Sized zonder bewegende frames telt ook als mislukking.
+      if (_videoSized && _framesMoving) return;
       _notifyFailed('geen videobeeld', allowRetry: false);
     });
+  }
+
+  /// RTCVideoView kan “groot genoeg” zijn zonder dat er frames binnenkomen.
+  /// Zonder stijgende framesDecoded blijft de JPEG-poster zichtbaar.
+  void _armFramesWatchdog(RTCPeerConnection pc) {
+    _framesWatchdog?.cancel();
+    _lastFramesDecoded = null;
+    _lastFramesAdvanceAt = DateTime.now();
+    _framesWatchdog = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (!mounted || _failedNotified || pc != _pc) return;
+      try {
+        final reports = await pc.getStats();
+        var frames = _bestInboundFrames(reports);
+        final now = DateTime.now();
+        if (_lastFramesDecoded == null || frames > _lastFramesDecoded!) {
+          final advanced =
+              _lastFramesDecoded != null && frames > _lastFramesDecoded!;
+          _lastFramesDecoded = frames;
+          _lastFramesAdvanceAt = now;
+          if (frames > 0) _firstFrameTimeout?.cancel();
+          if (advanced && !_framesMoving && mounted) {
+            setState(() => _framesMoving = true);
+            widget.onLive?.call();
+          }
+          return;
+        }
+        final stalled = now.difference(_lastFramesAdvanceAt ?? now);
+        // Geen enkel frame na connect, of stilgevallen stream → HLS.
+        if (stalled >= _framesStallLimit) {
+          _notifyFailed('geen videobeeld', allowRetry: false);
+        }
+      } catch (_) {
+        // Stats niet beschikbaar: laat first-frame / ICE timeouts beslissen.
+      }
+    });
+  }
+
+  int _bestInboundFrames(List<StatsReport> reports) {
+    var best = 0;
+    for (final r in reports) {
+      final type = '${r.type}'.toLowerCase();
+      if (!type.contains('inbound') && !type.contains('track')) continue;
+      final values = r.values;
+      for (final key in const [
+        'framesDecoded',
+        'framesReceived',
+        'framesAssembled',
+        'keyFramesDecoded',
+      ]) {
+        final v = values[key];
+        if (v is num && v.round() > best) best = v.round();
+      }
+    }
+    return best;
   }
 
   @override
@@ -150,8 +209,6 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     if (old.signallingPath != widget.signallingPath) {
       _attempt = 0;
       _videoSized = false;
-      _frozenW = null;
-      _frozenH = null;
       _firstPlausibleAt = null;
       _stableTimer?.cancel();
       _stableToken++;
@@ -162,6 +219,8 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
   Future<void> _restart() async {
     _connectTimeout?.cancel();
     _iceWatchdog?.cancel();
+    _firstFrameTimeout?.cancel();
+    _framesWatchdog?.cancel();
     await _teardown();
     if (!mounted) return;
     setState(() {
@@ -169,6 +228,10 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
       _videoSized = false;
       _error = null;
       _failedNotified = false;
+      _lastFramesDecoded = null;
+      _lastFramesAdvanceAt = null;
+      _framesMoving = false;
+      _firstPlausibleAt = null;
     });
     await _start();
   }
@@ -187,6 +250,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     _connectTimeout?.cancel();
     _iceWatchdog?.cancel();
     _firstFrameTimeout?.cancel();
+    _framesWatchdog?.cancel();
     if (!mounted) return;
     setState(() => _error = message);
     widget.onFailed?.call();
@@ -240,6 +304,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
           setState(() => _connected = true);
           widget.onConnected?.call();
           _armFirstFrameTimeout();
+          _armFramesWatchdog(pc);
           _scheduleStable();
         }
       };
@@ -293,6 +358,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     _connectTimeout?.cancel();
     _iceWatchdog?.cancel();
     _firstFrameTimeout?.cancel();
+    _framesWatchdog?.cancel();
     final pc = _pc;
     _pc = null;
     try {
@@ -311,6 +377,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     _connectTimeout?.cancel();
     _iceWatchdog?.cancel();
     _firstFrameTimeout?.cancel();
+    _framesWatchdog?.cancel();
     _stableTimer?.cancel();
     _renderer.onResize = null;
     _renderer.onFirstFrameRendered = null;
@@ -334,21 +401,15 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
       fit: StackFit.expand,
       children: [
         if (widget.opaqueBackground) Container(color: Colors.black),
-        if (_videoSized &&
-            _frozenW != null &&
-            _frozenH != null &&
-            _renderer.textureId != null)
-          FittedBox(
-            fit: widget.fit,
-            clipBehavior: Clip.hardEdge,
-            child: SizedBox(
-              width: _frozenW,
-              height: _frozenH,
-              child: Texture(
-                textureId: _renderer.textureId!,
-                filterQuality: FilterQuality.low,
-              ),
-            ),
+        // Zelfde pad als intercom: RTCVideoView (niet losse Texture).
+        // Texture bleef op sommige Android-panelen op één stil frame hangen.
+        if (_videoSized)
+          RTCVideoView(
+            _renderer,
+            objectFit: widget.fit == BoxFit.contain
+                ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
+                : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+            mirror: false,
           ),
         if (widget.opaqueBackground && !_connected && _error == null)
           Center(
@@ -379,7 +440,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
               ),
             ),
           ),
-        if (widget.showLiveBadge && _connected)
+        if (widget.showLiveBadge && _framesMoving)
           const Positioned(
             top: 10,
             left: 10,

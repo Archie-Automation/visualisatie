@@ -387,7 +387,7 @@ export async function warmGo2rtcProducer(
       /* Synology SS may reject the first connect */
     }
     if (attempt + 1 < retries) {
-      await new Promise<void>((r) => setTimeout(r, 2_000));
+      await new Promise<void>((r) => setTimeout(r, 400));
     }
   }
   return false;

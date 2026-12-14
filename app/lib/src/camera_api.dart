@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -96,28 +97,44 @@ final cameraInfoProvider =
   return CameraInfo.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
 });
 
-/// Pre-warm go2rtc live producer before WebRTC connect (Synology SS cold-start).
+/// Pre-warm go2rtc live producer before WebRTC/HLS (Synology SS cold-start).
 Future<bool> warmCameraStream({
   required String cameraId,
   required String? token,
 }) async {
-  final res = await http.post(
-    Uri.parse('$apiBase/api/cameras/$cameraId/warm'),
-    headers: {'authorization': 'Bearer $token'},
-  );
+  final res = await http
+      .post(
+        Uri.parse('$apiBase/api/cameras/$cameraId/warm'),
+        headers: {'authorization': 'Bearer $token'},
+      )
+      .timeout(const Duration(seconds: 12));
   if (res.statusCode != 200) return false;
   final j = jsonDecode(res.body) as Map<String, dynamic>;
   return j['warmed'] == true;
+}
+
+/// Warm several cameras without blocking the UI (overview open / remote).
+void prefetchCameraWarms({
+  required Iterable<String> cameraIds,
+  required String? token,
+}) {
+  if (token == null || token.isEmpty) return;
+  for (final id in cameraIds) {
+    if (id.isEmpty) continue;
+    unawaited(warmCameraStream(cameraId: id, token: token).catchError((_) => false));
+  }
 }
 
 Future<bool> warmIntercomStream({
   required String intercomId,
   required String? token,
 }) async {
-  final res = await http.post(
-    Uri.parse('$apiBase/api/intercoms/$intercomId/warm'),
-    headers: {'authorization': 'Bearer $token'},
-  );
+  final res = await http
+      .post(
+        Uri.parse('$apiBase/api/intercoms/$intercomId/warm'),
+        headers: {'authorization': 'Bearer $token'},
+      )
+      .timeout(const Duration(seconds: 12));
   if (res.statusCode != 200) return false;
   final j = jsonDecode(res.body) as Map<String, dynamic>;
   return j['warmed'] == true;

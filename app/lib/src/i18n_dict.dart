@@ -1219,6 +1219,7 @@ const Map<String, String> kDutchToEnglish = {
   'Tijdschema aan/uit': 'Schedule on/off',
   'Tijdschema toevoegen': 'Add schedule',
   'Tik om in te stellen': 'Tap to set',
+  'Tik om opnieuw te laden': 'Tap to reload',
   'Tik om toe te voegen': 'Tap to add',
   'Tik op een kleur om die toe te passen. Houd een kleur ingedrukt om hem te verwijderen. De dimmer blijft staan.\n\nMaximaal 8 kleuren, alleen op dit toestel.': 'Tap a color to apply it. Long-press a color to remove it. The dimmer stays open.\n\nMaximum 8 colors, only on this device.',
   'Tip: alleen het IP van deze Sonos-zone (of de coordinator van': 'Tip: only the IP of this Sonos zone (or the coordinator of',

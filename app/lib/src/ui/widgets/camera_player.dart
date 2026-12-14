@@ -21,6 +21,7 @@ class CameraPlayer extends ConsumerStatefulWidget {
     this.expand = false,
     this.poster = false,
     this.onIntrinsicAspect,
+    this.onFailed,
   });
 
   final String hlsUrl;
@@ -35,6 +36,8 @@ class CameraPlayer extends ConsumerStatefulWidget {
   final bool poster;
   /// Real frame width/height once the HLS picture is ready.
   final ValueChanged<double>? onIntrinsicAspect;
+  /// Poster-modus verbergt fouten; parent kan dan iets anders tonen.
+  final VoidCallback? onFailed;
 
   @override
   ConsumerState<CameraPlayer> createState() => _CameraPlayerState();
@@ -47,14 +50,35 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
   Size? _frozenSize;
   late bool _muted;
   Timer? _liveChase;
+  Timer? _readyTimeout;
   Duration _lastPosition = Duration.zero;
   int _stallTicks = 0;
+  bool _failedNotified = false;
 
   @override
   void initState() {
     super.initState();
     _muted = widget.muted;
+    _armReadyTimeout();
     _init();
+  }
+
+  void _armReadyTimeout() {
+    _readyTimeout?.cancel();
+    _readyTimeout = Timer(const Duration(seconds: 8), () {
+      if (!mounted || _failedNotified) return;
+      if (_frozenSize != null && _ready && (_ctrl?.value.isPlaying ?? false)) {
+        return;
+      }
+      _notifyFailed();
+    });
+  }
+
+  void _notifyFailed() {
+    if (_failedNotified) return;
+    _failedNotified = true;
+    _readyTimeout?.cancel();
+    widget.onFailed?.call();
   }
 
   Map<String, String> _authHeaders() {
@@ -86,10 +110,12 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
       _ctrl = c;
       _captureSize(c);
       setState(() => _ready = true);
+      if (_frozenSize != null) _readyTimeout?.cancel();
       _startLiveChase(c);
     } catch (e) {
       if (!mounted) return;
       setState(() => _err = '$e');
+      _notifyFailed();
     }
   }
 
@@ -98,6 +124,7 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
     final size = c.value.size;
     if (size.width < 64 || size.height < 64) return;
     _frozenSize = size;
+    _readyTimeout?.cancel();
     _reportAspect(size);
   }
 
@@ -139,6 +166,9 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
           await c.seekTo(target);
           _stallTicks = 0;
           if (!c.value.isPlaying) await c.play();
+        } else if (_stallTicks >= 4) {
+          // Live HLS zonder bruikbare duration die toch stilstaat.
+          _notifyFailed();
         }
       }
     });
@@ -149,6 +179,7 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
     super.didUpdateWidget(old);
     if (old.hlsUrl != widget.hlsUrl) {
       _liveChase?.cancel();
+      _readyTimeout?.cancel();
       _ctrl?.removeListener(_onVideoValue);
       _ctrl?.dispose();
       _ctrl = null;
@@ -157,6 +188,8 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
       _err = null;
       _stallTicks = 0;
       _lastPosition = Duration.zero;
+      _failedNotified = false;
+      _armReadyTimeout();
       _init();
     }
   }
@@ -164,6 +197,7 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
   @override
   void dispose() {
     _liveChase?.cancel();
+    _readyTimeout?.cancel();
     _ctrl?.removeListener(_onVideoValue);
     _ctrl?.dispose();
     super.dispose();

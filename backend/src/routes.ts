@@ -2221,14 +2221,15 @@ export function buildRouter(
     proxySnapshot(req, res, "camera", mediaBase())
   );
 
-  r.post("/cameras/:id/warm", requireAuth, async (req: AuthedRequest, res) => {
+  r.post("/cameras/:id/warm", requireAuth, (req: AuthedRequest, res) => {
     const cam = overviewCameraForReq(req);
     if (!cam) return res.status(404).json({ error: "unknown camera" });
-    const warmed = await warmGo2rtcProducer(mediaBase(), cameraPath(cam), {
-      retries: 4,
-      timeoutMs: 22_000
+    // Antwoord meteen; producer warmt parallel terwijl HLS/WebRTC al starten.
+    void warmGo2rtcProducer(mediaBase(), cameraPath(cam), {
+      retries: 2,
+      timeoutMs: 8_000
     });
-    return res.json({ warmed });
+    return res.json({ warmed: true });
   });
 
   r.get("/cameras/:id/hls.m3u8", requireAuth, async (req: AuthedRequest, res) => {
@@ -2241,7 +2242,7 @@ export function buildRouter(
     const url = `${mediaBase()}/api/stream.m3u8?src=${encodeURIComponent(p)}`;
     try {
       const upstream = await fetch(url, {
-        signal: AbortSignal.timeout(25_000)
+        signal: AbortSignal.timeout(12_000)
       });
       if (!upstream.ok) return res.status(upstream.status).end();
       const body = rewriteHlsPlaylist(
@@ -2380,16 +2381,16 @@ export function buildRouter(
     res.json(meta);
   });
 
-  r.post("/intercoms/:id/warm", requireAuth, async (req: AuthedRequest, res) => {
+  r.post("/intercoms/:id/warm", requireAuth, (req: AuthedRequest, res) => {
     if (!canViewIntercom(req, req.params.id))
       return res.status(403).json({ error: "not allowed" });
     const ic = collectIntercoms(getConfig()).find((i) => i.id === req.params.id);
     if (!ic) return res.status(404).json({ error: "unknown intercom" });
-    const warmed = await warmGo2rtcProducer(mediaBase(), cameraPath(ic), {
-      retries: 4,
-      timeoutMs: 22_000
+    void warmGo2rtcProducer(mediaBase(), cameraPath(ic), {
+      retries: 2,
+      timeoutMs: 8_000
     });
-    return res.json({ warmed });
+    return res.json({ warmed: true });
   });
 
   r.post("/intercoms/:id/webrtc", requireAuth, async (req: AuthedRequest, res) => {
@@ -2411,7 +2412,7 @@ export function buildRouter(
     const url = `${mediaBase()}/api/stream.m3u8?src=${encodeURIComponent(p)}`;
     try {
       const upstream = await fetch(url, {
-        signal: AbortSignal.timeout(25_000)
+        signal: AbortSignal.timeout(12_000)
       });
       if (!upstream.ok) return res.status(upstream.status).end();
       const body = rewriteHlsPlaylist(
