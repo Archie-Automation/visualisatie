@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
@@ -97,9 +99,12 @@ void clearCameraFrameAspectCache() => _cameraFrameAspect.clear();
 bool _plausibleFrameAspect(double aspect) =>
     aspect.isFinite && aspect >= 0.2 && aspect <= 5;
 
-/// Snapshot + live in één frame. Startgrootte = cache of [fallbackAspect].
-/// De eerste echte JPEG/stream-meting zet de maat meteen goed, daarna blijft
-/// die vast zodat live over de snapshot kan liggen zonder verspringing.
+/// Snapshot + live in één frame.
+///
+/// Zonder cache: onzichtbaar tot de eerste echte JPEG/stream-meting, dan pas
+/// tonen op die maat. Zo geen “klein → groot”-sprong tijdens laden. Met cache
+/// meteen zichtbaar op de onthouden verhouding; latere metingen wijzigen de
+/// layout niet meer.
 class LiveVideoHuggingStage extends StatefulWidget {
   const LiveVideoHuggingStage({
     super.key,
@@ -123,23 +128,45 @@ class LiveVideoHuggingStage extends StatefulWidget {
 class _LiveVideoHuggingStageState extends State<LiveVideoHuggingStage> {
   late double _aspect;
   bool _locked = false;
+  bool _revealed = false;
+  Timer? _revealDeadline;
 
   @override
   void initState() {
     super.initState();
-    _aspect = _initialAspect();
-    // Cache telt als al gemeten: live mag de maat niet meer wijzigen.
-    final id = widget.identity;
-    _locked = id != null && cachedCameraFrameAspect(id) != null;
+    _resetForIdentity();
+  }
+
+  @override
+  void dispose() {
+    _revealDeadline?.cancel();
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(covariant LiveVideoHuggingStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.identity != widget.identity) {
-      _aspect = _initialAspect();
-      final id = widget.identity;
-      _locked = id != null && cachedCameraFrameAspect(id) != null;
+      _resetForIdentity();
+    }
+  }
+
+  void _resetForIdentity() {
+    _revealDeadline?.cancel();
+    _aspect = _initialAspect();
+    final id = widget.identity;
+    final cached = id != null && cachedCameraFrameAspect(id) != null;
+    _locked = cached;
+    _revealed = cached;
+    if (!_revealed) {
+      // Snapshot/stream kan uitblijven: toon fallback i.p.v. leeg te blijven.
+      _revealDeadline = Timer(const Duration(milliseconds: 900), () {
+        if (!mounted || _revealed) return;
+        setState(() {
+          _revealed = true;
+          _locked = true;
+        });
+      });
     }
   }
 
@@ -153,23 +180,36 @@ class _LiveVideoHuggingStageState extends State<LiveVideoHuggingStage> {
     if (!_plausibleFrameAspect(aspect)) return;
     final id = widget.identity;
     if (id != null) rememberCameraFrameAspect(id, aspect);
-    if (_locked) return;
+    if (_locked) {
+      if (!_revealed && mounted) {
+        _revealDeadline?.cancel();
+        setState(() => _revealed = true);
+      }
+      return;
+    }
     _locked = true;
-    if ((aspect - _aspect).abs() < 0.02) return;
-    setState(() => _aspect = aspect);
+    _revealDeadline?.cancel();
+    if (!mounted) return;
+    setState(() {
+      if ((aspect - _aspect).abs() >= 0.02) _aspect = aspect;
+      _revealed = true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return LiveVideoFittedStage(
-      aspectRatio: _aspect,
-      heroTag: widget.heroTag,
-      factor: widget.factor,
-      // Geen zwarte letterbox: cover vult het frame; achtergrond alleen als
-      // er nog geen pixels zijn.
-      child: ColoredBox(
-        color: const Color(0xFF121212),
-        child: widget.builder(_onIntrinsic),
+    return Opacity(
+      opacity: _revealed ? 1 : 0,
+      child: LiveVideoFittedStage(
+        aspectRatio: _aspect,
+        heroTag: widget.heroTag,
+        factor: widget.factor,
+        // Geen zwarte letterbox: cover vult het frame; achtergrond alleen als
+        // er nog geen pixels zijn.
+        child: ColoredBox(
+          color: const Color(0xFF121212),
+          child: widget.builder(_onIntrinsic),
+        ),
       ),
     );
   }
