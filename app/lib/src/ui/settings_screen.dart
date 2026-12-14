@@ -2692,9 +2692,12 @@ class _KioskModeTile extends ConsumerWidget {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  on
-                      ? 'Aan. Home blijft in Archie OS.'
-                      : 'Zet dit tablet vast in de app',
+                  tr(
+                    context,
+                    on
+                        ? 'Aan. Home blijft in Archie OS.'
+                        : 'Zet dit tablet vast in de app',
+                  ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],

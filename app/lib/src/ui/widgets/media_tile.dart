@@ -237,7 +237,9 @@ class MediaTile extends ConsumerWidget {
                           value: (state.volume ?? 0).toDouble(),
                           muted: state.muted ?? false,
                           roomy: true,
-                          caption: state.groupRole.isGrouped ? device.name : null,
+                          caption: state.groupRole.isGrouped
+                              ? tr(context, device.name)
+                              : null,
                           onChanged: state.online
                               ? (v) => api.setVolume(device.id, v.round())
                               : null,
@@ -277,8 +279,9 @@ class MediaTile extends ConsumerWidget {
                       child: _VolumeSlider(
                         value: (state.volume ?? 0).toDouble(),
                         muted: state.muted ?? false,
-                        caption:
-                            state.groupRole.isGrouped ? device.name : null,
+                        caption: state.groupRole.isGrouped
+                            ? tr(context, device.name)
+                            : null,
                         onChanged: state.online
                             ? (v) => api.setVolume(device.id, v.round())
                             : null,
@@ -468,7 +471,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
         leadingWidth: _playerCtlSize + 20,
         iconTheme: const IconThemeData(color: Colors.white),
         title: Text(
-          thisDevice?.name ?? state.brand.label,
+          tr(context, thisDevice?.name ?? state.brand.label),
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
@@ -2071,7 +2074,7 @@ class _AudioGroupSheetState extends ConsumerState<_AudioGroupSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      zone.name,
+                      tr(context, zone.name),
                       style: Theme.of(context)
                           .textTheme
                           .bodyMedium

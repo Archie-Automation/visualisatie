@@ -625,11 +625,8 @@ class _ScheduleEditorSheetState
               'Je kunt ze combineren, bijvoorbeeld eerst een overkoepelende scene en daarna een kamer-scene.',
         ),
     };
-    final title = (_pane == _EditPane.overview &&
-            name != null &&
-            name.isNotEmpty)
-        ? titleRaw
-        : tr(context, titleRaw);
+    // Demo-/config-namen blijven NL in JSON; altijd via tr naar EN.
+    final title = tr(context, titleRaw);
     final infoTitle = tr(context, infoTitleRaw);
     final infoBody = tr(context, infoBodyRaw);
     return Padding(
@@ -964,7 +961,7 @@ class _ScheduleEditorSheetState
 
   String _nameSummary(_Draft d) {
     final n = d.name.trim();
-    return n.isEmpty ? tr(context, 'Geen naam') : n;
+    return n.isEmpty ? tr(context, 'Geen naam') : tr(context, n);
   }
 
   String _whenSummary(_Draft d) {
@@ -1001,7 +998,7 @@ class _ScheduleEditorSheetState
       ];
       if (steps.isEmpty) return tr(context, 'Geen scene');
       if (steps.length == 1) {
-        return _sceneSummary(widget.config, steps.first.sceneId);
+        return _sceneSummary(context, widget.config, steps.first.sceneId);
       }
       return tr(context, '{n} scenes')
           .replaceAll('{n}', '${steps.length}');
@@ -2033,11 +2030,15 @@ _SceneRef? _lookupScene(HouseConfig config, String id) {
   return null;
 }
 
-String _sceneSummary(HouseConfig cfg, String id) {
+String _sceneSummary(BuildContext context, HouseConfig cfg, String id) {
   final hit = _lookupScene(cfg, id);
-  if (hit == null) return 'Scene: (verwijderd)';
-  if (hit.global) return 'Scene: ${hit.name}';
-  return 'Scene: ${hit.name}  ·  ${hit.location}';
+  if (hit == null) {
+    return '${tr(context, 'Scene')}: ${tr(context, '(verwijderd)')}';
+  }
+  if (hit.global) {
+    return '${tr(context, 'Scene')}: ${tr(context, hit.name)}';
+  }
+  return '${tr(context, 'Scene')}: ${tr(context, hit.name)}  ·  ${tr(context, hit.location)}';
 }
 
 Future<List<String>?> _pickScenesForSchedule(
@@ -2124,7 +2125,7 @@ Future<List<String>?> _pickScenesForSchedule(
                       children: [
                         for (final section in sectionOrder)
                           SceneDeviceRoomSection(
-                            title: section,
+                            title: tr(ctx, section),
                             children: [
                               for (final s in grouped[section]!)
                                 CheckboxListTile(
@@ -2136,7 +2137,7 @@ Future<List<String>?> _pickScenesForSchedule(
                                       selected.add(s.id);
                                     }
                                   }),
-                                  title: Text(s.name),
+                                  title: Text(tr(ctx, s.name)),
                                   controlAffinity:
                                       ListTileControlAffinity.leading,
                                   contentPadding: const EdgeInsets.symmetric(
@@ -2298,8 +2299,17 @@ class _DevicesActionEditorState
         for (int i = 0; i < entries.length; i++)
           _DeviceEntryTile(
             entry: entries[i],
-            locationLabel:
-                widget.config.locationLabelForDevice(entries[i].device.id),
+            locationLabel: () {
+              final room =
+                  widget.config.roomForDevice(entries[i].device.id);
+              if (room == null) return null;
+              final floor =
+                  widget.config.floorForDevice(entries[i].device.id);
+              if (floor != null) {
+                return '${tr(context, floor.name)} · ${tr(context, room.name)}';
+              }
+              return tr(context, room.name);
+            }(),
             showDelay: !widget.conditionMode,
             onChanged: (e) {
               entries[i] = e;
