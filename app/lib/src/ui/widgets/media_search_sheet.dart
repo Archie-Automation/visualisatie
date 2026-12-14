@@ -85,7 +85,7 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
     } catch (_) {
       if (!mounted || seq != _reqSeq) return;
       setState(() {
-        _error = 'Zoeken mislukt. Probeer het opnieuw.';
+        _error = tr(context, 'Zoeken mislukt. Probeer het opnieuw.');
         _loading = false;
       });
     }
@@ -99,7 +99,9 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
       ref.invalidate(spotifyStatusProvider);
     } catch (_) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Kon Spotify-login niet openen')),
+        SnackBar(
+          content: Text(tr(context, 'Kon Spotify-login niet openen')),
+        ),
       );
     }
   }
@@ -111,7 +113,12 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
       await widget.api.playItem(widget.deviceId, item);
       navigator.pop();
       messenger.showSnackBar(
-        SnackBar(content: Text('Speelt: ${item.title}')),
+        SnackBar(
+          content: Text(
+            tr(context, 'Speelt: {title}')
+                .replaceAll('{title}', item.title),
+          ),
+        ),
       );
     } catch (e) {
       messenger.showSnackBar(
@@ -166,7 +173,10 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Zoeken op ${widget.deviceName}',
+                          tr(context, 'Zoeken op {name}').replaceAll(
+                            '{name}',
+                            tr(context, widget.deviceName),
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context)
@@ -185,7 +195,10 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
                     onChanged: _onChanged,
                     onSubmitted: _run,
                     decoration: InputDecoration(
-                      hintText: 'Artiest, nummer, album of playlist…',
+                      hintText: tr(
+                        context,
+                        'Artiest, nummer, album of playlist…',
+                      ),
                       prefixIcon: const Icon(Icons.search_rounded),
                       suffixIcon: _controller.text.isEmpty
                           ? null
@@ -243,7 +256,10 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
             SizedBox(width: 10),
             Expanded(
               child: Text(
-                'De Spotify-koppeling is verlopen. Verbind opnieuw om in Spotify te zoeken.',
+                tr(
+                  context,
+                  'De Spotify-koppeling is verlopen. Verbind opnieuw om in Spotify te zoeken.',
+                ),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: LuxeColors.ink,
                     ),
@@ -268,15 +284,19 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
     if (_query.isEmpty) {
       return _centered(
         Icons.library_music_outlined,
-        widget.isSonos
-            ? 'Zoek in Spotify, je favorieten\nen de bibliotheek van deze speler.'
-            : 'Zoek in Spotify en de gekoppelde\nmuziekdiensten van deze speler.',
+        tr(
+          context,
+          widget.isSonos
+              ? 'Zoek in Spotify, je favorieten\nen de bibliotheek van deze speler.'
+              : 'Zoek in Spotify en de gekoppelde\nmuziekdiensten van deze speler.',
+        ),
       );
     }
     if (_sections.isEmpty) {
       return _centered(
         Icons.search_off_rounded,
-        'Geen resultaten voor "$_query".',
+        tr(context, 'Geen resultaten voor "{query}".')
+            .replaceAll('{query}', _query),
       );
     }
     return ListView.builder(
@@ -290,7 +310,7 @@ class _MediaSearchSheetState extends ConsumerState<MediaSearchSheet> {
             Padding(
               padding: EdgeInsets.fromLTRB(8, 14, 8, 6),
               child: Text(
-                section.title.toUpperCase(),
+                tr(context, section.title).toUpperCase(),
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: LuxeColors.inkSoft,
                       fontWeight: FontWeight.w700,

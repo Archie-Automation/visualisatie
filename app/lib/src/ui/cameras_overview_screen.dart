@@ -83,7 +83,7 @@ class _CamerasOverviewScreenState extends ConsumerState<CamerasOverviewScreen> {
             children: [
               FunctionScreenHeader(
                 onBack: () => appBack(context),
-                title: "Camera's",
+                title: tr(context, "Camera's"),
               ),
               const Expanded(
                 child: Center(child: CircularProgressIndicator()),
@@ -99,14 +99,14 @@ class _CamerasOverviewScreenState extends ConsumerState<CamerasOverviewScreen> {
             children: [
               FunctionScreenHeader(
                 onBack: () => appBack(context),
-                title: "Camera's",
+                title: tr(context, "Camera's"),
               ),
               Expanded(
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'Configuratie laden mislukt:\n$e',
+                      '${tr(context, 'Configuratie laden mislukt:')}\n$e',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: LuxeColors.inkSoft),
                     ),
@@ -192,8 +192,8 @@ class _CamerasOverviewScreenState extends ConsumerState<CamerasOverviewScreen> {
                   children: [
                     FunctionScreenHeader(
                       onBack: () => appBack(context),
-                      title: selectedDevice.name,
-                      subtitle: "Camera's",
+                      title: tr(context, selectedDevice.name),
+                      subtitle: tr(context, "Camera's"),
                     ),
                     Expanded(
                       child: Padding(

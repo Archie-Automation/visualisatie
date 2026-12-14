@@ -956,7 +956,7 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                           if (pageCanArm)
                             for (final m in pageModes)
                               AlarmConfirmAction(
-                                label: m.name,
+                                label: tr(context, m.name),
                                 onPressed: () => _armMode(m, p),
                               ),
                           if (forceForPage)

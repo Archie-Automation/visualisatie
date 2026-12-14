@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../l10n_ext.dart';
+import '../tr.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -487,9 +488,12 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                       size: size,
                       color: color,
                     );
-            final releaseLabel = relays.length >= 2
-                ? 'OPENEN'
-                : intercomReleaseActionLabel(intercomRaw);
+            final releaseLabel = tr(
+              context,
+              relays.length >= 2
+                  ? 'OPENEN'
+                  : intercomReleaseActionLabel(intercomRaw),
+            );
             final hPad = phone ? 12.0 : 16.0;
             final stagePad = EdgeInsets.fromLTRB(hPad, 4, hPad, 8);
             return IntercomCaptureScope(
@@ -562,14 +566,14 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                           timeoutSec: 25,
                                         ));
                                   },
-                                  child: const Padding(
-                                    padding: EdgeInsets.symmetric(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
                                       horizontal: 14,
                                       vertical: 10,
                                     ),
                                     child: Text(
-                                      'Simuleer deurbel',
-                                      style: TextStyle(
+                                      tr(context, 'Simuleer deurbel'),
+                                      style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.w600,
                                         fontSize: 13,
@@ -621,7 +625,7 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                   ? [
                                       _ActionButton(
                                         icon: Icons.photo_camera_outlined,
-                                        label: 'FOTO',
+                                        label: tr(context, 'FOTO'),
                                         color: _kCallPhoto,
                                         diameter: diameter,
                                         loading: cap.busy,
@@ -629,7 +633,7 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                       ),
                                       _ActionButton(
                                         icon: Icons.photo_library_outlined,
-                                        label: "FOTO'S",
+                                        label: tr(context, "FOTO'S"),
                                         color: _kCallPhoto,
                                         diameter: diameter,
                                         onTap: cap.openPhotos,

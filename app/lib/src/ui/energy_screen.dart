@@ -33,7 +33,7 @@ class EnergyScreen extends ConsumerWidget {
             FunctionScreenHeader(
               onBack: () => appBack(context),
               title: context.l10n.energyTitle,
-              subtitle: 'Live',
+              subtitle: tr(context, 'Live'),
             ),
             Expanded(
               child: ListView(
@@ -101,9 +101,12 @@ class EnergyScreen extends ConsumerWidget {
                       const _SectionLabel('Standen'),
                       const SizedBox(height: 6),
                       Text(
-                        snap.hasToday
-                            ? 'Tellerstand. Het verbruik sinds middernacht staat hierboven.'
-                            : 'Tellerstand, nog niet het verbruik van vandaag.',
+                        tr(
+                          context,
+                          snap.hasToday
+                              ? 'Tellerstand. Het verbruik sinds middernacht staat hierboven.'
+                              : 'Tellerstand, nog niet het verbruik van vandaag.',
+                        ),
                         style: TextStyle(
                           fontSize: 13,
                           color: LuxeColors.inkFaint,
@@ -144,7 +147,7 @@ class _PowerBlock extends StatelessWidget {
                 icon: Icons.electrical_services_outlined,
                 label: 'Net',
                 value: formatPower(snap.gridPowerW!),
-                caption: _gridCaption(snap.gridPowerW!),
+                caption: _gridCaption(context, snap.gridPowerW!),
               ),
             _Metric(
               icon: Icons.home_outlined,
@@ -152,7 +155,9 @@ class _PowerBlock extends StatelessWidget {
               value: snap.housePowerW == null
                   ? '—'
                   : formatPower(snap.housePowerW!),
-              caption: snap.housePowerW == null ? 'wacht op meting' : 'verbruik',
+              caption: snap.housePowerW == null
+                  ? 'wacht op meting'
+                  : 'verbruik',
             ),
             if (snap.solarPowerW != null)
               _Metric(
@@ -168,14 +173,17 @@ class _PowerBlock extends StatelessWidget {
                 value: snap.batteryPowerW == null
                     ? (snap.batterySoc == null ? '—' : formatSoc(snap.batterySoc!))
                     : formatPower(snap.batteryPowerW!),
-                caption: _batteryCaption(snap),
+                caption: _batteryCaption(context, snap),
               ),
           ],
         ),
         if (waitingForRest) ...[
           const SizedBox(height: 8),
           Text(
-            'Woningverbruik wacht tot elk gekoppeld vermogen binnen is.',
+            tr(
+              context,
+              'Woningverbruik wacht tot elk gekoppeld vermogen binnen is.',
+            ),
             style: TextStyle(fontSize: 13, color: LuxeColors.inkFaint),
           ),
         ],
@@ -184,23 +192,23 @@ class _PowerBlock extends StatelessWidget {
   }
 }
 
-String _gridCaption(double watts) {
-  if (watts.abs() < 30) return 'in balans';
-  return watts < 0 ? 'teruglevering' : 'afname';
+String _gridCaption(BuildContext context, double watts) {
+  if (watts.abs() < 30) return tr(context, 'in balans');
+  return tr(context, watts < 0 ? 'teruglevering' : 'afname');
 }
 
-String _batteryCaption(EnergySnapshot snap) {
+String _batteryCaption(BuildContext context, EnergySnapshot snap) {
   final parts = <String>[];
   final power = snap.batteryPowerW;
   if (power != null) {
     if (power.abs() < 30) {
-      parts.add('stil');
+      parts.add(tr(context, 'stil'));
     } else {
-      parts.add(power < 0 ? 'laden' : 'ontladen');
+      parts.add(tr(context, power < 0 ? 'laden' : 'ontladen'));
     }
   }
   if (snap.batterySoc != null) parts.add(formatSoc(snap.batterySoc!));
-  return parts.isEmpty ? 'accu' : parts.join(' · ');
+  return parts.isEmpty ? tr(context, 'accu') : parts.join(' · ');
 }
 
 class _SectionLabel extends StatelessWidget {
@@ -212,7 +220,7 @@ class _SectionLabel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Text(
-        text.toUpperCase(),
+        tr(context, text).toUpperCase(),
         style: TextStyle(
           fontSize: 11,
           letterSpacing: 0.9,
@@ -224,10 +232,14 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-String _todayCaption({required bool estimated, required bool partial}) {
-  if (estimated) return 'schatting uit vermogen';
-  if (partial) return 'sinds eerste meting';
-  return 'sinds middernacht';
+String _todayCaption(
+  BuildContext context, {
+  required bool estimated,
+  required bool partial,
+}) {
+  if (estimated) return tr(context, 'schatting uit vermogen');
+  if (partial) return tr(context, 'sinds eerste meting');
+  return tr(context, 'sinds middernacht');
 }
 
 class _TodayWrap extends StatelessWidget {
@@ -244,6 +256,7 @@ class _TodayWrap extends StatelessWidget {
             label: 'Afname',
             value: formatKwh(snap.todayImportKwh!),
             caption: _todayCaption(
+              context,
               estimated: snap.todayImportEstimated,
               partial: snap.todayImportPartial,
             ),
@@ -254,6 +267,7 @@ class _TodayWrap extends StatelessWidget {
             label: 'Teruglevering',
             value: formatKwh(snap.todayExportKwh!),
             caption: _todayCaption(
+              context,
               estimated: snap.todayExportEstimated,
               partial: snap.todayExportPartial,
             ),
@@ -264,6 +278,7 @@ class _TodayWrap extends StatelessWidget {
             label: 'PV',
             value: formatKwh(snap.todaySolarKwh!),
             caption: _todayCaption(
+              context,
               estimated: snap.todaySolarEstimated,
               partial: snap.todaySolarPartial,
             ),
@@ -274,6 +289,7 @@ class _TodayWrap extends StatelessWidget {
             label: 'Gas',
             value: formatGas(snap.todayGasM3!),
             caption: _todayCaption(
+              context,
               estimated: false,
               partial: snap.todayGasPartial,
             ),
@@ -538,7 +554,7 @@ class _Metric extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  label.toUpperCase(),
+                  tr(context, label).toUpperCase(),
                   style: TextStyle(
                     fontSize: 11,
                     letterSpacing: 0.7,
@@ -557,7 +573,7 @@ class _Metric extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  caption,
+                  tr(context, caption),
                   style: TextStyle(fontSize: 13, color: LuxeColors.inkFaint),
                 ),
               ],
@@ -578,7 +594,7 @@ class _Note extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Text(
-        text,
+        tr(context, text),
         style: TextStyle(fontSize: 14, height: 1.35, color: LuxeColors.inkSoft),
       ),
     );

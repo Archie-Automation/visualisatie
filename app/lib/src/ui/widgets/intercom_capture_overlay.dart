@@ -120,8 +120,8 @@ Future<void> _deleteCapture(
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Foto wissen'),
-      content: const Text('Deze foto wordt verwijderd.'),
+      title: Text(tr(ctx, 'Foto wissen')),
+      content: Text(tr(ctx, 'Deze foto wordt verwijderd.')),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
@@ -129,7 +129,7 @@ Future<void> _deleteCapture(
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Wissen'),
+          child: Text(tr(ctx, 'Wissen')),
         ),
       ],
     ),
@@ -201,7 +201,7 @@ class _CaptureGallerySheet extends ConsumerWidget {
                 child: Row(
                   children: [
                     Text(
-                      'Laatste foto’s',
+                      tr(context, 'Laatste foto’s'),
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -210,7 +210,7 @@ class _CaptureGallerySheet extends ConsumerWidget {
                     ),
                     const Spacer(),
                     Text(
-                      'max. 10',
+                      tr(context, 'max. 10'),
                       style: TextStyle(
                         fontSize: 12,
                         color: LuxeColors.inkSoft,
@@ -226,7 +226,7 @@ class _CaptureGallerySheet extends ConsumerWidget {
                   ),
                   error: (e, _) => Center(
                     child: Text(
-                      'Kan foto’s niet laden.',
+                      tr(context, 'Kan foto’s niet laden.'),
                       style: TextStyle(color: LuxeColors.inkSoft),
                     ),
                   ),
@@ -234,7 +234,8 @@ class _CaptureGallerySheet extends ConsumerWidget {
                     if (list.isEmpty) {
                       return Center(
                         child: Text(
-                          'Nog geen foto’s.\nBij aanbellen wordt automatisch een still bewaard.',
+                          '${tr(context, 'Nog geen foto’s.')}\n'
+                          '${tr(context, 'Bij aanbellen wordt automatisch een still bewaard.')}',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             color: LuxeColors.inkSoft,

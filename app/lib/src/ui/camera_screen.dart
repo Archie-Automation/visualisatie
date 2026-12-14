@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api.dart';
 import '../camera_api.dart';
 import '../theme.dart';
+import '../tr.dart';
 import 'app_nav.dart';
 import 'widgets/camera_stream_body.dart';
 import 'widgets/function_screen_header.dart';
@@ -19,8 +20,8 @@ class CameraScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cfg = ref.watch(configProvider);
     final title = cfg.maybeWhen(
-      data: (c) => c.deviceById(cameraId)?.name ?? 'Camera',
-      orElse: () => 'Camera',
+      data: (c) => tr(context, c.deviceById(cameraId)?.name ?? 'Camera'),
+      orElse: () => tr(context, 'Camera'),
     );
 
     return Scaffold(
@@ -32,7 +33,7 @@ class CameraScreen extends ConsumerWidget {
             FunctionScreenHeader(
               onBack: () => appBack(context),
               title: title,
-              subtitle: "Camera's",
+              subtitle: tr(context, "Camera's"),
             ),
             Expanded(
               child: cfg.when(
@@ -43,7 +44,7 @@ class CameraScreen extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(40),
                     child: Text(
-                      'Kan camera niet laden:\n$e',
+                      '${tr(context, 'Kan camera niet laden:')}\n$e',
                       style: TextStyle(color: LuxeColors.inkSoft),
                       textAlign: TextAlign.center,
                     ),
@@ -54,7 +55,7 @@ class CameraScreen extends ConsumerWidget {
                   if (device == null) {
                     return Center(
                       child: Text(
-                        'Camera niet gevonden.',
+                        tr(context, 'Camera niet gevonden.'),
                         style: TextStyle(color: LuxeColors.inkSoft),
                       ),
                     );

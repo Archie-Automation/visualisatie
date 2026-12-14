@@ -856,7 +856,7 @@ class _GroupedPlayerVolumesState extends State<_GroupedPlayerVolumes> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _VolumeSlider.dark(
-          caption: 'GROEP',
+          caption: tr(context, 'GROEP'),
           value: groupVol.toDouble(),
           muted: groupMuted,
           onChanged:
@@ -881,8 +881,8 @@ class _GroupedPlayerVolumesState extends State<_GroupedPlayerVolumes> {
                   Expanded(
                     child: Text(
                       _zonesOpen
-                          ? 'ZONES'
-                          : 'ZONES · ${ids.length}',
+                          ? tr(context, 'ZONES')
+                          : '${tr(context, 'ZONES')} · ${ids.length}',
                       style: captionStyle,
                     ),
                   ),
@@ -900,7 +900,7 @@ class _GroupedPlayerVolumesState extends State<_GroupedPlayerVolumes> {
           if (_zonesOpen) ...[
             for (final id in ids) ...[
               _VolumeSlider.dark(
-                caption: _nameFor(id),
+                caption: tr(context, _nameFor(id)),
                 value: (all[id]?.volume ?? 0).toDouble(),
                 muted: all[id]?.muted ?? false,
                 onChanged: online ? (v) => api.setVolume(id, v.round()) : null,
@@ -1703,7 +1703,7 @@ class _Presets extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'FAVORIETEN',
+            tr(context, 'FAVORIETEN'),
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: Colors.white60,
                 ),
@@ -2045,7 +2045,7 @@ class _AudioGroupSheetState extends ConsumerState<_AudioGroupSheet> {
                 Icon(Icons.link_rounded, color: LuxeColors.brass, size: 20),
                 SizedBox(width: 10),
                 Text(
-                  'Zones koppelen',
+                  tr(context, 'Zones koppelen'),
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
