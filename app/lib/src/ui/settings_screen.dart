@@ -305,18 +305,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             'Een woning toevoegen is een adres invullen of een uitnodiging uit '
             'dat huis (Gebruikers → Uitnodigen). Het huis zelf wordt niet hier aangemaakt.',
       _SettingsTopic.appearance =>
-        'Kies licht, donker of automatisch.\n\n${showThemeSchedules ? context.l10n.settingsAppearanceAutoHintOn : context.l10n.settingsAppearanceAutoHintOff}',
+        '${tr(context, 'Kies licht, donker of automatisch.')}\n\n'
+        '${showThemeSchedules ? context.l10n.settingsAppearanceAutoHintOn : context.l10n.settingsAppearanceAutoHintOff}',
       _SettingsTopic.doorbell =>
         'Stilzetten geldt voor dit account, op elk scherm waarop je bent ingelogd.\n\n'
             'Volume geldt alleen voor dit paneel. Op een ander scherm zet je het daar apart.',
       _SettingsTopic.schedules => [
-          'Eenvoudig: scenes of apparaten op een tijdstip, of bij zonsopkomst '
-              'en zonsondergang.',
+          tr(
+            context,
+            'Eenvoudig: scenes of apparaten op een tijdstip, of bij zonsopkomst '
+            'en zonsondergang.',
+          ),
           if (auth.isInstaller)
-            'Geavanceerd (installer): logica om systemen te koppelen, '
-                'bijvoorbeeld een tijdschema alleen bij alarm.',
+            tr(
+              context,
+              'Geavanceerd (installer): logica om systemen te koppelen, '
+              'bijvoorbeeld een tijdschema alleen bij alarm.',
+            ),
           if (!canEditSchedules)
-            'Met dit account mag u geen tijdschema\'s wijzigen. Vraag een beheerder.',
+            tr(
+              context,
+              'Met dit account mag u geen tijdschema\'s wijzigen. Vraag een beheerder.',
+            ),
         ].join('\n\n'),
       _SettingsTopic.pairing =>
         'Hier zie je welke apparaten bij jouw account horen en kun je er één '
@@ -1295,7 +1305,8 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
                 ),
               ),
               error: (e, _) => Text(
-                'Status kon niet geladen worden: $e',
+                tr(context, 'Status kon niet geladen worden: {error}')
+                    .replaceAll('{error}', '$e'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               data: (status) => _statusBody(status),
@@ -1330,8 +1341,9 @@ class _SpotifySectionState extends ConsumerState<_SpotifySection> {
               Expanded(
                 child: Text(
                   status.account != null && status.account!.isNotEmpty
-                      ? 'Verbonden als ${status.account}'
-                      : 'Verbonden',
+                      ? tr(context, 'Verbonden als {account}')
+                          .replaceAll('{account}', status.account!)
+                      : tr(context, 'Verbonden'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
@@ -1469,9 +1481,12 @@ class _SpotifyConnectDialogState extends State<_SpotifyConnectDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Log in bij Spotify in het geopende venster. '
-              'Dit is eenmalig voor het hele huis — daarna werken alle panelen. '
-              'Deze dialoog sluit vanzelf als de koppeling lukt.',
+              tr(
+                context,
+                'Log in bij Spotify in het geopende venster. '
+                'Dit is eenmalig voor het hele huis — daarna werken alle panelen. '
+                'Deze dialoog sluit vanzelf als de koppeling lukt.',
+              ),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             if (_waiting) ...[
@@ -1553,7 +1568,7 @@ class _RedirectUriBox extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Kopieer',
+            tooltip: tr(context, 'Kopieer'),
             icon: const Icon(Icons.copy_rounded, size: 18),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: uri));

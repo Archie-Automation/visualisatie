@@ -1052,16 +1052,24 @@ class _RingButtonRow extends StatelessWidget {
           children: [
             Expanded(
               child: LuxeFieldLabel(
-                'Als belknop $button wordt ingedrukt',
+                tr(context, 'Als belknop {n} wordt ingedrukt')
+                    .replaceAll('{n}', '$button'),
                 tooltip: button == 1
-                    ? 'De fysieke belknop op het deurstation. '
-                        'Geen KNX-knop — dit is de knop op 2N, DoorBird of Axis.'
-                    : 'Programmeer deze knop op het deurstation met het nummer hieronder.',
+                    ? tr(
+                        context,
+                        'De fysieke belknop op het deurstation. '
+                        'Geen KNX-knop — dit is de knop op 2N, DoorBird of Axis.',
+                      )
+                    : tr(
+                        context,
+                        'Programmeer deze knop op het deurstation met het nummer hieronder.',
+                      ),
               ),
             ),
             if (onRemove != null)
               IconButton(
-                tooltip: 'Belknop $button verwijderen',
+                tooltip: tr(context, 'Belknop {n} verwijderen')
+                    .replaceAll('{n}', '$button'),
                 onPressed: onRemove,
                 icon: const Icon(Icons.delete_outline),
               ),

@@ -108,7 +108,7 @@ class _RgbFavoriteColorsSheetState extends State<RgbFavoriteColorsSheet> {
                 children: [
                   Flexible(
                     child: Text(
-                      'Favoriete kleuren',
+                      tr(context, 'Favoriete kleuren'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
@@ -118,8 +118,7 @@ class _RgbFavoriteColorsSheetState extends State<RgbFavoriteColorsSheet> {
                     body: 'Tik op een kleur om die toe te passen. '
                         'Houd een kleur ingedrukt om hem te verwijderen. '
                         'De dimmer blijft staan.\n\n'
-                        'Maximaal ${RgbFavoriteColor.maxCount} kleuren, '
-                        'alleen op dit toestel.',
+                        'Maximaal 8 kleuren, alleen op dit toestel.',
                   ),
                 ],
               ),
