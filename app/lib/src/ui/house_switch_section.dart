@@ -74,8 +74,10 @@ class _HouseSwitchSectionState extends ConsumerState<HouseSwitchSection> {
       builder: (ctx) => AlertDialog(
         title: Text(tr(context, 'Woning verwijderen')),
         content: Text(
-          '${house.label} verdwijnt van deze telefoon. '
-          'Het huis zelf blijft op de server staan.',
+          tr(
+            context,
+            '{label} verdwijnt van deze telefoon. Het huis zelf blijft op de server staan.',
+          ).replaceAll('{label}', house.label),
         ),
         actions: [
           TextButton(
@@ -108,7 +110,7 @@ class _HouseSwitchSectionState extends ConsumerState<HouseSwitchSection> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Nog geen woning op deze telefoon.',
+              tr(context, 'Nog geen woning op deze telefoon.'),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
@@ -151,7 +153,7 @@ class _HouseSwitchSectionState extends ConsumerState<HouseSwitchSection> {
         shape: const StadiumBorder(),
       ),
       onPressed: _busyKey != null ? null : _add,
-      child: const Text('Woning toevoegen'),
+      child: Text(tr(context, 'Woning toevoegen')),
     );
   }
 
@@ -179,10 +181,11 @@ class _HouseSwitchSectionState extends ConsumerState<HouseSwitchSection> {
                       style: Theme.of(context).textTheme.bodyLarge),
                   Text(
                     active
-                        ? 'Deze woning'
+                        ? tr(context, 'Deze woning')
                         : (user != null && user.isNotEmpty
-                            ? 'Ingelogd als $user'
-                            : 'Inloggen nodig'),
+                            ? tr(context, 'Ingelogd als {user}')
+                                .replaceAll('{user}', user)
+                            : tr(context, 'Inloggen nodig')),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: LuxeColors.inkSoft,
                         ),
@@ -198,7 +201,7 @@ class _HouseSwitchSectionState extends ConsumerState<HouseSwitchSection> {
               )
             else
               IconButton(
-                tooltip: 'Verwijderen',
+                tooltip: tr(context, 'Verwijderen'),
                 onPressed: _busyKey != null ? null : () => _remove(house),
                 icon: Icon(Icons.close_rounded,
                     size: 18, color: LuxeColors.inkSoft),

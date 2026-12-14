@@ -4,8 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'display_panel_config.dart';
 import 'theme.dart';
+import 'tr.dart';
 
 const screenCleanDuration = Duration(seconds: 20);
 
@@ -53,7 +53,8 @@ class ScreenCleanLayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final seconds = ref.watch(screenCleanProvider);
-    if (!wallTabletDeviceSettingsApply || seconds == null) return child;
+    // Overlay mag altijd als de timer loopt (ook demo / niet-Android).
+    if (seconds == null) return child;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -169,7 +170,7 @@ class _ScreenCleanViewState extends State<ScreenCleanView>
                         ),
                         const SizedBox(height: 28),
                         Text(
-                          'Scherm schoonmaken',
+                          tr(context, 'Scherm schoonmaken'),
                           style: TextStyle(
                             color: accent,
                             fontSize: 28,

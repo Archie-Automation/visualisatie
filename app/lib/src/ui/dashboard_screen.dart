@@ -2092,7 +2092,7 @@ class _Systemen extends ConsumerWidget {
         name: 'Energie',
         icon: Icons.electric_bolt_outlined,
         devices: const [],
-        detail: energyChipLabel(energy),
+        detail: energyChipLabel(context, energy),
       ));
     }
 

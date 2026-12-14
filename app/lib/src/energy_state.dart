@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'tr.dart';
 
 /// One EnergyZero hour after the installer's surcharge and VAT flag.
 class EnergyPriceHour {
@@ -267,14 +270,17 @@ String formatUnitPrice(double eur, String unit) {
 }
 
 /// Short label for the Systemen chip. Null when there is nothing to say.
-String? energyChipLabel(EnergySnapshot snap) {
+String? energyChipLabel(BuildContext context, EnergySnapshot snap) {
   if (!snap.enabled) return null;
   final grid = snap.gridPowerW;
-  if (grid == null) return snap.stale ? 'geen verbinding' : null;
-  if (snap.stale) return 'geen verbinding';
-  if (grid.abs() < 30) return 'in balans';
+  if (grid == null) {
+    return snap.stale ? tr(context, 'geen verbinding') : null;
+  }
+  if (snap.stale) return tr(context, 'geen verbinding');
+  if (grid.abs() < 30) return tr(context, 'in balans');
   final n = formatPower(grid.abs());
-  return grid < 0 ? '$n terug' : '$n afname';
+  return tr(context, grid < 0 ? '{power} terug' : '{power} afname')
+      .replaceAll('{power}', n);
 }
 
 String _signed(double v, int digits) {

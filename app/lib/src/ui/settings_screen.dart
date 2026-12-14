@@ -154,7 +154,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: Icons.home_work_outlined,
                       title: context.l10n.settingsHouses,
                       subtitle: cfg.projectName.trim().isEmpty
-                          ? 'Wisselen tussen servers'
+                          ? tr(context, 'Wisselen tussen servers')
                           : cfg.projectName,
                       onTap: () =>
                           setState(() => _topic = _SettingsTopic.houses),
@@ -201,9 +201,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () =>
                         setState(() => _topic = _SettingsTopic.pairing),
                   ),
-                  if (wallTabletDeviceSettingsApply) ...[
-                    Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
-                    const _KioskModeTile(),
+                  if (wallTabletDeviceSettingsApply ||
+                      isDemoToken(auth.token)) ...[
+                    if (wallTabletDeviceSettingsApply) ...[
+                      Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
+                      const _KioskModeTile(),
+                    ],
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                     _SettingsMenuTile(
                       icon: Icons.cleaning_services_outlined,
@@ -221,7 +224,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           setState(() => _topic = _SettingsTopic.tablet),
                     ),
                   ],
-                  if (auth.isStaff && !wallTabletDeviceSettingsApply) ...[
+                  if (auth.isStaff &&
+                      !wallTabletDeviceSettingsApply &&
+                      !isDemoToken(auth.token)) ...[
                     Divider(height: 1, indent: 50, color: LuxeColors.lineSoft),
                     _SettingsMenuTile(
                       icon: Icons.library_music_outlined,
@@ -387,7 +392,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               : null,
           // Zelfde breedte als LuxeListCard / _SettingsCard-tegels.
           horizontalInset: LuxeListCard.hPad,
-          trailing: LuxeInfoIconButton(title: infoTitle, body: infoBody),
+          trailing: LuxeInfoIconButton(
+            title: tr(context, infoTitle),
+            body: tr(context, infoBody),
+          ),
         ),
         Expanded(
           child: ListView(
@@ -589,7 +597,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
                       child: Text(
-                        'Nog geen tijdschema\'s',
+                        tr(ctx, 'Nog geen tijdschema\'s'),
                         style: Theme.of(ctx).textTheme.bodyMedium,
                       ),
                     );
@@ -868,7 +876,10 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Zet op dat scherm “Systeeminstellingen wijzigen” aan. Zonder dat blijft de backlight gloeien. Aanraken werkt wel.',
+            tr(
+              context,
+              'Zet op dat scherm “Systeeminstellingen wijzigen” aan. Zonder dat blijft de backlight gloeien. Aanraken werkt wel.',
+            ),
           ),
         ),
       );
@@ -876,11 +887,17 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
     await _save(settings.copyWith(standbyInsteadOfScreensaver: true));
   }
 
-  List<({String id, String label})> _roomOptions(HouseConfig cfg) {
+  List<({String id, String label})> _roomOptions(
+    BuildContext context,
+    HouseConfig cfg,
+  ) {
     final out = <({String id, String label})>[];
     for (final f in cfg.floors) {
       for (final r in f.rooms) {
-        out.add((id: r.id, label: '${f.name} · ${r.name}'));
+        out.add((
+          id: r.id,
+          label: '${tr(context, f.name)} · ${tr(context, r.name)}',
+        ));
       }
     }
     return out;
@@ -904,9 +921,13 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           ),
-          error: (e, _) => Text('Wandtablet-instellingen: $e'),
+          error: (e, _) => Text(
+            tr(context, 'Wandtablet-instellingen: {error}')
+                .replaceAll('{error}', '$e'),
+          ),
           data: (settings) {
-            final rooms = cfg != null ? _roomOptions(cfg) : const [];
+            final rooms =
+                cfg != null ? _roomOptions(context, cfg) : const [];
             final houseOutdoorGa = cfg?.outdoorTemperatureGa?.trim();
             final outdoorAvailable =
                 houseOutdoorGa != null && houseOutdoorGa.isNotEmpty;
@@ -1098,7 +1119,10 @@ class _DisplayPanelSectionState extends ConsumerState<_DisplayPanelSection> {
                         if (useOutdoor) ...[
                           const SizedBox(height: 8),
                           Text(
-                            'GA $houseOutdoorGa (KNX → Weergave op bus)',
+                            tr(
+                              context,
+                              'GA {ga} (KNX → Weergave op bus)',
+                            ).replaceAll('{ga}', houseOutdoorGa),
                             style: Theme.of(context)
                                 .textTheme
                                 .bodySmall
@@ -1732,7 +1756,7 @@ class _AddScheduleRow extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-              'Tijdschema toevoegen',
+              tr(context, 'Tijdschema toevoegen'),
               style: Theme.of(context).textTheme.bodyLarge,
             ),
           ],
@@ -2223,7 +2247,10 @@ class _AlarmPanelVolumeSection extends ConsumerWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            'Alleen dit paneel. Andere schermen houden hun eigen stand.',
+            tr(
+              context,
+              'Alleen dit paneel. Andere schermen houden hun eigen stand.',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           SliderTheme(
@@ -2385,7 +2412,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
           LuxeSwitchRow(
             title: context.l10n.settingsDoorbellSilent,
             subtitle: silent
-                ? _doorbellUntilLabel(until)
+                ? _doorbellUntilLabel(context, until)
                 : context.l10n.settingsDoorbellSilentSubtitle,
             value: silent,
             onChanged: _busy
@@ -2400,15 +2427,17 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
               children: [
                 Expanded(
                   child: Text(
-                    'Bel ook als de app dicht is (via Archie Cloud). '
-                    'Test stuurt alleen naar jouw telefoon.',
+                    tr(
+                      context,
+                      'Bel ook als de app dicht is (via Archie Cloud). Test stuurt alleen naar jouw telefoon.',
+                    ),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
                 const SizedBox(width: 10),
                 OutlinedButton(
                   onPressed: _busy ? null : _testPush,
-                  child: const Text('Testbel'),
+                  child: Text(tr(context, 'Testbel')),
                 ),
               ],
             ),
@@ -2431,7 +2460,10 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
             ),
             const SizedBox(height: 2),
             Text(
-              'Alleen dit paneel. Andere schermen houden hun eigen stand.',
+              tr(
+                context,
+                'Alleen dit paneel. Andere schermen houden hun eigen stand.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             SliderTheme(
@@ -2455,7 +2487,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Geluid',
+              tr(context, 'Geluid'),
               style: Theme.of(context).textTheme.bodyLarge,
             ),
             const SizedBox(height: 6),
@@ -2465,7 +2497,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
               children: [
                 for (final t in DoorbellRinger.tones)
                   _MuteChip(
-                    label: t.label,
+                    label: tr(context, t.label),
                     selected: toneId == t.id,
                     onTap: () => _previewTone(t.id),
                   ),
@@ -2473,13 +2505,15 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
             ),
             const SizedBox(height: 14),
             Text(
-              'Overgaan',
+              tr(context, 'Overgaan'),
               style: Theme.of(context).textTheme.bodyLarge,
             ),
             const SizedBox(height: 2),
             Text(
-              'Dit paneel gaat over zolang de afringduur van de belgroep. '
-              'Die stel je in bij de intercom.',
+              tr(
+                context,
+                'Dit paneel gaat over zolang de afringduur van de belgroep. Die stel je in bij de intercom.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -2489,7 +2523,9 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
                 _testing ? Icons.volume_up : Icons.notifications_active_outlined,
                 size: 18,
               ),
-              label: Text(_testing ? 'Speelt…' : 'Test geluid'),
+              label: Text(
+                tr(context, _testing ? 'Speelt…' : 'Test geluid'),
+              ),
             ),
           ],
           if (silent) ...[
@@ -2499,7 +2535,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
               runSpacing: 8,
               children: [
                 _MuteChip(
-                  label: '15 min',
+                  label: tr(context, '15 min'),
                   selected: _isAbout(until, const Duration(minutes: 15)),
                   onTap: _busy
                       ? null
@@ -2508,7 +2544,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
                           ),
                 ),
                 _MuteChip(
-                  label: '30 min',
+                  label: tr(context, '30 min'),
                   selected: _isAbout(until, const Duration(minutes: 30)),
                   onTap: _busy
                       ? null
@@ -2517,7 +2553,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
                           ),
                 ),
                 _MuteChip(
-                  label: '1 uur',
+                  label: tr(context, '1 uur'),
                   selected: _isAbout(until, const Duration(hours: 1)),
                   onTap: _busy
                       ? null
@@ -2526,7 +2562,7 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
                           ),
                 ),
                 _MuteChip(
-                  label: '2 uur',
+                  label: tr(context, '2 uur'),
                   selected: _isAbout(until, const Duration(hours: 2)),
                   onTap: _busy
                       ? null
@@ -2535,12 +2571,12 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
                           ),
                 ),
                 _MuteChip(
-                  label: 'Tot vanavond',
+                  label: tr(context, 'Tot vanavond'),
                   selected: _isTonight(until),
                   onTap: _busy ? null : () => _setUntil(_tonight()),
                 ),
                 _MuteChip(
-                  label: 'Tot ik aanzet',
+                  label: tr(context, 'Tot ik aanzet'),
                   selected: until != null && until.year >= 2090,
                   onTap: _busy
                       ? null
@@ -2567,17 +2603,22 @@ class _DoorbellMuteSectionState extends ConsumerState<_DoorbellMuteSection> {
   }
 }
 
-String _doorbellUntilLabel(DateTime? until) {
-  if (until == null) return 'Stil';
-  if (until.year >= 2090) return 'Stil tot je hem weer aanzet';
+String _doorbellUntilLabel(BuildContext context, DateTime? until) {
+  if (until == null) return tr(context, 'Stil');
+  if (until.year >= 2090) {
+    return tr(context, 'Stil tot je hem weer aanzet');
+  }
   final local = until.toLocal();
   final now = DateTime.now();
   final sameDay = local.year == now.year &&
       local.month == now.month &&
       local.day == now.day;
   final time = DateFormat('HH:mm').format(local);
-  if (sameDay) return 'Stil tot $time';
-  return 'Stil tot ${DateFormat('d MMM HH:mm').format(local)}';
+  if (sameDay) {
+    return tr(context, 'Stil tot {time}').replaceAll('{time}', time);
+  }
+  return tr(context, 'Stil tot {when}')
+      .replaceAll('{when}', DateFormat('d MMM HH:mm').format(local));
 }
 
 class _MuteChip extends StatelessWidget {

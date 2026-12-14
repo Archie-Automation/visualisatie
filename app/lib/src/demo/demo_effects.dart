@@ -235,13 +235,13 @@ bool _stepShade(
 }
 
 const _presets = <MediaPreset>[
-  MediaPreset(id: 'npo2', name: 'NPO Radio 2'),
+  MediaPreset(id: 'bbc2', name: 'BBC Radio 2'),
   MediaPreset(id: 'jazz', name: 'Jazz FM'),
   MediaPreset(id: 'focus', name: 'Focus'),
 ];
 
 const _tracks = <String, (String, String)>{
-  'npo2': ('Ochtendshow', 'NPO Radio 2'),
+  'bbc2': ('Breakfast Show', 'BBC Radio 2'),
   'jazz': ('Blue in Green', 'Miles Davis'),
   'focus': ('Weightless', 'Marconi Union'),
 };
@@ -262,10 +262,10 @@ void _seedMedia(Ref ref) {
 MediaState _player(
   String id, {
   required bool playing,
-  String preset = 'npo2',
+  String preset = 'bbc2',
   int volume = 18,
 }) {
-  final track = _tracks[preset] ?? _tracks['npo2']!;
+  final track = _tracks[preset] ?? _tracks['bbc2']!;
   return MediaState(
     deviceId: id,
     brand: MediaBrand.sonos,
@@ -294,7 +294,7 @@ MediaState _nextMedia(MediaState current, Map<String, dynamic> command) {
     case 'media.transport':
       final action = command['action'];
       if (action == 'play') {
-        return _withPreset(current, current.currentUri ?? 'npo2', playing: true);
+        return _withPreset(current, current.currentUri ?? 'bbc2', playing: true);
       }
       if (action == 'pause') {
         return _copy(current, transport: MediaTransport.paused);
@@ -319,7 +319,7 @@ MediaState _nextMedia(MediaState current, Map<String, dynamic> command) {
       final preset = (command['presetId'] as String?)?.trim();
       return _withPreset(
         current,
-        preset == null || preset.isEmpty ? 'npo2' : preset,
+        preset == null || preset.isEmpty ? 'bbc2' : preset,
         playing: true,
       );
     default:
@@ -335,7 +335,7 @@ String _stepPreset(String? current, int delta) {
 }
 
 MediaState _withPreset(MediaState current, String preset, {required bool playing}) {
-  final track = _tracks[preset] ?? _tracks['npo2']!;
+  final track = _tracks[preset] ?? _tracks['bbc2']!;
   return _copy(
     current,
     transport: playing ? MediaTransport.playing : current.transport,

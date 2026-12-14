@@ -366,7 +366,7 @@ class _ScheduleEditorSheetState
           backgroundColor: LuxeColors.danger,
           behavior: SnackBarBehavior.floating,
           shape: const StadiumBorder(),
-          content: Text(_lockHint(pane)),
+          content: Text(tr(context, _lockHint(pane))),
         ),
       );
       return;
@@ -465,7 +465,7 @@ class _ScheduleEditorSheetState
           backgroundColor: LuxeColors.danger,
           behavior: SnackBarBehavior.floating,
           shape: const StadiumBorder(),
-          content: Text(err),
+          content: Text(tr(context, err)),
         ),
       );
       return;
@@ -499,7 +499,7 @@ class _ScheduleEditorSheetState
           behavior: SnackBarBehavior.floating,
           shape: const StadiumBorder(),
           content: Text(
-            'Vul naam, wanneer en actie in.',
+            tr(context, 'Vul naam, wanneer en actie in.'),
           ),
         ),
       );
@@ -586,7 +586,7 @@ class _ScheduleEditorSheetState
     final overviewTitle =
         (name != null && name.isNotEmpty) ? name : 'Tijdschema';
     final locked = _themeLocked;
-    final (title, infoTitle, infoBody) = switch (_pane) {
+    final (titleRaw, infoTitleRaw, infoBodyRaw) = switch (_pane) {
       _EditPane.overview => (
           overviewTitle,
           'Tijdschema',
@@ -625,6 +625,13 @@ class _ScheduleEditorSheetState
               'Je kunt ze combineren, bijvoorbeeld eerst een overkoepelende scene en daarna een kamer-scene.',
         ),
     };
+    final title = (_pane == _EditPane.overview &&
+            name != null &&
+            name.isNotEmpty)
+        ? titleRaw
+        : tr(context, titleRaw);
+    final infoTitle = tr(context, infoTitleRaw);
+    final infoBody = tr(context, infoBodyRaw);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
       child: SizedBox(
@@ -798,12 +805,14 @@ class _ScheduleEditorSheetState
           const SizedBox(height: 18),
           _SubBlock(
             title: context.l10n.scheduleLimit,
-            infoTitle: 'Begrenzing',
-            infoBody:
-                'Optioneel. Voer alleen uit binnen een tijdvenster. '
-                'Bijvoorbeeld: bij zonsondergang, maar niet voor 18:00.\n\n'
-                'Niet voor: later als de zon eerder is.\n'
-                'Niet na: overslaan als de zon later is.',
+            infoTitle: tr(context, 'Begrenzing'),
+            infoBody: tr(
+              context,
+              'Optioneel. Voer alleen uit binnen een tijdvenster. '
+              'Bijvoorbeeld: bij zonsondergang, maar niet voor 18:00.\n\n'
+              'Niet voor: later als de zon eerder is.\n'
+              'Niet na: overslaan als de zon later is.',
+            ),
             child: Column(
               children: [
                 _GuardRow(
@@ -831,8 +840,8 @@ class _ScheduleEditorSheetState
         LuxeSwitchRow(
           title: context.l10n.scheduleAdvanced,
           subtitle: _showAdvanced
-              ? 'Extra: inhalen bij aanzetten (o.a. via logica).'
-              : 'Uit — gewoon tijdschema: start → actie.',
+              ? tr(context, 'Extra: inhalen bij aanzetten (o.a. via logica).')
+              : tr(context, 'Uit — gewoon tijdschema: start → actie.'),
           value: _showAdvanced,
           onChanged: (v) => setState(() {
             _showAdvanced = v;
@@ -846,22 +855,24 @@ class _ScheduleEditorSheetState
           const SizedBox(height: 18),
           _SubBlock(
             title: context.l10n.scheduleActiveWindow,
-            infoTitle: 'Actief venster',
-            infoBody:
-                'Voor programma\'s die je via logica aanzet (bijv. alleen '
-                'als het alarm aan staat).\n\n'
-                'Zet “Inhalen bij aanzetten” aan en kies wanneer het venster '
-                'eindigt (kloktijd of zon). Als je het schema aanzet terwijl '
-                'je al in het venster zit (bijv. alarm na zonsondergang), '
-                'draait de actie meteen.',
+            infoTitle: tr(context, 'Actief venster'),
+            infoBody: tr(
+              context,
+              'Voor programma\'s die je via logica aanzet (bijv. alleen '
+              'als het alarm aan staat).\n\n'
+              'Zet “Inhalen bij aanzetten” aan en kies wanneer het venster '
+              'eindigt (kloktijd of zon). Als je het schema aanzet terwijl '
+              'je al in het venster zit (bijv. alarm na zonsondergang), '
+              'draait de actie meteen.',
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LuxeSwitchRow(
                   title: context.l10n.scheduleCatchUp,
                   subtitle: d.catchUpOnEnable
-                      ? 'Meteen uitvoeren als nu tussen start en einde zit.'
-                      : 'Uit — alleen op het startmoment.',
+                      ? tr(context, 'Meteen uitvoeren als nu tussen start en einde zit.')
+                      : tr(context, 'Uit — alleen op het startmoment.'),
                   value: d.catchUpOnEnable,
                   onChanged: (v) => setState(() {
                     d.catchUpOnEnable = v;
@@ -894,7 +905,7 @@ class _ScheduleEditorSheetState
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       children: [
         Text(
-          'Alleen uitvoeren als deze apparaatstand klopt. Leeg = altijd.',
+          tr(context, 'Alleen uitvoeren als deze apparaatstand klopt. Leeg = altijd.'),
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 14),
@@ -923,8 +934,8 @@ class _ScheduleEditorSheetState
             ),
             child: Text(
               _selectedId == kThemeLightOnId
-                  ? 'Weergave → licht thema'
-                  : 'Weergave → donker thema',
+                  ? tr(context, 'Weergave → licht thema')
+                  : tr(context, 'Weergave → donker thema'),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           )
@@ -953,11 +964,11 @@ class _ScheduleEditorSheetState
 
   String _nameSummary(_Draft d) {
     final n = d.name.trim();
-    return n.isEmpty ? 'Geen naam' : n;
+    return n.isEmpty ? tr(context, 'Geen naam') : n;
   }
 
   String _whenSummary(_Draft d) {
-    final days = _daysSummary(d.days);
+    final days = _daysSummary(context, d.days);
     if (d.kind == _TriggerKind.time) {
       return '${_hhmm(d.time)}  ·  $days';
     }
@@ -967,36 +978,39 @@ class _ScheduleEditorSheetState
         : off > 0
             ? ' +${off}m'
             : ' ${off}m';
-    return '${d.astroEvent.label}$offStr  ·  $days';
+    return '${tr(context, d.astroEvent.label)}$offStr  ·  $days';
   }
 
   String _conditionSummary(_Draft d) {
     final n = d.conditionEntries.length;
-    if (n == 0) return 'Geen (altijd)';
-    if (n == 1) return '1 voorwaarde';
-    return '$n voorwaarden';
+    if (n == 0) return tr(context, 'Geen (altijd)');
+    if (n == 1) return tr(context, '1 voorwaarde');
+    return tr(context, '{n} voorwaarden').replaceAll('{n}', '$n');
   }
 
   String _actionSummary(_Draft d, {required bool locked}) {
     if (locked) {
       return _selectedId == kThemeLightOnId
-          ? 'Weergave: licht'
-          : 'Weergave: donker';
+          ? tr(context, 'Weergave: licht')
+          : tr(context, 'Weergave: donker');
     }
     if (d.actionKind == _ActionKind.scene) {
       final steps = [
         for (final s in d.sceneSteps)
           if (s.sceneId.isNotEmpty) s,
       ];
-      if (steps.isEmpty) return 'Geen scene';
+      if (steps.isEmpty) return tr(context, 'Geen scene');
       if (steps.length == 1) {
         return _sceneSummary(widget.config, steps.first.sceneId);
       }
-      return '${steps.length} scenes';
+      return tr(context, '{n} scenes')
+          .replaceAll('{n}', '${steps.length}');
     }
     final n = d.entries.length;
-    if (n == 0) return 'Geen apparaten';
-    return n == 1 ? '1 apparaat' : '$n apparaten';
+    if (n == 0) return tr(context, 'Geen apparaten');
+    return n == 1
+        ? tr(context, '1 apparaat')
+        : tr(context, '{n} apparaten').replaceAll('{n}', '$n');
   }
 
   Widget _footer() {
@@ -1263,7 +1277,7 @@ class _NameFieldState extends State<_NameField> {
       controller: _ctl,
       autofocus: widget.autofocus,
       textCapitalization: TextCapitalization.sentences,
-      decoration: _boxDecoration(hint: 'Naam tijdschema').copyWith(
+      decoration: _boxDecoration(hint: tr(context, 'Naam tijdschema')).copyWith(
         hintStyle: TextStyle(
           color: LuxeColors.inkSoft.withValues(alpha: 0.45),
           fontWeight: FontWeight.w400,
@@ -1550,7 +1564,15 @@ class _WeekdayRow extends StatelessWidget {
   final VoidCallback onTouch;
   @override
   Widget build(BuildContext context) {
-    const names = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+    final names = [
+      tr(context, 'Ma'),
+      tr(context, 'Di'),
+      tr(context, 'Wo'),
+      tr(context, 'Do'),
+      tr(context, 'Vr'),
+      tr(context, 'Za'),
+      tr(context, 'Zo'),
+    ];
     return Row(
           children: [
             for (int i = 0; i < 7; i++)
@@ -1655,15 +1677,24 @@ class _GuardRow extends StatelessWidget {
               onChanged(const AstroGuard(event: AstroEvent.sunset));
             }
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'time', child: Text('Vaste tijd')),
-            PopupMenuItem(value: 'sunrise', child: Text('Zonsopkomst')),
-            PopupMenuItem(value: 'sunset', child: Text('Zonsondergang')),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'time',
+              child: Text(tr(context, 'Vaste tijd')),
+            ),
+            PopupMenuItem(
+              value: 'sunrise',
+              child: Text(tr(context, 'Zonsopkomst')),
+            ),
+            PopupMenuItem(
+              value: 'sunset',
+              child: Text(tr(context, 'Zonsondergang')),
+            ),
           ],
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text(
-              'Tik om toe te voegen',
+              tr(context, 'Tik om toe te voegen'),
               style:
                   Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: LuxeColors.brassDeep,
@@ -1733,16 +1764,16 @@ class _ActionKindSelector extends StatelessWidget {
       child: SegmentedButton<_ActionKind>(
         showSelectedIcon: false,
         expandedInsets: EdgeInsets.zero,
-        segments: const [
+        segments: [
           ButtonSegment(
             value: _ActionKind.scene,
-            icon: Icon(Icons.auto_awesome, size: 16),
-            label: Text('Scene'),
+            icon: const Icon(Icons.auto_awesome, size: 16),
+            label: Text(tr(context, 'Scene')),
           ),
           ButtonSegment(
             value: _ActionKind.devices,
-            icon: Icon(Icons.lightbulb_outline, size: 16),
-            label: Text('Apparaten'),
+            icon: const Icon(Icons.lightbulb_outline, size: 16),
+            label: Text(tr(context, 'Apparaten')),
           ),
         ],
         selected: {value},
@@ -1845,7 +1876,12 @@ class _SceneSequenceEditor extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => _addScenes(context),
               icon: const Icon(Icons.add_rounded),
-              label: Text(steps.isEmpty ? 'Scenes kiezen' : 'Scene toevoegen'),
+              label: Text(
+                tr(
+                  context,
+                  steps.isEmpty ? 'Scenes kiezen' : 'Scene toevoegen',
+                ),
+              ),
               style: FilledButton.styleFrom(
                 backgroundColor: LuxeColors.ink,
                 foregroundColor: LuxeColors.onInk,
@@ -1855,7 +1891,7 @@ class _SceneSequenceEditor extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: steps.isEmpty ? null : _addWait,
               icon: const Icon(Icons.timer_outlined),
-              label: const Text('Wachttijd'),
+              label: Text(tr(context, 'Wachttijd')),
               style: OutlinedButton.styleFrom(
                 shape: const StadiumBorder(),
               ),
@@ -2227,19 +2263,26 @@ class _DevicesActionEditorState
             ),
             SizedBox(height: 6),
             Text(
-              widget.conditionMode
-                  ? 'Koppel een apparaatstand die waar moet zijn als het schema vuurt.'
-                  : 'Kies de apparaten die dit schema moet aansturen en zet ze op '
-                      'de gewenste stand.',
+              tr(
+                context,
+                widget.conditionMode
+                    ? 'Koppel een apparaatstand die waar moet zijn als het schema vuurt.'
+                    : 'Kies de apparaten die dit schema moet aansturen en zet ze op de gewenste stand.',
+              ),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: _pick,
               icon: const Icon(Icons.add_rounded),
-              label: Text(widget.conditionMode
-                  ? 'Apparaat kiezen'
-                  : 'Apparaten kiezen'),
+              label: Text(
+                tr(
+                  context,
+                  widget.conditionMode
+                      ? 'Apparaat kiezen'
+                      : 'Apparaten kiezen',
+                ),
+              ),
               style: FilledButton.styleFrom(
                 backgroundColor: LuxeColors.ink,
                 foregroundColor: LuxeColors.onInk,
@@ -2276,9 +2319,14 @@ class _DevicesActionEditorState
         OutlinedButton.icon(
           onPressed: _pick,
           icon: const Icon(Icons.add_rounded),
-          label: Text(widget.conditionMode
-              ? 'Apparaat toevoegen'
-              : 'Apparaten toevoegen'),
+          label: Text(
+            tr(
+              context,
+              widget.conditionMode
+                  ? 'Apparaat toevoegen'
+                  : 'Apparaten toevoegen',
+            ),
+          ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(44),
             shape: const StadiumBorder(),
@@ -2368,15 +2416,23 @@ String _offsetLabel(int offsetMin) {
   return off > 0 ? '+$off min' : '$off min';
 }
 
-String _daysSummary(List<bool> m) {
-  if (m.every((x) => x)) return 'elke dag';
+String _daysSummary(BuildContext context, List<bool> m) {
+  if (m.every((x) => x)) return tr(context, 'elke dag');
   if (m.length >= 7 && !m[5] && !m[6] && m.take(5).every((x) => x)) {
-    return 'doordeweeks';
+    return tr(context, 'doordeweeks');
   }
   if (m.length >= 7 && m[5] && m[6] && m.take(5).every((x) => !x)) {
-    return 'weekend';
+    return tr(context, 'weekend');
   }
-  const names = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+  final names = [
+    tr(context, 'Ma'),
+    tr(context, 'Di'),
+    tr(context, 'Wo'),
+    tr(context, 'Do'),
+    tr(context, 'Vr'),
+    tr(context, 'Za'),
+    tr(context, 'Zo'),
+  ];
   return [
     for (int i = 0; i < 7 && i < m.length; i++)
       if (m[i]) names[i],
