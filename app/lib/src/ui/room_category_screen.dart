@@ -191,10 +191,13 @@ class _CategoryBody extends ConsumerWidget {
     );
     // Use the proper title casing: for fixed categories use labelTitle,
     // for universal segments the name is already set as the device name.
-    final titleText = segment.category?.labelTitle ??
-        (segment.devices.firstOrNull?.name != null
-            ? tr(context, segment.devices.first.name)
-            : tr(context, segment.labelUpper));
+    final titleText = tr(
+      context,
+      segment.category?.labelTitle ??
+          (segment.devices.firstOrNull?.name != null
+              ? segment.devices.first.name
+              : segment.labelUpper),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -206,8 +209,8 @@ class _CategoryBody extends ConsumerWidget {
             subtitleFontSize: context.isPhone ? 13 : 15,
             trailing: IconButton(
               tooltip: isCatFav
-                  ? 'Verwijder deze groep uit favorieten'
-                  : 'Zet deze functiegroep op het dashboard',
+                  ? tr(context, 'Verwijder deze groep uit favorieten')
+                  : tr(context, 'Zet deze functiegroep op het dashboard'),
               onPressed: () async {
                 final was = isCatFav;
                 await toggleUserFavoriteCategory(

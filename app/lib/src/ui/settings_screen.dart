@@ -1767,9 +1767,9 @@ class _ScheduleRow extends StatelessWidget {
     final s = schedule;
     final cond = s.conditions.isEmpty
         ? ''
-        : ' · ${s.conditions.length} voorwaarde${s.conditions.length == 1 ? '' : 'n'}';
+        : ' · ${s.conditions.length} ${tr(context, s.conditions.length == 1 ? 'voorwaarde' : 'voorwaarden')}';
     final meta =
-        '${describeTrigger(s.trigger)} · ${describeAction(s.action, config)}$cond';
+        '${describeTrigger(context, s.trigger)} · ${describeAction(context, s.action, config)}$cond';
     return InkWell(
       onTap: canEdit ? onEdit : null,
       child: Padding(
@@ -1787,7 +1787,7 @@ class _ScheduleRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.name,
+                    tr(context, s.name),
                     style: Theme.of(context).textTheme.bodyLarge,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1839,16 +1839,23 @@ IconData _triggerIcon(ScheduleTrigger t) => switch (t) {
       AstroTrigger(event: AstroEvent.sunset) => Icons.nightlight_round,
     };
 
-const _kWeekdayShort = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+const _kWeekdayShortNl = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+const _kWeekdayShortEn = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
-String describeTrigger(ScheduleTrigger t) {
+String describeTrigger(BuildContext context, ScheduleTrigger t) {
+  final en = Localizations.localeOf(context).languageCode == 'en';
+  final weekday = en ? _kWeekdayShortEn : _kWeekdayShortNl;
   String days(WeekdayMask m) {
-    if (m.every((x) => x)) return 'elke dag';
-    if (!m[5] && !m[6] && m.take(5).every((x) => x)) return 'doordeweeks';
-    if (m[5] && m[6] && m.take(5).every((x) => !x)) return 'weekend';
+    if (m.every((x) => x)) return tr(context, 'elke dag');
+    if (!m[5] && !m[6] && m.take(5).every((x) => x)) {
+      return tr(context, 'doordeweeks');
+    }
+    if (m[5] && m[6] && m.take(5).every((x) => !x)) {
+      return tr(context, 'weekend');
+    }
     return [
       for (int i = 0; i < 7; i++)
-        if (m[i]) _kWeekdayShort[i],
+        if (m[i]) weekday[i],
     ].join(', ');
   }
 
@@ -1862,37 +1869,43 @@ String describeTrigger(ScheduleTrigger t) {
       : off > 0
           ? ' +${off}m'
           : ' ${off}m';
-  return '${t.event.label}$offStr  ·  ${days(t.days)}';
+  return '${tr(context, t.event.label)}$offStr  ·  ${days(t.days)}';
 }
 
-String describeAction(ScheduleAction a, HouseConfig cfg) {
+String describeAction(
+  BuildContext context,
+  ScheduleAction a,
+  HouseConfig cfg,
+) {
   if (a is ScheduleThemeAction) {
-    return a.toLight ? 'Weergave: licht' : 'Weergave: donker';
+    return tr(context, a.toLight ? 'Weergave: licht' : 'Weergave: donker');
   }
   if (a is ScheduleSceneAction) {
     final steps = a.effectiveSteps;
-    if (steps.isEmpty) return 'Geen scene';
+    if (steps.isEmpty) return tr(context, 'Geen scene');
     if (steps.length == 1) {
-      return 'Scene: ${_sceneName(cfg, steps.first.sceneId)}';
+      return '${tr(context, 'Scene')}: ${_sceneName(context, cfg, steps.first.sceneId)}';
     }
-    return '${steps.length} scenes';
+    return tr(context, '{n} scenes').replaceAll('{n}', '${steps.length}');
   }
   a as ScheduleActionsAction;
-  return '${a.actions.length} apparaten';
+  return tr(context, '{n} apparaten').replaceAll('{n}', '${a.actions.length}');
 }
 
-String _sceneName(HouseConfig cfg, String id) {
+String _sceneName(BuildContext context, HouseConfig cfg, String id) {
   for (final s in cfg.scenes) {
-    if (s.id == id) return s.name;
+    if (s.id == id) return tr(context, s.name);
   }
   for (final f in cfg.floors) {
     for (final r in f.rooms) {
       for (final s in r.scenes) {
-        if (s.id == id) return '${s.name}  (${r.name})';
+        if (s.id == id) {
+          return '${tr(context, s.name)}  (${tr(context, r.name)})';
+        }
       }
     }
   }
-  return '(verwijderd)';
+  return tr(context, '(verwijderd)');
 }
 
 class _ThemeModeButton extends StatelessWidget {

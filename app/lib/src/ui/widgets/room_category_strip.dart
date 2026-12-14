@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../room_control_category.dart';
 import '../../theme.dart';
+import '../../tr.dart';
 import '../app_nav.dart';
 import '../responsive.dart';
 import 'device_tile_shell.dart';
@@ -121,7 +122,13 @@ class _SegmentChipState extends State<_SegmentChip> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.bottomLeft,
                     child: Text(
-                      widget.segment.labelUpper,
+                      tr(
+                        context,
+                        widget.segment.category?.labelTitle ??
+                            (widget.segment.devices.isNotEmpty
+                                ? widget.segment.devices.first.name
+                                : widget.segment.labelUpper),
+                      ).toUpperCase(),
                       maxLines: 1,
                       softWrap: false,
                       style: TextStyle(

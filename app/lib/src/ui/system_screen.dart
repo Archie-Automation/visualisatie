@@ -661,10 +661,13 @@ class _FavoriteShortcutRow extends StatelessWidget {
     final path = slug == null
         ? '/floor/${floor.id}/room/${room.id}'
         : '/floor/${floor.id}/room/${room.id}/category/$slug';
-    final title = category?.labelTitle ??
-        (deviceSegment?.devices.firstOrNull?.name != null
-            ? tr(context, deviceSegment!.devices.first.name)
-            : tr(context, room.name));
+    final title = tr(
+      context,
+      category?.labelTitle ??
+          (deviceSegment?.devices.firstOrNull?.name != null
+              ? deviceSegment!.devices.first.name
+              : room.name),
+    );
     final subtitle = slug == null
         ? '${tr(context, floor.name)} · ${tr(context, 'kamer')}'
         : '${tr(context, room.name)} · ${tr(context, floor.name)}';
