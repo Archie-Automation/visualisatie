@@ -58,6 +58,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
   bool _connected = false;
   Timer? _connectTimeout;
   Timer? _iceWatchdog;
+  Timer? _firstFrameTimeout;
   bool _failedNotified = false;
   int _attempt = 0;
   bool _rendererReady = false;
@@ -111,7 +112,11 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
       final waited = DateTime.now().difference(
         _firstPlausibleAt ?? DateTime.now(),
       );
-      if (waited >= const Duration(seconds: 3)) return;
+      // Geen bruikbare texture → HLS-fallback i.p.v. stil op de poster blijven.
+      if (waited >= const Duration(seconds: 3)) {
+        _notifyFailed('geen videobeeld', allowRetry: false);
+        return;
+      }
       _stableTimer = Timer(
         const Duration(milliseconds: 50),
         () => _commitStable(token, w, h, rot),
@@ -126,8 +131,17 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     _frozenW = dw;
     _frozenH = dh;
     _videoSized = true;
+    _firstFrameTimeout?.cancel();
     widget.onIntrinsicAspect?.call(aspect);
     setState(() {});
+  }
+
+  void _armFirstFrameTimeout() {
+    _firstFrameTimeout?.cancel();
+    _firstFrameTimeout = Timer(const Duration(seconds: 6), () {
+      if (!mounted || _videoSized || _failedNotified) return;
+      _notifyFailed('geen videobeeld', allowRetry: false);
+    });
   }
 
   @override
@@ -159,8 +173,9 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     await _start();
   }
 
-  void _notifyFailed(String message) {
-    if (_attempt + 1 < widget.maxAttempts) {
+  void _notifyFailed(String message, {bool allowRetry = true}) {
+    // Track binnen, maar geen pixels: meteen HLS, geen WebRTC-retries.
+    if (allowRetry && _attempt + 1 < widget.maxAttempts) {
       _attempt++;
       Future<void>.delayed(_retryDelay, () {
         if (mounted) _restart();
@@ -171,6 +186,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
     _failedNotified = true;
     _connectTimeout?.cancel();
     _iceWatchdog?.cancel();
+    _firstFrameTimeout?.cancel();
     if (!mounted) return;
     setState(() => _error = message);
     widget.onFailed?.call();
@@ -223,6 +239,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
           _connectTimeout?.cancel();
           setState(() => _connected = true);
           widget.onConnected?.call();
+          _armFirstFrameTimeout();
           _scheduleStable();
         }
       };
@@ -275,6 +292,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
   Future<void> _teardown() async {
     _connectTimeout?.cancel();
     _iceWatchdog?.cancel();
+    _firstFrameTimeout?.cancel();
     final pc = _pc;
     _pc = null;
     try {
@@ -292,6 +310,7 @@ class _WebRTCCameraPlayerState extends ConsumerState<WebRTCCameraPlayer> {
   void dispose() {
     _connectTimeout?.cancel();
     _iceWatchdog?.cancel();
+    _firstFrameTimeout?.cancel();
     _stableTimer?.cancel();
     _renderer.onResize = null;
     _renderer.onFirstFrameRendered = null;

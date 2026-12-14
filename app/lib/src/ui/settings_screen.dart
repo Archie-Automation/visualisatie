@@ -2087,8 +2087,6 @@ class _LanguagePicker extends ConsumerWidget {
           _SettingsSectionTitle(
             icon: Icons.translate_outlined,
             title: l10n.settingsLanguageTitle.toUpperCase(),
-            infoTitle: l10n.settingsLanguageTitle,
-            infoBody: l10n.settingsLanguageInfo,
           ),
           const SizedBox(height: 10),
           Row(
@@ -2837,8 +2835,8 @@ class _SettingsSectionTitle extends StatelessWidget {
   const _SettingsSectionTitle({
     required this.icon,
     required this.title,
-    required this.infoTitle,
-    required this.infoBody,
+    this.infoTitle,
+    this.infoBody,
     this.subtitle,
     this.trailing,
   });
@@ -2846,12 +2844,16 @@ class _SettingsSectionTitle extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
-  final String infoTitle;
-  final String infoBody;
+  final String? infoTitle;
+  final String? infoBody;
   final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
+    final hasInfo = infoTitle != null &&
+        infoBody != null &&
+        infoTitle!.trim().isNotEmpty &&
+        infoBody!.trim().isNotEmpty;
     return Row(
       children: [
         Icon(icon, color: LuxeColors.ink, size: 20),
@@ -2870,8 +2872,10 @@ class _SettingsSectionTitle extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  LuxeInfoIconButton(title: infoTitle, body: infoBody),
+                  if (hasInfo) ...[
+                    const SizedBox(width: 4),
+                    LuxeInfoIconButton(title: infoTitle!, body: infoBody!),
+                  ],
                 ],
               ),
               if (subtitle != null) ...[
