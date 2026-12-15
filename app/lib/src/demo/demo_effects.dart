@@ -235,15 +235,30 @@ bool _stepShade(
 }
 
 const _presets = <MediaPreset>[
-  MediaPreset(id: 'bbc2', name: 'BBC Radio 2'),
-  MediaPreset(id: 'jazz', name: 'Jazz FM'),
-  MediaPreset(id: 'focus', name: 'Focus'),
+  MediaPreset(
+    id: 'bbc2',
+    name: 'BBC Radio 2',
+    image: 'assets/images/demo_art_bbc2.jpg',
+    uri: 'bbc2',
+  ),
+  MediaPreset(
+    id: 'jazz',
+    name: 'Jazz FM',
+    image: 'assets/images/demo_art_jazz.jpg',
+    uri: 'jazz',
+  ),
+  MediaPreset(
+    id: 'focus',
+    name: 'Focus',
+    image: 'assets/images/demo_art_focus.jpg',
+    uri: 'focus',
+  ),
 ];
 
-const _tracks = <String, (String, String)>{
-  'bbc2': ('Breakfast Show', 'BBC Radio 2'),
-  'jazz': ('Blue in Green', 'Miles Davis'),
-  'focus': ('Weightless', 'Marconi Union'),
+const _tracks = <String, (String, String, String)>{
+  'bbc2': ('Breakfast Show', 'BBC Radio 2', 'assets/images/demo_art_bbc2.jpg'),
+  'jazz': ('Blue in Green', 'Miles Davis', 'assets/images/demo_art_jazz.jpg'),
+  'focus': ('Weightless', 'Marconi Union', 'assets/images/demo_art_focus.jpg'),
 };
 
 void _seedMedia(Ref ref) {
@@ -273,6 +288,7 @@ MediaState _player(
     transport: playing ? MediaTransport.playing : MediaTransport.stopped,
     title: playing ? track.$1 : null,
     artist: playing ? track.$2 : null,
+    albumArt: playing ? track.$3 : null,
     source: playing ? track.$2 : null,
     volume: volume,
     muted: false,
@@ -341,6 +357,7 @@ MediaState _withPreset(MediaState current, String preset, {required bool playing
     transport: playing ? MediaTransport.playing : current.transport,
     title: track.$1,
     artist: track.$2,
+    albumArt: track.$3,
     source: track.$2,
     currentUri: preset,
   );
@@ -353,6 +370,7 @@ MediaState _copy(
   bool? muted,
   String? title,
   String? artist,
+  String? albumArt,
   String? source,
   String? currentUri,
   bool clearMeta = false,
@@ -364,6 +382,7 @@ MediaState _copy(
     transport: transport ?? current.transport,
     title: clearMeta ? null : (title ?? current.title),
     artist: clearMeta ? null : (artist ?? current.artist),
+    albumArt: clearMeta ? null : (albumArt ?? current.albumArt),
     source: clearMeta ? null : (source ?? current.source),
     volume: volume ?? current.volume,
     muted: muted ?? current.muted,

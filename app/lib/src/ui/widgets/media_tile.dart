@@ -985,6 +985,28 @@ class _SharpNetworkArtState extends State<_SharpNetworkArt> {
   Widget build(BuildContext context) {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final px = (widget.size * math.max(dpr, 2.0)).round().clamp(64, 1024);
+    final assetPath = widget.url.startsWith('assets/')
+        ? widget.url
+        : (widget.url.startsWith('asset:')
+            ? widget.url.substring('asset:'.length)
+            : null);
+    if (assetPath != null) {
+      return ColoredBox(
+        color: const Color(0xFF141414),
+        child: Image.asset(
+          assetPath,
+          key: ValueKey(assetPath),
+          width: widget.size,
+          height: widget.size,
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          filterQuality: FilterQuality.high,
+          isAntiAlias: true,
+          cacheWidth: px,
+          errorBuilder: widget.errorBuilder,
+        ),
+      );
+    }
     final sep = widget.url.contains('?') ? '&' : '?';
     final url = _attempt == 0 ? widget.url : '${widget.url}${sep}r=$_attempt';
     return ColoredBox(

@@ -415,8 +415,8 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
         }
 
         final title = info.maybeWhen(
-          data: (i) => i.name,
-          orElse: () => 'Intercom',
+          data: (i) => tr(context, i.name),
+          orElse: () => tr(context, 'Intercom'),
         );
         return Scaffold(
           backgroundColor: Colors.transparent,

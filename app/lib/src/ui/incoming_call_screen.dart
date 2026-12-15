@@ -6,7 +6,9 @@ import '../api.dart';
 import '../camera_api.dart';
 import '../intercom/intercom_controller.dart';
 import '../intercom/intercom_sip_types.dart';
+import '../l10n_ext.dart';
 import '../theme.dart';
+import '../tr.dart';
 
 /// Volledig scherm voor inkomende SIP-intercom (en actieve gespreksknoppen).
 class IncomingCallScreen extends ConsumerStatefulWidget {
@@ -207,13 +209,13 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen> {
                     ),
                     if (canDoor)
                       _RoundAction(
-                        label: 'Deur open',
+                        label: context.l10n.intercomDoorOpen,
                         icon: Icons.lock_open_outlined,
                         color: LuxeColors.brass,
                         onTap: _openDoor,
                       ),
                     _RoundAction(
-                      label: 'Ophangen',
+                      label: tr(context, 'Ophangen'),
                       icon: Icons.call_end,
                       color: LuxeColors.danger,
                       onTap: () {
