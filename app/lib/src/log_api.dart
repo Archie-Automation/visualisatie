@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api.dart';
+import 'demo/demo_logs.dart';
 import 'demo/demo_session.dart';
+import 'demo/demo_house.dart';
 
 /// ------------------------------- Logs --------------------------------
 /// Server-side time-series of KNX group-address values, rendered as graphs.
@@ -130,7 +132,10 @@ typedef LogQuery = ({String id, int fromMs, int toMs, int maxPoints});
 final logsListProvider = FutureProvider<List<LogInfo>>((ref) async {
   final auth = ref.watch(authProvider);
   if (!auth.isAuthed) throw StateError('not authenticated');
-  if (isDemoToken(auth.token)) return const [];
+  if (isDemoToken(auth.token)) {
+    ref.watch(configProvider);
+    return demoLogsList(demoHouse.config);
+  }
   ref.watch(configProvider);
   final res = await http.get(
     Uri.parse('$apiBase/api/logs'),
@@ -150,6 +155,18 @@ final logHistoryProvider =
     FutureProvider.family<LogData, LogQuery>((ref, q) async {
   final auth = ref.watch(authProvider);
   if (!auth.isAuthed) throw StateError('not authenticated');
+  if (isDemoToken(auth.token)) {
+    final demo = demoLogHistory(
+      id: q.id,
+      fromMs: q.fromMs,
+      toMs: q.toMs,
+      maxPoints: q.maxPoints,
+    );
+    if (demo == null) {
+      throw StateError('log history fetch failed: not found');
+    }
+    return demo;
+  }
   final uri = Uri.parse(
     '$apiBase/api/logs/${Uri.encodeComponent(q.id)}/history'
     '?from=${q.fromMs}&to=${q.toMs}&maxPoints=${q.maxPoints}',

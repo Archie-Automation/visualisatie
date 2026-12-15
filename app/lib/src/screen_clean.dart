@@ -44,7 +44,7 @@ final screenCleanProvider = NotifierProvider<ScreenCleanController, int?>(
   ScreenCleanController.new,
 );
 
-/// Android: volledig scherm dat aanrakingen negeert tot [screenCleanProvider] leeg is.
+/// Volledig scherm boven de app (incl. demo/web) tot [screenCleanProvider] leeg is.
 class ScreenCleanLayer extends ConsumerWidget {
   const ScreenCleanLayer({super.key, required this.child});
 
@@ -53,49 +53,24 @@ class ScreenCleanLayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final seconds = ref.watch(screenCleanProvider);
-    // Overlay mag altijd als de timer loopt (ook demo / niet-Android).
     if (seconds == null) return child;
+    // Eén overlay in MaterialApp.builder — géén aparte Navigator-route:
+    // die botste met go_router en liet op web/demo touches door.
     return Stack(
       fit: StackFit.expand,
       children: [
         child,
+        const ModalBarrier(dismissible: false, color: Color(0xFF000000)),
         Positioned.fill(child: ScreenCleanView(seconds: seconds)),
       ],
     );
   }
 }
 
-/// Opent het schoonmaakscherm als eigen route, boven instellingen.
+/// Start de schoonmaaktimer; [ScreenCleanLayer] toont de overlay.
 void openScreenClean(BuildContext context, WidgetRef ref) {
   if (ref.read(screenCleanProvider) != null) return;
   ref.read(screenCleanProvider.notifier).start();
-  Navigator.of(context, rootNavigator: true).push(
-    PageRouteBuilder<void>(
-      opaque: true,
-      barrierDismissible: false,
-      transitionDuration: Duration.zero,
-      reverseTransitionDuration: Duration.zero,
-      pageBuilder: (_, __, ___) => const ScreenCleanPage(),
-    ),
-  );
-}
-
-class ScreenCleanPage extends ConsumerWidget {
-  const ScreenCleanPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen<int?>(screenCleanProvider, (prev, next) {
-      if (next != null || prev == null) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        final nav = Navigator.of(context);
-        if (nav.canPop()) nav.pop();
-      });
-    });
-    final seconds = ref.watch(screenCleanProvider) ?? 0;
-    return ScreenCleanView(seconds: seconds);
-  }
 }
 
 class ScreenCleanView extends StatefulWidget {
@@ -132,58 +107,67 @@ class _ScreenCleanViewState extends State<ScreenCleanView>
     final fontSize = (side * 0.42).clamp(180.0, 420.0);
     // Zelfde messing als de systeemicoontjes in het donkere thema.
     final accent = LuxePalette.dark.brass;
-    return BackButtonListener(
-      onBackButtonPressed: () async => true,
-      child: AbsorbPointer(
-        child: ColoredBox(
-          color: const Color(0xFF000000),
-          child: SizedBox.expand(
-            child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.noScaling,
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AnimatedBuilder(
-                    animation: _bubbles,
-                    builder: (context, _) => CustomPaint(
-                      painter: _SoapBubblesPainter(
-                        t: _bubbles.value,
-                        color: accent,
+    return PopScope(
+      canPop: false,
+      child: BackButtonListener(
+        onBackButtonPressed: () async => true,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) {},
+          onPointerMove: (_) {},
+          onPointerUp: (_) {},
+          child: AbsorbPointer(
+            child: ColoredBox(
+              color: const Color(0xFF000000),
+              child: SizedBox.expand(
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: TextScaler.noScaling,
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AnimatedBuilder(
+                        animation: _bubbles,
+                        builder: (context, _) => CustomPaint(
+                          painter: _SoapBubblesPainter(
+                            t: _bubbles.value,
+                            color: accent,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${widget.seconds}',
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: fontSize,
-                            fontWeight: FontWeight.w600,
-                            height: 1,
-                            decoration: TextDecoration.none,
-                          ),
+                      Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${widget.seconds}',
+                              style: TextStyle(
+                                color: accent,
+                                fontSize: fontSize,
+                                fontWeight: FontWeight.w600,
+                                height: 1,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                            const SizedBox(height: 28),
+                            Text(
+                              tr(context, 'Scherm schoonmaken'),
+                              style: TextStyle(
+                                color: accent,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w500,
+                                height: 1.2,
+                                decoration: TextDecoration.none,
+                                decorationThickness: 0,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 28),
-                        Text(
-                          tr(context, 'Scherm schoonmaken'),
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w500,
-                            height: 1.2,
-                            decoration: TextDecoration.none,
-                            decorationThickness: 0,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
