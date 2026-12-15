@@ -3764,18 +3764,22 @@ String _mvActiveStand(
   return '';
 }
 
-List<_StandItem> _mvStandButtons(String model, Map<String, dynamic> mv) {
+List<_StandItem> _mvStandButtons(
+  BuildContext context,
+  String model,
+  Map<String, dynamic> mv,
+) {
   if (model == 'mv_1contact') {
-    return const [
-      (id: 'low', label: 'Laag'),
-      (id: 'high', label: 'Hoog'),
+    return [
+      (id: 'low', label: tr(context, 'Laag')),
+      (id: 'high', label: tr(context, 'Hoog')),
     ];
   }
   if (model == 'mv_scene') {
-    return const [
-      (id: 'low', label: 'Laag'),
-      (id: 'mid', label: 'Midden'),
-      (id: 'high', label: 'Hoog'),
+    return [
+      (id: 'low', label: tr(context, 'Laag')),
+      (id: 'mid', label: tr(context, 'Midden')),
+      (id: 'high', label: tr(context, 'Hoog')),
     ];
   }
   final stands = mv['stands'] as List? ?? [];
@@ -3784,7 +3788,10 @@ List<_StandItem> _mvStandButtons(String model, Map<String, dynamic> mv) {
       if (s is Map)
         (
           id: s['id']?.toString() ?? '',
-          label: s['label']?.toString() ?? s['id']?.toString() ?? '',
+          label: tr(
+            context,
+            s['label']?.toString() ?? s['id']?.toString() ?? '',
+          ),
         ),
   ];
 }
@@ -3812,7 +3819,7 @@ class _VentStandCard extends StatelessWidget {
     final items = [
       for (final s in stands)
         DeviceControlItem(
-          label: s.label,
+          label: tr(context, s.label),
           active: activeStand == s.id || extraActiveIds.contains(s.id),
           onTap: () => onPress(s.id),
         ),
@@ -3825,7 +3832,7 @@ class _VentStandCard extends StatelessWidget {
             context: context,
             leading: const DeviceTileIconBadge(icon: Icons.air_outlined),
             content: Text(
-              name,
+              tr(context, name),
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
@@ -3836,7 +3843,7 @@ class _VentStandCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 6, top: 4),
               child: Text(
-                headerNote!,
+                tr(context, headerNote!),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: LuxeColors.brass,
                     ),
@@ -3881,7 +3888,7 @@ class FanTile extends ConsumerWidget {
       final bus = ref.watch(busProvider);
       return _VentStandCard(
         name: d.name,
-        stands: _mvStandButtons(model, mv),
+        stands: _mvStandButtons(context, model, mv),
         activeStand: _mvActiveStand(model, mv, bus.values),
         onPress: (id) => ref.read(busProvider.notifier).send({
           'kind': 'fan.press',
@@ -3940,8 +3947,8 @@ class FanTile extends ConsumerWidget {
             label: (stepLabels != null &&
                     i - 1 < stepLabels.length &&
                     stepLabels[i - 1].isNotEmpty)
-                ? stepLabels[i - 1]
-                : 'Stand $i',
+                ? tr(context, stepLabels[i - 1])
+                : tr(context, 'Stand {n}').replaceAll('{n}', '$i'),
           ),
       ];
       activeStand = '${busLevel.round().clamp(0, steps)}';
@@ -3964,9 +3971,9 @@ class FanTile extends ConsumerWidget {
       );
       activeStand = '$nearest';
     } else {
-      stands = const [
-        (id: 'off', label: 'Laag'),
-        (id: 'on', label: 'Hoog'),
+      stands = [
+        (id: 'off', label: tr(context, 'Laag')),
+        (id: 'on', label: tr(context, 'Hoog')),
       ];
       activeStand = on ? 'on' : 'off';
     }
@@ -4893,7 +4900,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
             if (hasFault)
               _WtwStatusRow(
                 item: {
-                  'label': 'Storing',
+                  'label': tr(context, 'Storing'),
                   'ga': duc['faultGa'],
                   'dpt': '1.001',
                   'icon0': 'check',
@@ -4904,7 +4911,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
             if (hasFilter)
               _WtwStatusRow(
                 item: {
-                  'label': 'Filtervervangen',
+                  'label': tr(context, 'Filtervervangen'),
                   'ga': duc['filterGa'],
                   'dpt': '1.001',
                   'icon0': 'check',
@@ -4915,9 +4922,10 @@ class _WtwTileState extends ConsumerState<WtwTile> {
             if (daysGa.isNotEmpty)
               _WtwStatusRow(
                 item: {
-                  'label': 'Filtervervangen over',
+                  'label': tr(context, 'Filtervervangen over'),
                   'ga': daysGa,
                   'dpt': '7.001',
+                  'unit': tr(context, 'dagen'),
                 },
                 bus: bus,
               ),
@@ -4934,7 +4942,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
     final logicRuns = ref.watch(wtwLogicProvider).forDevice(device.id);
     return _VentStandCard(
       name: device.name,
-      stands: _mvStandButtons(model, mv),
+      stands: _mvStandButtons(context, model, mv),
       activeStand: _mvActiveStand(model, mv, bus.values),
       extraActiveIds: [for (final r in logicRuns) r.standId],
       headerNote: logicRuns.isNotEmpty ? 'Actief' : null,
@@ -4988,7 +4996,10 @@ class _WtwTileState extends ConsumerState<WtwTile> {
         if (s is Map)
           (
             id: s['id']?.toString() ?? '',
-            label: s['label']?.toString() ?? s['id']?.toString() ?? '',
+            label: tr(
+              context,
+              s['label']?.toString() ?? s['id']?.toString() ?? '',
+            ),
           ),
     ];
 
@@ -5026,7 +5037,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6, top: 4),
               child: Text(
-                'Actief',
+                tr(context, 'Actief'),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: LuxeColors.brass,
                     ),
@@ -5089,7 +5100,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
       rows.add(
         _WtwStatusRow(
           item: {
-            'label': 'Storing',
+            'label': tr(context, 'Storing'),
             'ga': z['faultGa'],
             'dpt': '1.001',
             'icon0': 'check',
@@ -5103,7 +5114,7 @@ class _WtwTileState extends ConsumerState<WtwTile> {
       rows.add(
         _WtwStatusRow(
           item: {
-            'label': 'Filtervervangen',
+            'label': tr(context, 'Filtervervangen'),
             'ga': z['filterGa'],
             'dpt': '1.001',
             'icon0': 'check',
@@ -5117,10 +5128,10 @@ class _WtwTileState extends ConsumerState<WtwTile> {
       rows.add(
         _WtwStatusRow(
           item: {
-            'label': 'Filtervervangen over',
+            'label': tr(context, 'Filtervervangen over'),
             'ga': daysGa,
             'dpt': '7.001',
-            'unit': 'dagen',
+            'unit': tr(context, 'dagen'),
           },
           bus: bus,
         ),
@@ -5213,7 +5224,7 @@ class _WtwSetMinutesRow extends StatelessWidget {
   Widget build(BuildContext context) {
     const gap = DeviceControlBar.gap;
     return _WtwMetricRow(
-      label: 'Boost-tijd',
+      label: tr(context, 'Boost-tijd'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -5221,7 +5232,7 @@ class _WtwSetMinutesRow extends StatelessWidget {
             _WtwHoldStepButton(icon: Icons.remove, onStep: onDecrease),
             const SizedBox(width: gap),
           ],
-          _WtwValueBox(text: _wtwFormatMinutes(minutes)),
+          _WtwValueBox(text: _wtwFormatMinutes(context, minutes)),
           if (onIncrease != null) ...[
             const SizedBox(width: gap),
             _WtwHoldStepButton(icon: Icons.add, onStep: onIncrease),
@@ -5241,9 +5252,9 @@ class _WtwRemainingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final left = remaining;
     final counting = active && left != null && left.inSeconds > 0;
-    final text = !counting ? '—' : _wtwFormatClock(left!);
+    final text = !counting ? '—' : _wtwFormatClock(context, left!);
     return _WtwMetricRow(
-      label: 'Resterend',
+      label: tr(context, 'Resterend'),
       trailing: _WtwValueBox(text: text, pulse: counting, active: counting),
     );
   }
@@ -5255,8 +5266,12 @@ class _WtwLogicActiveRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _WtwMetricRow(
-      label: 'Regeling',
-      trailing: const _WtwValueBox(text: 'Actief', pulse: true, active: true),
+      label: tr(context, 'Regeling'),
+      trailing: _WtwValueBox(
+        text: tr(context, 'Actief'),
+        pulse: true,
+        active: true,
+      ),
     );
   }
 }
@@ -5471,21 +5486,31 @@ class _WtwStatusSquare extends StatelessWidget {
   }
 }
 
-String _wtwFormatMinutes(int minutes) {
-  if (minutes <= 59) return '$minutes min';
+String _wtwFormatMinutes(BuildContext context, int minutes) {
+  if (minutes <= 59) {
+    return tr(context, '{n} min').replaceAll('{n}', '$minutes');
+  }
   final h = minutes ~/ 60;
   final m = minutes % 60;
-  if (m == 0) return '$h u';
-  return '$h u ${m.toString().padLeft(2, '0')} min';
+  if (m == 0) {
+    return tr(context, '{h} u').replaceAll('{h}', '$h');
+  }
+  return tr(context, '{h} u {m} min')
+      .replaceAll('{h}', '$h')
+      .replaceAll('{m}', m.toString().padLeft(2, '0'));
 }
 
-String _wtwFormatClock(Duration d) {
+String _wtwFormatClock(BuildContext context, Duration d) {
   if (d.isNegative) d = Duration.zero;
   if (d.inMinutes >= 60) {
     final h = d.inHours;
     final m = d.inMinutes.remainder(60);
-    if (m == 0) return '$h u';
-    return '$h u ${m.toString().padLeft(2, '0')} min';
+    if (m == 0) {
+      return tr(context, '{h} u').replaceAll('{h}', '$h');
+    }
+    return tr(context, '{h} u {m} min')
+        .replaceAll('{h}', '$h')
+        .replaceAll('{m}', m.toString().padLeft(2, '0'));
   }
   final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
   return '${d.inMinutes}:$s';
@@ -5505,7 +5530,7 @@ class _WtwStatusRow extends StatelessWidget {
     final icon0Key = item['icon0'] as String?;
     final icon1Key = item['icon1'] as String?;
     final rawValue = bus.values[ga];
-    final (display, isAlert) = _formatWtwStatus(dpt, rawValue, unit);
+    final (display, isAlert) = _formatWtwStatus(context, dpt, rawValue, unit);
 
     final isBit = dpt.startsWith('1.');
     final bitActive = isBit &&
@@ -5516,7 +5541,7 @@ class _WtwStatusRow extends StatelessWidget {
     final useIconBadge = valueIconKey != null && rawValue != null;
 
     return _WtwMetricRow(
-      label: label,
+      label: tr(context, label),
       alert: isAlert,
       trailing: useIconBadge
           ? _WtwStatusSquare(
@@ -5530,12 +5555,18 @@ class _WtwStatusRow extends StatelessWidget {
     );
   }
 
-  static (String, bool) _formatWtwStatus(String dpt, dynamic raw, String unit) {
+  static (String, bool) _formatWtwStatus(
+    BuildContext context,
+    String dpt,
+    dynamic raw,
+    String unit,
+  ) {
     if (raw == null) return ('—', false);
-    final suffix = unit.isNotEmpty ? ' $unit' : '';
+    final unitLabel = unit.isEmpty ? '' : tr(context, unit);
+    final suffix = unitLabel.isNotEmpty ? ' $unitLabel' : '';
     if (dpt.startsWith('1.')) {
       final active = raw == true || raw == 1 || raw.toString() == '1';
-      return (active ? 'Actief' : 'OK', active);
+      return (active ? tr(context, 'Actief') : tr(context, 'OK'), active);
     }
     if (dpt == '7.001') {
       final n = num.tryParse(raw.toString());
@@ -5571,7 +5602,7 @@ class _ModbusDiagRow extends StatelessWidget {
       display = '—';
     } else if (dpt == 'bit') {
       final active = rawValue == true || rawValue == 1 || rawValue.toString() == '1';
-      display = active ? 'Actief' : 'OK';
+      display = active ? tr(context, 'Actief') : tr(context, 'OK');
       isAlert = active;
     } else if (dpt == 'uint16' || dpt == 'byte') {
       final n = num.tryParse(rawValue.toString());
@@ -5593,7 +5624,7 @@ class _ModbusDiagRow extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              label,
+              tr(context, label),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: isAlert ? LuxeColors.danger : null,
                   ),
