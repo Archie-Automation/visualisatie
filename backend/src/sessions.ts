@@ -67,8 +67,15 @@ interface PairCode {
   transferSessionId?: string;
 }
 
-/** Cloud gate cookie TTL (ms). */
-const GATE_GRANT_TTL_MS = 2 * 60 * 60_000;
+/**
+ * Cloud gate grant TTL (ms). De cookie mag lang meegaan: iPhone-web / PWA
+ * moet het cloudadres opnieuw kunnen openen zonder elke 2 uur een nieuwe
+ * koppellink. Intrekken = sessie afmelden (forgetGate).
+ */
+const GATE_GRANT_TTL_MS = REFRESH_DAYS * 86_400_000;
+
+/** Zelfde duur voor Set-Cookie Max-Age (seconden). */
+export const GATE_COOKIE_MAX_AGE_SEC = Math.floor(GATE_GRANT_TTL_MS / 1000);
 
 const pairCodes = new Map<string, PairCode>();
 
@@ -331,6 +338,14 @@ export function gateGrantLive(gid: string | undefined | null): boolean {
   if (!gid) return false;
   const store = load();
   const now = Date.now();
+  // Nog een actieve sessie met deze gate → cloud blijft open (iPhone PWA).
+  const bound = store.sessions.some(
+    (s) =>
+      !s.revoked &&
+      s.gateId === gid &&
+      new Date(s.expiresAt).getTime() > now
+  );
+  if (bound) return true;
   const gates = normalizeGates(store.gates);
   const hit = gates.find((g) => g.id === gid && g.exp > now);
   if (gates.length !== store.gates.length) {

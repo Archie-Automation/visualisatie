@@ -2367,14 +2367,72 @@ bool _climateIsHeating(dynamic hvacRaw, {required bool defaultHeat}) {
   return defaultHeat;
 }
 
-String _hvacSwitchNotice(HvacSwitchLockDuration lockDuration) {
-  final lockText = lockDuration.formatForDialog();
-  return lockDuration.hasLock
-      ? 'Let op: omschakelen kan niet direct ongedaan worden gemaakt. '
-          'Na omschakeling wordt de functie voor $lockText vergrendeld '
-          'om het systeem te beschermen.'
-      : 'Let op: omschakelen kan niet direct ongedaan worden gemaakt. '
-          'Het is niet efficiënt om meerdere keren per etmaal om te schakelen.';
+String _formatHvacLockForDialog(
+  BuildContext context,
+  HvacSwitchLockDuration lockDuration,
+) {
+  if (!lockDuration.hasLock) return '';
+  final hours = lockDuration.hours;
+  final minutes = lockDuration.minutes;
+  if (hours > 0 && minutes > 0) {
+    return tr(context, '{hours} uur en {minutes} minuten')
+        .replaceAll('{hours}', '$hours')
+        .replaceAll('{minutes}', '$minutes');
+  }
+  if (hours > 0) {
+    return hours == 1
+        ? tr(context, '1 uur')
+        : tr(context, '{hours} uur').replaceAll('{hours}', '$hours');
+  }
+  return minutes == 1
+      ? tr(context, '1 minuut')
+      : tr(context, '{minutes} minuten').replaceAll('{minutes}', '$minutes');
+}
+
+String _hvacSwitchNotice(
+  BuildContext context,
+  HvacSwitchLockDuration lockDuration,
+) {
+  if (lockDuration.hasLock) {
+    final lockText = _formatHvacLockForDialog(context, lockDuration);
+    return tr(
+      context,
+      'Let op: omschakelen kan niet direct ongedaan worden gemaakt. '
+          'Na omschakeling wordt de functie voor {lockText} vergrendeld '
+          'om het systeem te beschermen.',
+    ).replaceAll('{lockText}', lockText);
+  }
+  return tr(
+    context,
+    'Let op: omschakelen kan niet direct ongedaan worden gemaakt. '
+        'Het is niet efficiënt om meerdere keren per etmaal om te schakelen.',
+  );
+}
+
+String _hvacLockRemainingLabel(BuildContext context, Duration remaining) {
+  if (remaining.isNegative) return '';
+  final total = (remaining.inMicroseconds + 999999) ~/ 1000000;
+  if (total <= 0) return '';
+  final h = total ~/ 3600;
+  final secInHour = total % 3600;
+  if (h > 0) {
+    final m = secInHour ~/ 60;
+    if (m > 0) {
+      return tr(context, 'nog {h} u {m} min')
+          .replaceAll('{h}', '$h')
+          .replaceAll('{m}', '$m');
+    }
+    return h == 1
+        ? tr(context, 'nog 1 uur')
+        : tr(context, 'nog {h} uur').replaceAll('{h}', '$h');
+  }
+  if (total > 60) {
+    final m = (total + 59) ~/ 60;
+    return tr(context, 'nog {m} min').replaceAll('{m}', '$m');
+  }
+  return total == 1
+      ? tr(context, 'nog 1 sec')
+      : tr(context, 'nog {n} sec').replaceAll('{n}', '$total');
 }
 
 class ClimateTile extends ConsumerStatefulWidget {
@@ -2426,7 +2484,7 @@ class _ClimateTileState extends ConsumerState<ClimateTile> {
     final confirmed = await showHvacSwitchConfirmDialog(
       context,
       target: target,
-      notice: _hvacSwitchNotice(lockDuration),
+      notice: _hvacSwitchNotice(context, lockDuration),
     );
     if (confirmed != true || !mounted) return;
 
@@ -2633,7 +2691,7 @@ class _ClimateTileState extends ConsumerState<ClimateTile> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '${isHeating ? 'Koel' : 'Verwarm'} blokkade · ${HvacLockStore.formatRemaining(hvacLockRemaining!)}',
+                      '${tr(context, isHeating ? 'Koel blokkade' : 'Verwarm blokkade')} · ${_hvacLockRemainingLabel(context, hvacLockRemaining!)}',
                       maxLines: 1,
                       softWrap: false,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -3145,7 +3203,7 @@ class _FireplaceFlameBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          title,
+          tr(context, title),
           style: DeviceControlBar.sectionTitleStyle(context),
         ),
         SizedBox(height: DeviceControlBar.sectionTitleGap),

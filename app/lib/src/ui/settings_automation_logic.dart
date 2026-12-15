@@ -97,7 +97,8 @@ class _SettingsAutomationLogicPanelState
       final fresh = await fetchInstallerHouse(token);
       if (!mounted || gen != _saveGen) return;
       fresh['logics'] = logicsSnapshot;
-      await putInstallerHouse(token, fresh);
+      final version = await putInstallerHouse(token, fresh);
+      fresh['configVersion'] = version;
       if (!mounted || gen != _saveGen) return;
       // Keep in-memory logics if user edited during save; else take server copy.
       if (!_pendingSave) {

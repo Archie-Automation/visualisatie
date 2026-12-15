@@ -159,8 +159,9 @@ function readSessionCookie(req: Request): string | null {
 }
 
 function requestToken(req: Request): string | null {
-  const hdr = req.header("authorization");
-  if (hdr?.startsWith("Bearer ")) {
+  const raw = req.headers?.authorization;
+  const hdr = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof hdr === "string" && hdr.startsWith("Bearer ")) {
     const token = hdr.slice(7).trim();
     if (token) return token;
   }
@@ -172,12 +173,14 @@ function requestToken(req: Request): string | null {
 export function writeSessionCookie(req: Request, res: Response, token: string | null): void {
   const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0]?.trim();
   const secure = req.secure || proto === "https";
+  // Lang genoeg voor iPhone-web / PWA; JWT zelf verloopt eerder, refresh via app.
+  const maxAge = token ? 365 * 24 * 60 * 60 : 0;
   const parts = [
     `${SESSION_COOKIE}=${token ? encodeURIComponent(token) : ""}`,
     "HttpOnly",
     "SameSite=Lax",
     "Path=/",
-    `Max-Age=${token ? 24 * 60 * 60 : 0}`
+    `Max-Age=${maxAge}`
   ];
   if (secure) parts.push("Secure");
   res.append("Set-Cookie", parts.join("; "));

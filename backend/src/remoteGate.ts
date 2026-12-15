@@ -10,12 +10,19 @@
 import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { JWT_SECRET } from "./jwtSecret";
+import { peekToken } from "./auth";
 import { remoteUrl } from "./remoteAccess";
-import { gateGrantLive, gateTicketValid, rememberGate } from "./sessions";
+import {
+  GATE_COOKIE_MAX_AGE_SEC,
+  gateGrantLive,
+  gateTicketValid,
+  rememberGate,
+  sessionLive
+} from "./sessions";
 
 const COOKIE = "archie_gate";
-/** Korte TTL: ticket/cookie openen cloud toegang; daarna opnieuw via koppellink. */
-const GATE_MAX_AGE_SEC = 2 * 60 * 60;
+/** Gelijk aan sessie-refresh: iPhone-web mag niet na 2 uur op slot. */
+const GATE_MAX_AGE_SEC = GATE_COOKIE_MAX_AGE_SEC;
 
 export function normalizeIp(raw: string | undefined | null): string {
   if (!raw) return "";
@@ -88,8 +95,10 @@ export function verifyGate(secret: string, token: string, nowSec: number): boole
       exp?: unknown;
       gid?: unknown;
     };
-    if (typeof parsed.exp !== "number" || parsed.exp <= nowSec) return false;
-    return typeof parsed.gid === "string" && gateGrantLive(parsed.gid);
+    if (typeof parsed.gid !== "string") return false;
+    // Sessie-gebonden grants blijven open (iPhone PWA) via gateGrantLive.
+    void nowSec;
+    return gateGrantLive(parsed.gid);
   } catch {
     return false;
   }
@@ -189,25 +198,38 @@ function closedPage(_req: Request, res: Response): void {
 <style>body{font-family:system-ui,sans-serif;background:#f4f1ea;color:#1c1915;
 display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
 .card{max-width:26rem;padding:2rem;text-align:center}h1{font-size:1.15rem;font-weight:600;margin:0 0 .6rem}
-p{margin:0;line-height:1.45;color:#5c564c}</style></head>
+p{margin:0;line-height:1.45;color:#5c564c}p+p{margin-top:.75rem}</style></head>
 <body><div class="card"><h1>Deze pagina is niet openbaar</h1>
-<p>Open de uitnodiging die je hebt gekregen.</p></div></body></html>`);
+<p>Open de uitnodigingslink die je hebt gekregen (op iPhone: in <strong>Safari</strong>, niet in WhatsApp/Chrome).</p>
+<p>Thuis kun je ook het LAN-adres openen, inloggen, en daarna Deel → Zet op beginscherm.</p>
+</div></body></html>`);
+}
+
+function pageAllowed(req: Request): boolean {
+  if (gateCookieValid(req)) return true;
+  // Na claim staat archie_session; daarmee mag de SPA opnieuw laden
+  // zonder meteen weer een koppellink (Bearer zit niet op de eerste HTML-GET).
+  const session = peekToken(req);
+  return session != null && sessionLive(session.sid);
 }
 
 export function remoteGate(req: Request, res: Response, next: NextFunction): void {
   if (!isRemoteFacing(req)) return next();
   const path = (req.originalUrl || req.url || "/").split("?")[0] || "/";
   const cookieOk = gateCookieValid(req);
+  const allowed = pageAllowed(req);
 
   if (path.startsWith("/api")) {
     if (path === "/api/auth/login") {
-      if (!cookieOk) {
+      if (!cookieOk && !allowed) {
         res.status(403).json({ error: "remote_closed" });
         return;
       }
       return next();
     }
-    if (cookieOk || bearerPresent(req) || remoteApiAllowed(req.method, path)) return next();
+    if (allowed || bearerPresent(req) || remoteApiAllowed(req.method, path)) {
+      return next();
+    }
     res.status(404).json({ error: "not found" });
     return;
   }
@@ -221,6 +243,6 @@ export function remoteGate(req: Request, res: Response, next: NextFunction): voi
     setGateCookie(res);
     return next();
   }
-  if (cookieOk) return next();
+  if (allowed) return next();
   closedPage(req, res);
 }

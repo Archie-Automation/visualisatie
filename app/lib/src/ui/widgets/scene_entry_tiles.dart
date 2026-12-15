@@ -836,7 +836,7 @@ class _SceneFireplaceFlameBar extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'VLAMSTAND',
+                tr(context, 'VLAMSTAND'),
                 style: TextStyle(
                   color: LuxeColors.inkSoft,
                   fontSize: 11,

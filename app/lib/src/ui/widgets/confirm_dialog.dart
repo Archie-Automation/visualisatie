@@ -182,6 +182,15 @@ Future<bool?> showHvacSwitchConfirmDialog(
   required String target,
   required String notice,
 }) {
+  final targetLabel = tr(context, target);
+  final title = tr(context, 'Omschakelen naar {target}')
+      .replaceAll('{target}', targetLabel);
+  final body = tr(
+    context,
+    'Weet u zeker dat u wilt omschakelen naar {target}?\n\n{notice}',
+  )
+      .replaceAll('{target}', targetLabel)
+      .replaceAll('{notice}', notice);
   return showDialog<bool>(
     context: context,
     useRootNavigator: true,
@@ -193,11 +202,11 @@ Future<bool?> showHvacSwitchConfirmDialog(
         children: [
           _DialogHeader(
             icon: Icons.warning_amber_rounded,
-            title: 'Omschakelen naar $target',
+            title: title,
           ),
           SizedBox(height: 14),
           Text(
-            'Weet u zeker dat u wilt omschakelen naar $target?\n\n$notice',
+            body,
             style: Theme.of(ctx).textTheme.bodyMedium,
           ),
           const SizedBox(height: 22),

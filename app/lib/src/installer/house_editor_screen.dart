@@ -1010,8 +1010,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
 
       final payload = Map<String, dynamic>.from(house);
       payload['users'] = usersPayloadForSave(_users());
-      await putInstallerHouse(token, payload);
+      final version = await putInstallerHouse(token, payload);
       if (!mounted) return;
+      house['configVersion'] = version;
       clearNewUserFlags(_users());
       setState(() {});
       if (widget.useCustomerSession) {

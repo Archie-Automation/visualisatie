@@ -17,7 +17,10 @@ Future<bool> handoffWebToRemote(String? token) async {
   if (token == null || token.isEmpty || isDemoToken(token)) return false;
   if (Uri.base.queryParameters['local'] == '1') return false;
   final ua = html.window.navigator.userAgent;
-  if (!RegExp('iPhone|iPod', caseSensitive: false).hasMatch(ua)) return false;
+  // iPhone én iPad (desktop-UA op iPadOS telt soms als Mac — dan handoff skip).
+  if (!RegExp('iPhone|iPod|iPad', caseSensitive: false).hasMatch(ua)) {
+    return false;
+  }
   if (!_lanHost(Uri.base.host)) return false;
   try {
     final health = await http

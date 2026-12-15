@@ -82,6 +82,7 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
   String _message(PairStart p) =>
       'Archie Home – uitnodiging voor ${widget.label}.\n'
       'Tik op deze link (48 uur geldig, eenmalig):\n${p.qr}\n\n'
+      'iPhone: open de link in Safari (niet in WhatsApp). Daarna Deel → Zet op beginscherm.\n'
       'Of open Archie Home, kies "Ik heb een koppelcode" en typ: ${p.code}\n\n'
       'Zonder deze link is het huis van buitenaf dicht.';
 

@@ -146,7 +146,11 @@ describe("gate cookie and factory password", () => {
     rememberGate("g1");
     const token = signGate("s", now + 10, "g1");
     assert.equal(verifyGate("s", token, now), true);
+    // Cookie-exp verstreken: grant mag open blijven (iPhone PWA) tot forgetGate.
+    assert.equal(verifyGate("s", token, now + 11), true);
+    forgetGate("g1");
     assert.equal(verifyGate("s", token, now + 11), false);
+    rememberGate("g1");
     assert.equal(verifyGate("other", token, now), false);
     const flipped = `${token.slice(0, -2)}aa`;
     assert.equal(verifyGate("s", flipped, now), false);

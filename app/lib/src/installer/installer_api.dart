@@ -109,26 +109,61 @@ Future<void> factoryResetInstallerHouse(String token) async {
 }
 
 Future<int> putInstallerHouse(String token, Map<String, dynamic> house) async {
-  final res = await http.put(
-    Uri.parse('$apiBase/api/installer/house'),
-    headers: {
-      'content-type': 'application/json',
-      'authorization': 'Bearer $token',
-    },
-    body: jsonEncode(house),
-  );
-  if (res.statusCode != 200) {
-    final body =
-        res.body.isNotEmpty ? jsonDecode(res.body) as Map<String, dynamic> : {};
-    final err = body['error'] as String?;
+  // Meestal faalt dit op een stale configVersion (andere save / Gebruikers /
+  // logica heeft de teller al opgehoogd). Eén rebase+retry voorkomt
+  // "Bad state: version conflict" zonder de editor te verliezen.
+  final payload = Map<String, dynamic>.from(house);
+  for (var attempt = 0; attempt < 2; attempt++) {
+    final res = await http.put(
+      Uri.parse('$apiBase/api/installer/house'),
+      headers: {
+        'content-type': 'application/json',
+        'authorization': 'Bearer $token',
+      },
+      body: jsonEncode(payload),
+    );
+    if (res.statusCode == 200) {
+      final out = jsonDecode(res.body) as Map<String, dynamic>;
+      final version = (out['version'] as num?)?.toInt() ?? 0;
+      house['configVersion'] = version;
+      return version;
+    }
+    Map<String, dynamic> body = {};
+    if (res.body.isNotEmpty) {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map) {
+        body = decoded.map((k, v) => MapEntry(k.toString(), v));
+      }
+    }
     final issues = body['issues'];
     if (issues is List) {
       throw StateError('Validatiefout:\n${issues.join('\n')}');
     }
-    throw StateError(err ?? 'Opslaan mislukt (${res.statusCode})');
+    if (res.statusCode == 409 && attempt == 0) {
+      final serverVersion = body['version'];
+      if (serverVersion is num) {
+        payload['configVersion'] = serverVersion.toInt();
+        continue;
+      }
+    }
+    final msg = (body['message'] as String?)?.trim();
+    final err = (body['error'] as String?)?.trim();
+    if (res.statusCode == 409) {
+      throw StateError(
+        (msg != null && msg.isNotEmpty)
+            ? msg
+            : 'Huisconfig is elders gewijzigd — herlaad en probeer opnieuw.',
+      );
+    }
+    throw StateError(
+      (msg != null && msg.isNotEmpty)
+          ? msg
+          : (err != null && err.isNotEmpty)
+              ? err
+              : 'Opslaan mislukt (${res.statusCode})',
+    );
   }
-  final out = jsonDecode(res.body) as Map<String, dynamic>;
-  return (out['version'] as num?)?.toInt() ?? 0;
+  throw StateError('Opslaan mislukt');
 }
 
 /// Parse a KNX Group Address XML (ETS or Archie Groepsadressentool) on the
