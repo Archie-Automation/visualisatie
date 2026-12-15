@@ -59,7 +59,8 @@ class _PairScreenState extends ConsumerState<PairScreen> {
       _err = null;
     });
 
-    // Kandidaten: thuis eerst, dan cloud. Op web alleen de eigen origin.
+    // Kandidaten: cloud eerst (uitnodiging vanaf 4G), daarna LAN.
+    // Op web alleen de eigen origin.
     final bases = <String>[];
     if (kIsWeb && kReleaseMode) {
       bases.add(localApiBase);
@@ -68,10 +69,13 @@ class _PairScreenState extends ConsumerState<PairScreen> {
           widget.localUrl ??
           normalizeApiBase(_server.text);
       final remote = parsed.remoteUrl ?? widget.remoteUrl;
-      if (local.isNotEmpty) bases.add(normalizeApiBase(local));
       if (remote != null && remote.isNotEmpty) {
         final r = normalizeRemoteBase(remote);
-        if (r != null && !bases.contains(r)) bases.add(r);
+        if (r != null) bases.add(r);
+      }
+      if (local.isNotEmpty) {
+        final l = normalizeApiBase(local);
+        if (!bases.contains(l)) bases.add(l);
       }
     }
 

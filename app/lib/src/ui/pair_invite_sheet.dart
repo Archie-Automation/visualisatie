@@ -85,23 +85,49 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
       'Of open Archie Home, kies "Ik heb een koppelcode" en typ: ${p.code}\n\n'
       'Zonder deze link is het huis van buitenaf dicht.';
 
-  Future<void> _open(Uri uri) async {
+  Future<void> _open(Uri uri, {String? clipboardFallback}) async {
     try {
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!ok) throw StateError('geen app');
     } catch (_) {
       if (!mounted) return;
+      final text = clipboardFallback;
+      if (text != null && text.isNotEmpty) {
+        await Clipboard.setData(ClipboardData(text: text));
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.inviteOpenAppFailed)),
+        SnackBar(
+          content: Text(
+            text != null && text.isNotEmpty
+                ? '${context.l10n.inviteOpenAppFailed} ${context.l10n.inviteCopied}.'
+                : context.l10n.inviteOpenAppFailed,
+          ),
+        ),
       );
     }
   }
 
+  /// iOS: `sms:&body=`. Android/others: `sms:?body=` via [Uri] (betrouwbaarder
+  /// dan string-concat; nodig naast Android 11+ `<queries>`).
   Uri _smsUri(String body) {
-    // iOS wil `sms:&body=`, Android `sms:?body=`.
-    final sep = (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ? '&' : '?';
-    return Uri.parse('sms:${sep}body=${Uri.encodeComponent(body)}');
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      return Uri.parse('sms:&body=${Uri.encodeComponent(body)}');
+    }
+    return Uri(scheme: 'sms', queryParameters: {'body': body});
   }
+
+  Uri _mailUri(String body) => Uri(
+        scheme: 'mailto',
+        queryParameters: {
+          'subject': 'Archie Home koppelen',
+          'body': body,
+        },
+      );
+
+  Uri _whatsAppUri(String body) => Uri.parse(
+        'https://api.whatsapp.com/send?text=${Uri.encodeComponent(body)}',
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +194,8 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                           foregroundColor: LuxeColors.onInk,
                           shape: const StadiumBorder(),
                         ),
-                        onPressed: () => _open(_smsUri(_message(p))),
+                        onPressed: () =>
+                            _open(_smsUri(_message(p)), clipboardFallback: _message(p)),
                         icon: const Icon(Icons.sms_outlined, size: 18),
                         label: Text(context.l10n.inviteSms),
                       ),
@@ -178,17 +205,18 @@ class _PairInviteSheetState extends ConsumerState<_PairInviteSheet> {
                           foregroundColor: LuxeColors.onInk,
                           shape: const StadiumBorder(),
                         ),
-                        onPressed: () => _open(Uri.parse(
-                            'https://wa.me/?text=${Uri.encodeComponent(_message(p))}')),
+                        onPressed: () => _open(
+                          _whatsAppUri(_message(p)),
+                          clipboardFallback: _message(p),
+                        ),
                         icon: const Icon(Icons.chat_outlined, size: 18),
                         label: Text(context.l10n.inviteWhatsApp),
                       ),
                       OutlinedButton.icon(
-                        onPressed: () => _open(Uri(
-                          scheme: 'mailto',
-                          query: 'subject=${Uri.encodeComponent('Archie Home koppelen')}'
-                              '&body=${Uri.encodeComponent(_message(p))}',
-                        )),
+                        onPressed: () => _open(
+                          _mailUri(_message(p)),
+                          clipboardFallback: _message(p),
+                        ),
                         icon: const Icon(Icons.mail_outline, size: 18),
                         label: Text(context.l10n.inviteEmail),
                       ),
