@@ -111,8 +111,9 @@ def main() -> None:
         print(f"{folder}/ic_launcher.png ({px})")
 
     if WEB.exists():
-        make_icon(src, 192, True).save(WEB / "favicon.png", optimize=True)
-        print("web/favicon.png")
+        # Web PWA-icons (A + "Home") en splash-logo.png (A + "Archie OS")
+        # zijn aparte assets — niet overschrijven vanuit deze launcher-pipeline.
+        print("skip web/icons (Home PWA + Archie OS splash zijn handmatig)")
 
     # Adaptive background = bronhoek (hex), zodat er geen rand zichtbaar is.
     bg = sample_bg(src)
