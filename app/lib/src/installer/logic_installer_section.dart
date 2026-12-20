@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import '../tr.dart';
 import 'package:flutter/services.dart';
 
+import '../models.dart';
+import '../scene_entry.dart';
 import '../theme.dart';
 import '../ui/widgets/back_pill.dart';
 import '../ui/widgets/confirm_dialog.dart';
 import '../ui/widgets/glass_card.dart';
 import '../ui/widgets/luxe_form.dart';
+import '../ui/widgets/scene_entry_tiles.dart';
 
 /// Installer: huisbrede soft-logica (NUC). Mutates [house]['logics'] in place.
 class LogicInstallerSection extends StatefulWidget {
@@ -176,6 +179,10 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
             logics[i]['enabled'] = v;
             _touch();
           },
+          onRestart: (v) {
+            logics[i]['runOnRestart'] = v;
+            _touch();
+          },
           onDelete: () {
             logics.removeAt(i);
             _touch();
@@ -201,6 +208,7 @@ class _LogicSummaryCard extends StatelessWidget {
     required this.house,
     required this.onTap,
     required this.onToggle,
+    required this.onRestart,
     required this.onDelete,
   });
 
@@ -208,6 +216,7 @@ class _LogicSummaryCard extends StatelessWidget {
   final Map<String, dynamic> house;
   final VoidCallback onTap;
   final ValueChanged<bool> onToggle;
+  final ValueChanged<bool> onRestart;
   final VoidCallback onDelete;
 
   @override
@@ -216,7 +225,7 @@ class _LogicSummaryCard extends StatelessWidget {
     final label = ('${logic['label'] ?? ''}').trim();
     final title = label.isEmpty ? 'Naamloze logica' : label;
     final desc = describeHouseLogic(logic, house).trim();
-    final skipRestart = logic['runOnRestart'] == false;
+    final runOnRestart = logic['runOnRestart'] != false;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Opacity(
@@ -224,56 +233,68 @@ class _LogicSummaryCard extends StatelessWidget {
         child: Material(
           color: LuxeColors.surface.withValues(alpha: 0.8),
           borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: LuxeColors.lineSoft),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: LuxeColors.lineSoft),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 0, 4),
+                    child: Row(
                       children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        if (desc.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            desc,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                        if (skipRestart) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            tr(context, 'Niet bij herstart van de server'),
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: LuxeColors.inkSoft,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                              if (desc.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  desc,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall,
                                 ),
+                              ],
+                            ],
                           ),
-                        ],
+                        ),
+                        LuxeOnOffSwitch(value: enabled, onChanged: onToggle),
+                        IconButton(
+                          tooltip: 'Verwijderen',
+                          onPressed: onDelete,
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                        ),
                       ],
                     ),
                   ),
-                  LuxeOnOffSwitch(value: enabled, onChanged: onToggle),
-                  IconButton(
-                    tooltip: 'Verwijderen',
-                    onPressed: onDelete,
-                    icon: const Icon(Icons.delete_outline, size: 20),
+                ),
+                CheckboxListTile(
+                  value: runOnRestart,
+                  onChanged: (v) => onRestart(v ?? false),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: const EdgeInsets.only(left: 4, right: 8),
+                  dense: true,
+                  title: Text(
+                    tr(
+                      context,
+                      'Ook starten na herstart als de voorwaarde al klopt',
+                    ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -513,6 +534,14 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
         };
         var hasScheduleOff = false;
         for (final step in steps) {
+          if ('${step['kind']}' == 'device') {
+            final id = '${step['deviceId'] ?? ''}'.trim();
+            final actions = step['actions'];
+            if (id.isEmpty || actions is! List || actions.isEmpty) {
+              return 'Kies een apparaat en een stand bij elke apparaatstap.';
+            }
+            continue;
+          }
           if ('${step['kind']}' != 'schedule') continue;
           final id = '${step['scheduleId'] ?? ''}'.trim();
           if (id.isEmpty || !scheduleIds.contains(id)) {
@@ -648,7 +677,7 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
       _LogicPane.steps => (
           'Dan',
           'Dan',
-          'Acties op volgorde: scène, KNX, media of wachten. '
+          'Acties op volgorde: scène, apparaat, KNX, media of wachten. '
               'Per stap kun je een vertraging zetten.',
         ),
     };
@@ -777,7 +806,12 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
               value: runOnRestart,
               onChanged: (v) => _setRunOnRestart(v ?? false),
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text(tr(context, 'Activeren bij herstart van de server')),
+              title: Text(
+                tr(
+                  context,
+                  'Ook starten na herstart als de voorwaarde al klopt',
+                ),
+              ),
               subtitle: Text(
                 tr(
                   context,
@@ -1196,10 +1230,12 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
             child: _StepCard(
               index: i,
               step: steps[i],
+              house: widget.house,
               scenes: scenes,
               media: media,
               schedules: schedules,
               triggers: triggers,
+              onPickDevice: () => _pickDeviceForStep(i),
               canUp: i > 0,
               canDown: i < steps.length - 1,
               onChanged: () => setState(() {}),
@@ -1231,6 +1267,10 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                 });
               }),
               child: Text(tr(context, '+ Scène')),
+            ),
+            OutlinedButton(
+              onPressed: _addDeviceSteps,
+              child: Text(tr(context, '+ Apparaat')),
             ),
             OutlinedButton(
               onPressed: () => setState(() {
@@ -1270,8 +1310,77 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
             ),
           ],
         ),
+        if (_isCreate) ...[
+          const SizedBox(height: 16),
+          CheckboxListTile(
+            value: runOnRestart,
+            onChanged: (v) => _setRunOnRestart(v ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              tr(
+                context,
+                'Ook starten na herstart als de voorwaarde al klopt',
+              ),
+            ),
+            subtitle: Text(
+              tr(
+                context,
+                'Uit: de eerste alarmstatus of KNX-stand na een herstart of update start deze logica niet. Latere echte wijzigingen wel.',
+              ),
+            ),
+          ),
+        ],
       ],
     );
+  }
+
+  Future<List<Device>?> _pickLogicDevices() async {
+    final cfg = _logicHouseConfig(widget.house);
+    if (cfg == null) {
+      if (!mounted) return null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr(context, 'Kan de apparatenlijst niet laden.')),
+        ),
+      );
+      return null;
+    }
+    return pickDevicesForScene(
+      context,
+      config: cfg,
+      excludeIds: const {},
+      knxActionsOnly: true,
+    );
+  }
+
+  Future<void> _addDeviceSteps() async {
+    final picked = await _pickLogicDevices();
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() {
+      for (final device in picked) {
+        final step = _logicDeviceStepMap(device);
+        if ((step['actions'] as List).isEmpty) continue;
+        steps.add(step);
+      }
+    });
+  }
+
+  Future<void> _pickDeviceForStep(int index) async {
+    final picked = await _pickLogicDevices();
+    if (picked == null || picked.isEmpty || !mounted) return;
+    if (index < 0 || index >= steps.length) return;
+    final delay = (steps[index]['delayMs'] as num?)?.toInt() ?? 0;
+    setState(() {
+      final first = _logicDeviceStepMap(picked.first, delayMs: delay);
+      if ((first['actions'] as List).isEmpty) return;
+      steps[index] = first;
+      for (var i = 1; i < picked.length; i++) {
+        final extra = _logicDeviceStepMap(picked[i]);
+        if ((extra['actions'] as List).isEmpty) continue;
+        steps.insert(index + i, extra);
+      }
+    });
   }
 
   Widget _buildFooter() {
@@ -1655,6 +1764,7 @@ class _StepCard extends StatelessWidget {
   const _StepCard({
     required this.index,
     required this.step,
+    required this.house,
     required this.scenes,
     required this.media,
     required this.schedules,
@@ -1664,10 +1774,12 @@ class _StepCard extends StatelessWidget {
     required this.onChanged,
     required this.onMove,
     required this.onDelete,
+    required this.onPickDevice,
   });
 
   final int index;
   final Map<String, dynamic> step;
+  final Map<String, dynamic> house;
   final List<({String id, String name})> scenes;
   final List<({String id, String name})> media;
   final List<({String id, String name})> schedules;
@@ -1677,6 +1789,7 @@ class _StepCard extends StatelessWidget {
   final VoidCallback onChanged;
   final ValueChanged<int> onMove;
   final VoidCallback onDelete;
+  final VoidCallback onPickDevice;
 
   @override
   Widget build(BuildContext context) {
@@ -1715,6 +1828,7 @@ class _StepCard extends StatelessWidget {
             value: kind,
             options: const {
               'scene': 'Scène',
+              'device': 'Apparaat',
               'knx': 'KNX-schrijfactie',
               'media': 'Media',
               'wait': 'Wachten',
@@ -1752,6 +1866,13 @@ class _StepCard extends StatelessWidget {
                 step['sceneId'] = v;
                 onChanged();
               },
+            ),
+          if (kind == 'device')
+            _LogicDeviceStepBody(
+              house: house,
+              step: step,
+              onPickDevice: onPickDevice,
+              onChanged: onChanged,
             ),
           if (kind == 'knx') ...[
             _StrField(
@@ -2168,6 +2289,13 @@ Map<String, dynamic> _defaultStep(
         'sceneId': scenes.isNotEmpty ? scenes.first.id : '',
         'delayMs': 0,
       };
+    case 'device':
+      return {
+        'kind': 'device',
+        'deviceId': '',
+        'actions': <Map<String, dynamic>>[],
+        'delayMs': 0,
+      };
     case 'knx':
       return {
         'kind': 'knx',
@@ -2474,6 +2602,8 @@ String _describeSteps(
       parts.add('${delay}start scène $name');
     } else if (kind == 'knx') {
       parts.add('${delay}schrijf ${s['ga'] ?? '?'}');
+    } else if (kind == 'device') {
+      parts.add('$delay${_describeDeviceStep(s, house)}');
     } else if (kind == 'media') {
       final id = '${s['deviceId'] ?? ''}';
       final name = _mediaChoices(house)
@@ -2505,4 +2635,150 @@ String _fmtSec(int ms) {
   final s = ms / 1000.0;
   if (s == s.roundToDouble()) return '${s.toInt()} seconden';
   return '${s.toStringAsFixed(1)} seconden';
+}
+
+HouseConfig? _logicHouseConfig(Map<String, dynamic> house) {
+  try {
+    return HouseConfig.fromJson(house);
+  } catch (_) {
+    return null;
+  }
+}
+
+Map<String, dynamic> _logicDeviceStepMap(Device device, {int delayMs = 0}) {
+  final entry = device.defaultSceneEntry()?.withDelayMs(0);
+  final actions = entry == null ? const <SceneAction>[] : entry.toActions();
+  return {
+    'kind': 'device',
+    'deviceId': device.id,
+    'actions': [for (final action in actions) action.toJson()],
+    'delayMs': delayMs,
+  };
+}
+
+List<SceneAction> _logicStepActions(Map<String, dynamic> step) {
+  final raw = step['actions'];
+  if (raw is! List) return const [];
+  final out = <SceneAction>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    try {
+      out.add(SceneAction.fromJson(Map<String, dynamic>.from(item)));
+    } catch (_) {}
+  }
+  return out;
+}
+
+Device? _logicDeviceById(HouseConfig cfg, String id) {
+  for (final device in cfg.allDevices) {
+    if (device.id == id) return device;
+  }
+  return null;
+}
+
+String _describeDeviceStep(
+  Map<String, dynamic> step,
+  Map<String, dynamic> house,
+) {
+  final id = '${step['deviceId'] ?? ''}'.trim();
+  final cfg = _logicHouseConfig(house);
+  final device = cfg == null || id.isEmpty ? null : _logicDeviceById(cfg, id);
+  final name = device?.name ?? (id.isEmpty ? 'apparaat' : id);
+  final actions = _logicStepActions(step);
+  for (final action in actions) {
+    if (action.role == SceneRole.dimValue && action.value is num) {
+      return 'zet $name op ${(action.value as num).toInt()}%';
+    }
+  }
+  for (final action in actions) {
+    if (action.role == SceneRole.position && action.value is num) {
+      return 'zet $name op ${(action.value as num).toInt()}%';
+    }
+  }
+  for (final action in actions) {
+    if (action.role != SceneRole.switch_) continue;
+    final on = action.value == true || action.value == 1 || action.value == '1';
+    return on ? 'zet $name aan' : 'zet $name uit';
+  }
+  return 'zet $name';
+}
+
+class _LogicDeviceStepBody extends StatelessWidget {
+  const _LogicDeviceStepBody({
+    required this.house,
+    required this.step,
+    required this.onPickDevice,
+    required this.onChanged,
+  });
+
+  final Map<String, dynamic> house;
+  final Map<String, dynamic> step;
+  final VoidCallback onPickDevice;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = '${step['deviceId'] ?? ''}'.trim();
+    final cfg = _logicHouseConfig(house);
+    final device = cfg == null || id.isEmpty ? null : _logicDeviceById(cfg, id);
+    SceneEntry? entry;
+    if (device != null) {
+      final parsed = tryParseEntry(device, _logicStepActions(step));
+      final fallback = parsed ?? device.defaultSceneEntry();
+      if (fallback != null && fallback is! MediaEntry) {
+        entry = fallback.withDelayMs(0);
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 8),
+        if (entry == null)
+          Text(
+            id.isEmpty
+                ? tr(context, 'Kies een apparaat en zet de stand.')
+                : tr(context, 'Apparaat ontbreekt'),
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        else ...[
+          Text(
+            entry.device.name,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            entry.summary(),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: LuxeColors.inkSoft,
+                ),
+          ),
+          const SizedBox(height: 8),
+          SceneEntryControls(
+            entry: entry,
+            onChanged: (next) {
+              step['deviceId'] = next.device.id;
+              step['actions'] = [
+                for (final action in next.withDelayMs(0).toActions())
+                  action.toJson(),
+              ];
+              onChanged();
+            },
+          ),
+        ],
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: onPickDevice,
+            child: Text(
+              tr(
+                context,
+                entry == null ? 'Kies apparaat' : 'Ander apparaat',
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

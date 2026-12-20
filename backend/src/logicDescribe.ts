@@ -149,6 +149,8 @@ function describeSteps(steps: LogicStep[], cfg: HouseConfig): string {
       parts.push(`${delay}start scène ${sceneName(cfg, s.sceneId)}`);
     } else if (s.kind === "knx") {
       parts.push(`${delay}schrijf ${s.ga} (${s.role}=${stringifyVal(s.value)})`);
+    } else if (s.kind === "device") {
+      parts.push(`${delay}${describeDeviceStep(s, cfg)}`);
     } else if (s.kind === "media") {
       parts.push(`${delay}${describeMediaStep(s, cfg)}`);
     } else if (s.kind === "schedule") {
@@ -161,6 +163,47 @@ function describeSteps(steps: LogicStep[], cfg: HouseConfig): string {
   if (parts.length === 1) return parts[0]!;
   if (parts.length === 2) return `${parts[0]} en ${parts[1]}`;
   return `${parts.slice(0, -1).join(", ")} en ${parts[parts.length - 1]}`;
+}
+
+function describeDeviceStep(
+  s: Extract<LogicStep, { kind: "device" }>,
+  cfg: HouseConfig
+): string {
+  const name = deviceName(cfg, s.deviceId);
+  const actions = Array.isArray(s.actions) ? s.actions : [];
+  const dim = actions.find(
+    (a) => a.role === "dim_value" && typeof a.value === "number"
+  );
+  if (dim && typeof dim.value === "number") {
+    return `zet ${name} op ${dim.value}%`;
+  }
+  const pos = actions.find(
+    (a) => a.role === "position" && typeof a.value === "number"
+  );
+  if (pos && typeof pos.value === "number") {
+    return `zet ${name} op ${pos.value}%`;
+  }
+  const sw = actions.find((a) => a.role === "switch");
+  if (sw) {
+    const on = sw.value === true || sw.value === 1;
+    return on ? `zet ${name} aan` : `zet ${name} uit`;
+  }
+  return `zet ${name}`;
+}
+
+function deviceName(cfg: HouseConfig, id: string | undefined): string {
+  if (!id) return "apparaat";
+  for (const d of cfg.devices ?? []) {
+    if (d.id === id) return d.name;
+  }
+  for (const f of cfg.floors) {
+    for (const r of f.rooms) {
+      for (const d of r.devices) {
+        if (d.id === id) return d.name;
+      }
+    }
+  }
+  return id;
 }
 
 function describeMediaStep(

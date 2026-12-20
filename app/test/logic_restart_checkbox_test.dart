@@ -42,23 +42,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Alarm aan'));
-    await tester.pumpAndSettle();
+    const label = 'Also start after a restart if the condition is already true';
+    expect(find.text(label), findsOneWidget);
+    final listTile =
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
+    expect(listTile.value, isTrue);
 
-    expect(find.text('Run on server restart'), findsOneWidget);
-    final tile = tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
-    expect(tile.value, isTrue);
-
-    await tester.ensureVisible(find.byType(CheckboxListTile));
     await tester.tap(find.byType(CheckboxListTile));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
     final logics = house['logics'] as List;
     final rule = logics.first as Map;
     expect(rule['runOnRestart'], isFalse);
-    expect(find.text('Not on server restart'), findsOneWidget);
+
+    await tester.tap(find.text('Alarm aan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(label), findsNWidgets(2));
+    final tiles = tester.widgetList<CheckboxListTile>(
+      find.byType(CheckboxListTile),
+    );
+    expect(tiles.every((tile) => tile.value == false), isTrue);
   });
 }

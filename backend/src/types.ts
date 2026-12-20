@@ -2114,6 +2114,13 @@ export type LogicMediaStep = {
 export type LogicStep =
   | { kind: "scene"; sceneId: string; delayMs?: number }
   | ({ kind: "knx" } & SceneAction)
+  | {
+      kind: "device";
+      deviceId: string;
+      /** Zelfde KNX-acties als een scene-regel voor dit apparaat. */
+      actions: SceneAction[];
+      delayMs?: number;
+    }
   | LogicMediaStep
   | { kind: "wait"; delayMs: number }
   | {

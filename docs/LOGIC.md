@@ -39,8 +39,10 @@ Elke regel heeft:
   - `astro` met `phase` `dark`|`light` (+ optionele `offsetMin`) —
     vereist `project.location`
   - tijdvenster / KNX-status
-- `steps` — geordende acties (scène, KNX-schrijf, media, wachten) met
-  `delayMs`
+- `steps` — geordende acties (scène, apparaat, KNX-schrijf, media, wachten) met
+  `delayMs`. Een apparaatstap (`kind: "device"`) zet één KNX-apparaat op een
+  stand, bijvoorbeeld één lamp op een dimwaarde. De installer bewaart de
+  bijbehorende groepsadres-acties in `actions`.
 - `description` — automatisch gegenereerd in de installer
 - `cooldownSec` — default 2 s tegen herhaal-triggers
 - `runOnRestart` — `false` = de eerste alarmstatus en de eerste KNX-stand

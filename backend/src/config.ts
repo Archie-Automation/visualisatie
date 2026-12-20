@@ -308,6 +308,9 @@ export function collectAllGAs(cfg: HouseConfig): GA[] {
     }
     for (const step of rule.steps ?? []) {
       if (step.kind === "knx" && "ga" in step) add(step.ga);
+      if (step.kind === "device") {
+        for (const action of step.actions ?? []) add(action.ga);
+      }
     }
   }
 

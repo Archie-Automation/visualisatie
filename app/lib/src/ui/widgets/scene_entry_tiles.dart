@@ -1988,13 +1988,18 @@ Future<List<Device>?> pickDevicesForScene(
   required HouseConfig config,
   required Set<String> excludeIds,
   Set<String>? buildingIds,
+  /// Logica: alleen apparaten die KNX-telegrammen sturen, geen mediaspelers.
+  bool knxActionsOnly = false,
 }) async {
   final selected = <String>{};
   final floors = _floorsForSceneBuildings(config, buildingIds);
   bool keep(Device d) {
     if (excludeIds.contains(d.id)) return false;
     if (!_deviceInSceneBuildings(config, d, buildingIds)) return false;
-    return d.defaultSceneEntry() != null;
+    final entry = d.defaultSceneEntry();
+    if (entry == null) return false;
+    if (knxActionsOnly && entry.toActions().isEmpty) return false;
+    return true;
   }
 
   return await showModalBottomSheet<List<Device>>(

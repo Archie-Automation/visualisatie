@@ -436,6 +436,23 @@ export async function runLogicSteps(
         await runScene(synth, bus, cfg, media);
         continue;
       }
+      if (step.kind === "device") {
+        const actions = Array.isArray(step.actions) ? step.actions : [];
+        if (!actions.length) {
+          logger.warn(
+            { deviceId: step.deviceId },
+            "logic: device step has no actions"
+          );
+          continue;
+        }
+        const synth: Scene = {
+          id: "__logic_device__",
+          name: "logic",
+          actions
+        };
+        await runScene(synth, bus, cfg, media);
+        continue;
+      }
       if (step.kind === "media") {
         const mediaAction = toSceneMediaAction(step);
         const synth: Scene = {

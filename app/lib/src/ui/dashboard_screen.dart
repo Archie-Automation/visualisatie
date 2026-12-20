@@ -3297,6 +3297,29 @@ class _RoomActivityBadges extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          // De rij staat rechts in de kamerkop. Overtreding links, zodat
+          // lamp, media en de andere statusiconen blijven staan als een
+          // zone opent of weer dichtgaat.
+          for (final z in violatedZones)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => appOpen(context, '/alarm'),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
+                child: SizedBox(
+                  width: badge,
+                  height: badge,
+                  child: Center(
+                    child: Icon(
+                      satelDeviceConfig(z.deviceType, true).icon,
+                      size: glyph,
+                      color: alarmColor,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (lightsOn)
             tap(
               LightStatusIcon(size: glyph, color: color),
@@ -3334,26 +3357,6 @@ class _RoomActivityBadges extends ConsumerWidget {
             ),
           if (mediaPlaying)
             tap(EqualizerIcon(size: glyph, color: color), 'audio'),
-          for (final z in violatedZones)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => appOpen(context, '/alarm'),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
-                child: SizedBox(
-                  width: badge,
-                  height: badge,
-                  child: Center(
-                    child: Icon(
-                      satelDeviceConfig(z.deviceType, true).icon,
-                      size: glyph,
-                      color: alarmColor,
-                    ),
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
