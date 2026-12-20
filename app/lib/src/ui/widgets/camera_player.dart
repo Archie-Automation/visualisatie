@@ -65,8 +65,9 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
 
   void _armReadyTimeout() {
     _readyTimeout?.cancel();
-    // Remote 4K-segmenten via de cloud: een herstart begint weer bij nul.
-    _readyTimeout = Timer(const Duration(seconds: 12), () {
+    // De server wacht tot het eerste HLS-segment een keyframe heeft.
+    // Die wacht plus het eerste segment moet binnen deze tijd passen.
+    _readyTimeout = Timer(const Duration(seconds: 20), () {
       if (!mounted || _failedNotified) return;
       if (_frozenSize != null && _ready && (_ctrl?.value.isPlaying ?? false)) {
         return;

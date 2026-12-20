@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 import {
   isMediaPlaylist,
   mpegTsHasSpsAndIdr,
-  playlistSegmentUrls
+  playlistSegmentUrls,
+  trimPlaylistFromSegment
 } from "./hlsKeyframe";
 
 function tsWithNals(nals: number[]): Buffer {
@@ -44,6 +45,22 @@ describe("playlistSegmentUrls", () => {
     assert.equal(
       isMediaPlaylist('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nplaylist.m3u8\n'),
       false
+    );
+  });
+
+  it("laat segmenten voor het keyframe weg en schuift de sequentie", () => {
+    const body = [
+      "#EXTM3U",
+      "#EXT-X-MEDIA-SEQUENCE:10",
+      "#EXTINF:0.5,",
+      "seg0.ts",
+      "#EXTINF:0.5,",
+      "seg1.ts",
+      ""
+    ].join("\n");
+    assert.equal(
+      trimPlaylistFromSegment(body, 1),
+      ["#EXTM3U", "#EXT-X-MEDIA-SEQUENCE:11", "#EXTINF:0.5,", "seg1.ts", ""].join("\n")
     );
   });
 });

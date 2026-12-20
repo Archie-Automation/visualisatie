@@ -4,7 +4,7 @@
  * ffmpeg wacht op het volgende keyframe; de iPhone-speler stopt.
  */
 
-const STARTABLE_WAIT_MS = 4_000;
+const STARTABLE_WAIT_MS = 8_000;
 const STARTABLE_POLL_MS = 200;
 
 /** Sessie-id's waarvan de eerste playlist al een startbaar segment had. */
@@ -61,8 +61,50 @@ export function isMediaPlaylist(body: string): boolean {
 }
 
 /**
- * Eerste playlist van een sessie: wacht tot er een segment is waarmee Safari
- * kan beginnen. Latere playlist-verversingen niet ophouden.
+ * Laat segmenten voor `dropCount` weg en schuift de mediasequentie mee.
+ * Safari begint bij het eerste segment; dat moet het segment met het keyframe zijn.
+ */
+export function trimPlaylistFromSegment(body: string, dropCount: number): string {
+  if (dropCount <= 0) return body;
+  const lines = body.split("\n");
+  const out: string[] = [];
+  let dropped = 0;
+  let pendingExtinf: string | null = null;
+  for (const line of lines) {
+    const t = line.trim();
+    if (t.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+      const n = Number(t.slice("#EXT-X-MEDIA-SEQUENCE:".length));
+      out.push(Number.isFinite(n) ? `#EXT-X-MEDIA-SEQUENCE:${n + dropCount}` : line);
+      continue;
+    }
+    if (t.startsWith("#EXTINF")) {
+      pendingExtinf = line;
+      continue;
+    }
+    if (t && !t.startsWith("#")) {
+      if (dropped < dropCount) {
+        dropped++;
+        pendingExtinf = null;
+        continue;
+      }
+      if (pendingExtinf) out.push(pendingExtinf);
+      pendingExtinf = null;
+      out.push(line);
+      continue;
+    }
+    if (pendingExtinf) {
+      out.push(pendingExtinf);
+      pendingExtinf = null;
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
+/**
+ * Eerste playlist van een sessie: wacht tot het eerste segment waarmee
+ * Safari begint een keyframe heeft. Latere playlist-verversingen niet ophouden.
+ * Zonder keyframe blijft de sessie ongeprimed, zodat de volgende verversing opnieuw wacht.
  */
 export async function primeHlsPlaylist(
   playlistUrl: string,
@@ -79,35 +121,44 @@ export async function primeHlsPlaylist(
 
   const deadline = now + STARTABLE_WAIT_MS;
   let current = body;
-  let url = playlistUrl;
+  const url = playlistUrl;
   while (Date.now() < deadline) {
-    if (await playlistHasStart(current, url, fetchSegment)) {
+    const startAt = await firstStartableIndex(current, url, fetchSegment, deadline);
+    if (startAt >= 0) {
       if (id) primed.set(id, Date.now());
-      return current;
+      return trimPlaylistFromSegment(current, startAt);
     }
-    await new Promise((r) => setTimeout(r, STARTABLE_POLL_MS));
+    const left = deadline - Date.now();
+    if (left <= 0) break;
+    await new Promise((r) => setTimeout(r, Math.min(STARTABLE_POLL_MS, left)));
+    if (Date.now() >= deadline) break;
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(3_000) });
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(Math.min(3_000, Math.max(250, deadline - Date.now())))
+      });
       if (!res.ok) break;
       current = await res.text();
+      if (!isMediaPlaylist(current)) break;
     } catch {
       break;
     }
   }
-  if (id) primed.set(id, Date.now());
   return current;
 }
 
-async function playlistHasStart(
+async function firstStartableIndex(
   body: string,
   playlistUrl: string,
-  fetchSegment: (url: string) => Promise<Buffer | null>
-): Promise<boolean> {
-  for (const seg of playlistSegmentUrls(body, playlistUrl)) {
-    const buf = await fetchSegment(seg);
-    if (buf && mpegTsHasSpsAndIdr(buf)) return true;
+  fetchSegment: (url: string) => Promise<Buffer | null>,
+  deadline: number
+): Promise<number> {
+  const segs = playlistSegmentUrls(body, playlistUrl);
+  for (let i = 0; i < segs.length; i++) {
+    if (Date.now() >= deadline) return -1;
+    const buf = await fetchSegment(segs[i]!);
+    if (buf && mpegTsHasSpsAndIdr(buf)) return i;
   }
-  return false;
+  return -1;
 }
 
 function tsPayload(buf: Buffer): Buffer {

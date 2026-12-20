@@ -128,7 +128,7 @@ import {
 } from "./cameraSnapshot";
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
 import { rewriteHlsPlaylist } from "./hlsRewrite";
-import { primeHlsPlaylist } from "./hlsKeyframe";
+import { isMediaPlaylist, primeHlsPlaylist } from "./hlsKeyframe";
 import { hlsUpstreamPathAllowed } from "./hlsPathGuard";
 import { doorbirdMakeCall } from "./doorbirdRelease";
 import {
@@ -2262,8 +2262,9 @@ export function buildRouter(
         signal: AbortSignal.timeout(12_000)
       });
       if (!upstream.ok) return res.status(upstream.status).end();
+      const primed = await primeServedPlaylist(url, await upstream.text());
       const body = rewriteHlsPlaylist(
-        await upstream.text(),
+        primed,
         cam.id,
         hlsClientBase(req),
         url
@@ -2432,8 +2433,9 @@ export function buildRouter(
         signal: AbortSignal.timeout(12_000)
       });
       if (!upstream.ok) return res.status(upstream.status).end();
+      const primed = await primeServedPlaylist(url, await upstream.text());
       const body = rewriteHlsPlaylist(
-        await upstream.text(),
+        primed,
         ic.id,
         hlsClientBase(req),
         url,
@@ -3641,6 +3643,39 @@ async function forwardSignalling(
   }
 }
 
+/** SPS en IDR zitten aan het begin van een startbaar segment. */
+const HLS_START_PROBE_BYTES = 512 * 1024;
+
+async function fetchHlsStartProbe(url: string): Promise<Buffer | null> {
+  try {
+    const seg = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+    if (!seg.ok || !seg.body) return null;
+    const reader = seg.body.getReader();
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (total < HLS_START_PROBE_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(Buffer.from(value));
+      total += value.byteLength;
+    }
+    await reader.cancel().catch(() => undefined);
+    return chunks.length ? Buffer.concat(chunks) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Een media-playlist die de speler krijgt, begint bij een segment met keyframe.
+ * Een master-playlist blijft ongewijzigd; de media-playlist daaronder wordt
+ * bij het ophalen geprimed.
+ */
+async function primeServedPlaylist(playlistUrl: string, body: string): Promise<string> {
+  if (!isMediaPlaylist(body)) return body;
+  return primeHlsPlaylist(playlistUrl, body, fetchHlsStartProbe);
+}
+
 async function proxyHlsBody(
   res: import("express").Response,
   upstreamUrl: string,
@@ -3661,19 +3696,7 @@ async function proxyHlsBody(
   if (head === "#EXTM3U" || ct.includes("mpegurl") || ct.includes("m3u8")) {
     // Safari begint niet zonder SPS+IDR. De eerste playlist van een sessie
     // wacht daarop; latere verversingen gaan meteen door.
-    const playlist = await primeHlsPlaylist(
-      upstreamUrl,
-      buf.toString("utf8"),
-      async (url) => {
-        try {
-          const seg = await fetch(url, { signal: AbortSignal.timeout(3_000) });
-          if (!seg.ok) return null;
-          return Buffer.from(await seg.arrayBuffer());
-        } catch {
-          return null;
-        }
-      }
-    );
+    const playlist = await primeServedPlaylist(upstreamUrl, buf.toString("utf8"));
     res.setHeader("content-type", "application/vnd.apple.mpegurl");
     res.setHeader("cache-control", "no-store");
     res.send(
