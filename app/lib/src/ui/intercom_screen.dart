@@ -794,8 +794,8 @@ class _AlarmShakeState extends State<_AlarmShake>
 /// Ruimer dan het camerabeeld op de camera-pagina. De verhouding blijft
 /// die van de stream; alleen de maximale tegel groeit.
 const _kIntercomStageFactor = 0.9;
-/// Alleen ophangen en opnemen krijgen een tint. Gedempt, zodat ze bij de
-/// rest van de app blijven en geen volle telefoonkleuren worden.
+/// Alleen de rand van ophangen en opnemen krijgt een tint. Icoon en vlak
+/// blijven gelijk aan de andere knoppen.
 const _kCallHangup = Color(0xFFB56A6A);
 const _kCallAnswer = Color(0xFF6E8F78);
 
@@ -844,7 +844,8 @@ class _ActionButton extends StatelessWidget {
     }
     final fill = LuxeChipChrome.tileFill(context, pressed: false);
     final tint = accent;
-    final iconColor = tint ?? LuxeColors.ink;
+    // Zelfde lichte goud als de scene-iconen. Kleur zit alleen in de rand.
+    final iconColor = LuxeColors.brass;
     final circle = GestureDetector(
       onTap: loading ? null : onTap,
       child: LuxeRimBox(
@@ -854,10 +855,8 @@ class _ActionButton extends StatelessWidget {
         rimWidth: 1.25,
         rimColor: tint == null
             ? LuxeChipChrome.border(context, pressed: false)
-            : tint.withValues(alpha: 0.72),
-        fillColor: tint == null
-            ? fill
-            : Color.alphaBlend(tint.withValues(alpha: 0.20), fill),
+            : tint.withValues(alpha: 0.62),
+        fillColor: fill,
         shadows: const [
           BoxShadow(
             color: Color(0x14000000),

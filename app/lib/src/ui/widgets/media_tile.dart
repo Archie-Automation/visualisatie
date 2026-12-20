@@ -511,34 +511,34 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       }
     }
 
+    final playerTitle = tr(context, thisDevice?.name ?? state.brand.label);
+    final titleStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        );
+    final backButton = _DarkCtl(
+      icon: Icons.arrow_back_ios_new_rounded,
+      size: _playerCtlSize,
+      onTap: () => appBack(context, fallback: backFallback),
+    );
+
     return Scaffold(
       backgroundColor: LuxeColors.surfaceDark,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        toolbarHeight: _playerCtlSize + 16,
-        leadingWidth: _playerCtlSize + 20,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text(
-          tr(context, thisDevice?.name ?? state.brand.label),
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
+      extendBodyBehindAppBar: !phone,
+      appBar: phone
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: false,
+              centerTitle: true,
+              toolbarHeight: _playerCtlSize + 16,
+              leadingWidth: _playerCtlSize + 20,
+              iconTheme: const IconThemeData(color: Colors.white),
+              title: Text(playerTitle, style: titleStyle),
+              leading: Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Center(child: backButton),
               ),
-        ),
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: Center(
-            child: _DarkCtl(
-              icon: Icons.arrow_back_ios_new_rounded,
-              size: _playerCtlSize,
-              onTap: () => appBack(context, fallback: backFallback),
-            ),
-          ),
-        ),
-        actions: phone
-            ? const []
-            : [
+              actions: [
                 // Zelfde chrome als terug/groep: een gewone IconButton volgt het
                 // licht-thema (donkere inkt) en verdwijnt op deze donkere speler.
                 Padding(
@@ -552,9 +552,52 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                     child: Center(child: groupButton),
                   ),
               ],
-      ),
+            ),
       body: SafeArea(
-        child: LayoutBuilder(
+        child: Column(
+          children: [
+            if (phone)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: SizedBox(
+                  height: _playerCtlSize,
+                  child: Row(
+                    children: [
+                      backButton,
+                      const SizedBox(width: 8),
+                      searchButton,
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.center,
+                              child: Text(
+                                playerTitle,
+                                maxLines: 1,
+                                textAlign: TextAlign.center,
+                                style: titleStyle,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Even breed als terug + zoeken, zodat de titel in het
+                      // midden blijft en zones rechts gelijk uitlijnt.
+                      const SizedBox(width: _playerCtlSize + 8),
+                      groupButton ??
+                          const SizedBox(
+                            width: _playerCtlSize,
+                            height: _playerCtlSize,
+                          ),
+                    ],
+                  ),
+                ),
+              ),
+            Expanded(
+              child: LayoutBuilder(
           builder: (context, c) {
             final height = c.maxHeight;
             final tight = height < 760;
@@ -573,50 +616,24 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                   titleGap: titleGap,
                   sectionGap: sectionGap,
                   hasPresets: hasPresets,
-                  phoneArtInset: phone ? _playerCtlSize * 2 + 16 : 0,
                 ),
                 children: [
                   LayoutId(
                     id: _PlayerSlot.art,
                     child: LayoutBuilder(
                       builder: (context, artBox) {
-                        Widget artwork(BoxConstraints box) {
-                          final side = math.min(box.maxWidth, box.maxHeight);
-                          final artSize = side.clamp(0.0, 380.0);
-                          return Align(
-                            alignment: phone
-                                ? Alignment.topCenter
-                                : Alignment.center,
-                            child: _Artwork(
-                              state: state,
-                              size: artSize,
-                              hero: true,
-                              artOverride: _presetArtUrl(pending),
-                            ),
-                          );
-                        }
-
-                        if (!phone) return artwork(artBox);
-                        // Telefoon: zoeken en koppelen naast de hoes, bovenkanten gelijk.
-                        // De kopregel houdt daardoor de volledige naam.
-                        const gap = 8.0;
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            searchButton,
-                            const SizedBox(width: gap),
-                            Expanded(
-                              child: LayoutBuilder(
-                                builder: (context, box) => artwork(box),
-                              ),
-                            ),
-                            const SizedBox(width: gap),
-                            groupButton ??
-                                const SizedBox(
-                                  width: _playerCtlSize,
-                                  height: _playerCtlSize,
-                                ),
-                          ],
+                        final side = math.min(
+                          artBox.maxWidth,
+                          artBox.maxHeight,
+                        );
+                        final artSize = side.clamp(0.0, 380.0);
+                        return Center(
+                          child: _Artwork(
+                            state: state,
+                            size: artSize,
+                            hero: true,
+                            artOverride: _presetArtUrl(pending),
+                          ),
                         );
                       },
                     ),
@@ -739,6 +756,9 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
               ),
             );
           },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -758,13 +778,11 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
     required this.titleGap,
     required this.sectionGap,
     required this.hasPresets,
-    this.phoneArtInset = 0,
   });
 
   final double titleGap;
   final double sectionGap;
   final bool hasPresets;
-  final double phoneArtInset;
 
   static const _minArt = 72.0;
 
@@ -798,12 +816,6 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
       ),
     );
     var artH = size.height - fixed - volume.height;
-    if (phoneArtInset > 0 && artH > 0) {
-      // Telefoon: de hoes staat tussen de twee knoppen en wordt daardoor smaller.
-      // De sleuf volgt die maat, anders blijft er een gat onder de hoes.
-      final artW = math.max(0.0, size.width - phoneArtInset);
-      artH = math.min(artH, math.min(artW, 380.0));
-    }
     if (artH < 0) {
       volumeMax = math.max(0.0, volume.height + artH);
       volume = layoutChild(
@@ -815,10 +827,6 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
         ),
       );
       artH = math.max(0.0, size.height - fixed - volume.height);
-      if (phoneArtInset > 0 && artH > 0) {
-        final artW = math.max(0.0, size.width - phoneArtInset);
-        artH = math.min(artH, math.min(artW, 380.0));
-      }
     }
 
     layoutChild(
@@ -844,8 +852,7 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
   bool shouldRelayout(_PlayerBodyDelegate oldDelegate) =>
       titleGap != oldDelegate.titleGap ||
       sectionGap != oldDelegate.sectionGap ||
-      hasPresets != oldDelegate.hasPresets ||
-      phoneArtInset != oldDelegate.phoneArtInset;
+      hasPresets != oldDelegate.hasPresets;
 }
 
 /// Groepslider altijd zichtbaar; per-zone sliders inklapbaar (standaard dicht).

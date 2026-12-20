@@ -82,12 +82,17 @@ void main() {
     expect(transport.top - art.bottom, lessThan(160));
     expect(transport.bottom, lessThan(screen.height));
 
+    final back = tester.getRect(find.byIcon(Icons.arrow_back_ios_new_rounded));
     final search = tester.getRect(find.byIcon(Icons.search_rounded));
     final group = tester.getRect(find.byIcon(Icons.link_off_rounded));
-    expect(search.top, closeTo(art.top, 1));
-    expect(group.top, closeTo(art.top, 1));
-    expect(search.right, lessThanOrEqualTo(art.left));
-    expect(group.left, greaterThanOrEqualTo(art.right));
+    final title = tester.getRect(find.text('Sonos Living room'));
+    expect(search.top, closeTo(back.top, 1));
+    expect(group.top, closeTo(back.top, 1));
+    expect(search.left, greaterThan(back.right));
+    expect(group.left, greaterThan(title.right));
+    expect(back.left, closeTo(screen.width - group.right, 1));
+    expect(title.center.dx, closeTo(screen.width / 2, 2));
+    expect(search.bottom, lessThanOrEqualTo(art.top));
     expect(search.left, greaterThanOrEqualTo(0));
     expect(group.right, lessThanOrEqualTo(screen.width));
     expect(find.text('FAVORIETEN'), findsOneWidget);
