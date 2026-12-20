@@ -556,16 +556,14 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            if (phone)
+            if (phone) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: SizedBox(
                   height: _playerCtlSize,
                   child: Row(
                     children: [
                       backButton,
-                      const SizedBox(width: 8),
-                      searchButton,
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -584,9 +582,8 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                           ),
                         ),
                       ),
-                      // Even breed als terug + zoeken, zodat de titel in het
-                      // midden blijft en zones rechts gelijk uitlijnt.
-                      const SizedBox(width: _playerCtlSize + 8),
+                      // Zelfde breedte als terug, zodat de titel in het midden
+                      // blijft en zones rechts gelijk uitlijnt.
                       groupButton ??
                           const SizedBox(
                             width: _playerCtlSize,
@@ -596,6 +593,15 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                   ),
                 ),
               ),
+              // Zoeken staat onder terug, links uitgelijnd. Niet in de kopregel.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: searchButton,
+                ),
+              ),
+            ],
             Expanded(
               child: LayoutBuilder(
           builder: (context, c) {

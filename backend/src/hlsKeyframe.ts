@@ -7,10 +7,6 @@
 const STARTABLE_WAIT_MS = 8_000;
 const STARTABLE_POLL_MS = 200;
 
-/** Sessie-id's waarvan de eerste playlist al een startbaar segment had. */
-const primed = new Map<string, number>();
-const PRIMED_TTL_MS = 10 * 60_000;
-
 export function mpegTsHasSpsAndIdr(buf: Buffer): boolean {
   const payload = tsPayload(buf);
   let sps = false;
@@ -32,14 +28,6 @@ export function mpegTsHasSpsAndIdr(buf: Buffer): boolean {
     i = nalAt;
   }
   return false;
-}
-
-export function hlsSessionId(playlistUrl: string): string | null {
-  try {
-    return new URL(playlistUrl).searchParams.get("id");
-  } catch {
-    return null;
-  }
 }
 
 export function playlistSegmentUrls(body: string, playlistUrl: string): string[] {
@@ -112,20 +100,13 @@ export async function primeHlsPlaylist(
   fetchSegment: (url: string) => Promise<Buffer | null>
 ): Promise<string> {
   if (!isMediaPlaylist(body)) return body;
-  const id = hlsSessionId(playlistUrl);
   const now = Date.now();
-  if (id) {
-    const seen = primed.get(id);
-    if (seen && now - seen < PRIMED_TTL_MS) return body;
-  }
-
   const deadline = now + STARTABLE_WAIT_MS;
   let current = body;
   const url = playlistUrl;
   while (Date.now() < deadline) {
     const startAt = await firstStartableIndex(current, url, fetchSegment, deadline);
     if (startAt >= 0) {
-      if (id) primed.set(id, Date.now());
       return trimPlaylistFromSegment(current, startAt);
     }
     const left = deadline - Date.now();

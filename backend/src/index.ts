@@ -19,8 +19,9 @@ import {
   startLogicRuntime
 } from "./logicRuntime";
 import { attachWebSocket } from "./ws";
-import { writeGo2rtcConfig } from "./cameras";
+import { cameraPath, collectCameras, collectIntercoms, writeGo2rtcConfig } from "./cameras";
 import { startCameraSnapshotWarmer } from "./cameraSnapshot";
+import { startHlsWarmKeeper } from "./hlsWarm";
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
 import { startSatelService } from "./satelBridge";
 import { MediaManager } from "./media/manager";
@@ -239,6 +240,15 @@ function main() {
   const mediaBase = () =>
     (process.env.MEDIA_BASE_URL ?? "http://localhost:1984").replace(/\/+$/, "");
   const stopSnapshotWarmer = startCameraSnapshotWarmer(loadConfig, mediaBase);
+  const stopHlsWarmKeeper = startHlsWarmKeeper(mediaBase, () => {
+    const cfg = loadConfig();
+    return [
+      ...collectCameras(cfg).map((d) => cameraPath(d)),
+      ...collectIntercoms(cfg).map((d) => cameraPath(d))
+    ];
+  });
+  void stopSnapshotWarmer;
+  void stopHlsWarmKeeper;
 
   server.listen(listenPort, () => {
     logger.info({ port: listenPort }, "HTTP + WS server listening");

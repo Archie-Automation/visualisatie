@@ -86,9 +86,9 @@ void main() {
     final search = tester.getRect(find.byIcon(Icons.search_rounded));
     final group = tester.getRect(find.byIcon(Icons.link_off_rounded));
     final title = tester.getRect(find.text('Sonos Living room'));
-    expect(search.top, closeTo(back.top, 1));
+    expect(search.left, closeTo(back.left, 1));
+    expect(search.top, greaterThan(back.bottom));
     expect(group.top, closeTo(back.top, 1));
-    expect(search.left, greaterThan(back.right));
     expect(group.left, greaterThan(title.right));
     expect(back.left, closeTo(screen.width - group.right, 1));
     expect(title.center.dx, closeTo(screen.width / 2, 2));

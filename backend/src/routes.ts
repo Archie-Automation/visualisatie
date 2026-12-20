@@ -129,6 +129,7 @@ import {
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
 import { rewriteHlsPlaylist } from "./hlsRewrite";
 import { isMediaPlaylist, primeHlsPlaylist } from "./hlsKeyframe";
+import { openWarmHls } from "./hlsWarm";
 import { hlsUpstreamPathAllowed } from "./hlsPathGuard";
 import { doorbirdMakeCall } from "./doorbirdRelease";
 import {
@@ -2246,6 +2247,7 @@ export function buildRouter(
       retries: 2,
       timeoutMs: 8_000
     });
+    void openWarmHls(mediaBase(), cameraPath(cam)).catch(() => undefined);
     return res.json({ warmed: true });
   });
 
@@ -2256,13 +2258,12 @@ export function buildRouter(
       return res.redirect(cam.camera.directHls);
     }
     const p = cameraPath(cam);
-    const url = `${mediaBase()}/api/stream.m3u8?src=${encodeURIComponent(p)}`;
+    const playback = hlsPlaybackKey(req, "cameras", cam.id);
     try {
-      const upstream = await fetch(url, {
-        signal: AbortSignal.timeout(12_000)
-      });
-      if (!upstream.ok) return res.status(upstream.status).end();
-      const primed = await primeServedPlaylist(url, await upstream.text());
+      const opened = await openWarmHls(mediaBase(), p);
+      const url = opened.url;
+      noteHlsMasterOpened(playback);
+      const primed = await primeServedPlaylist(url, opened.body, playback);
       const body = rewriteHlsPlaylist(
         primed,
         cam.id,
@@ -2294,7 +2295,14 @@ export function buildRouter(
     }
     const upstreamUrl = `${mediaBase()}/api/${rest}${q}`;
     try {
-      await proxyHlsBody(res, upstreamUrl, cam.id, hlsClientBase(req));
+      await proxyHlsBody(
+        res,
+        upstreamUrl,
+        cam.id,
+        hlsClientBase(req),
+        "cameras",
+        hlsPlaybackKey(req, "cameras", cam.id)
+      );
     } catch (err) {
       logger.warn({ err, id: cam.id, path: rest }, "hls segment proxy failed");
       res.status(502).json({ error: "hls segment unavailable" });
@@ -2408,6 +2416,7 @@ export function buildRouter(
       retries: 2,
       timeoutMs: 8_000
     });
+    void openWarmHls(mediaBase(), cameraPath(ic)).catch(() => undefined);
     return res.json({ warmed: true });
   });
 
@@ -2427,13 +2436,12 @@ export function buildRouter(
     const ic = collectIntercoms(getConfig()).find((i) => i.id === req.params.id);
     if (!ic) return res.status(404).end();
     const p = cameraPath(ic);
-    const url = `${mediaBase()}/api/stream.m3u8?src=${encodeURIComponent(p)}`;
+    const playback = hlsPlaybackKey(req, "intercoms", ic.id);
     try {
-      const upstream = await fetch(url, {
-        signal: AbortSignal.timeout(12_000)
-      });
-      if (!upstream.ok) return res.status(upstream.status).end();
-      const primed = await primeServedPlaylist(url, await upstream.text());
+      const opened = await openWarmHls(mediaBase(), p);
+      const url = opened.url;
+      noteHlsMasterOpened(playback);
+      const primed = await primeServedPlaylist(url, opened.body, playback);
       const body = rewriteHlsPlaylist(
         primed,
         ic.id,
@@ -2464,7 +2472,14 @@ export function buildRouter(
     }
     const upstreamUrl = `${mediaBase()}/api/${rest}${q}`;
     try {
-      await proxyHlsBody(res, upstreamUrl, ic.id, hlsClientBase(req), "intercoms");
+      await proxyHlsBody(
+        res,
+        upstreamUrl,
+        ic.id,
+        hlsClientBase(req),
+        "intercoms",
+        hlsPlaybackKey(req, "intercoms", ic.id)
+      );
     } catch (err) {
       logger.warn(
         { err, id: ic.id, path: rest },
@@ -3666,13 +3681,43 @@ async function fetchHlsStartProbe(url: string): Promise<Buffer | null> {
   }
 }
 
+/** Nieuwe weergave: de speler haalt eerst de master. Daarna alleen nog playlist-verversingen. */
+const hlsAwaitingStart = new Map<string, number>();
+const hlsPlaylistSeen = new Map<string, number>();
+
+function hlsPlaybackKey(req: AuthedRequest, kind: string, id: string): string {
+  return `${req.user?.sid ?? req.user?.sub ?? "anon"}:${kind}:${id}`;
+}
+
+function noteHlsMasterOpened(playback: string): void {
+  hlsAwaitingStart.set(playback, Date.now());
+}
+
+function shouldPrimeHlsStart(playback: string | undefined): boolean {
+  if (!playback) return true;
+  const opened = hlsAwaitingStart.get(playback);
+  if (opened && Date.now() - opened < 30_000) {
+    hlsAwaitingStart.delete(playback);
+    return true;
+  }
+  const last = hlsPlaylistSeen.get(playback);
+  return last == null || Date.now() - last > 4_000;
+}
+
 /**
  * Een media-playlist die de speler krijgt, begint bij een segment met keyframe.
  * Een master-playlist blijft ongewijzigd; de media-playlist daaronder wordt
- * bij het ophalen geprimed.
+ * bij het ophalen geprimed. Een verversing tijdens dezelfde weergave niet.
  */
-async function primeServedPlaylist(playlistUrl: string, body: string): Promise<string> {
+async function primeServedPlaylist(
+  playlistUrl: string,
+  body: string,
+  playback?: string
+): Promise<string> {
   if (!isMediaPlaylist(body)) return body;
+  const prime = shouldPrimeHlsStart(playback);
+  if (playback) hlsPlaylistSeen.set(playback, Date.now());
+  if (!prime) return body;
   return primeHlsPlaylist(playlistUrl, body, fetchHlsStartProbe);
 }
 
@@ -3681,7 +3726,8 @@ async function proxyHlsBody(
   upstreamUrl: string,
   camId: string,
   clientBase: string,
-  apiKind: "cameras" | "intercoms" = "cameras"
+  apiKind: "cameras" | "intercoms" = "cameras",
+  playback?: string
 ) {
   const upstream = await fetch(upstreamUrl, {
     signal: AbortSignal.timeout(15_000)
@@ -3696,7 +3742,11 @@ async function proxyHlsBody(
   if (head === "#EXTM3U" || ct.includes("mpegurl") || ct.includes("m3u8")) {
     // Safari begint niet zonder SPS+IDR. De eerste playlist van een sessie
     // wacht daarop; latere verversingen gaan meteen door.
-    const playlist = await primeServedPlaylist(upstreamUrl, buf.toString("utf8"));
+    const playlist = await primeServedPlaylist(
+      upstreamUrl,
+      buf.toString("utf8"),
+      playback
+    );
     res.setHeader("content-type", "application/vnd.apple.mpegurl");
     res.setHeader("cache-control", "no-store");
     res.send(
