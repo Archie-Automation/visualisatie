@@ -3648,7 +3648,7 @@ const HLS_START_PROBE_BYTES = 512 * 1024;
 
 async function fetchHlsStartProbe(url: string): Promise<Buffer | null> {
   try {
-    const seg = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+    const seg = await fetch(url, { signal: AbortSignal.timeout(3_000) });
     if (!seg.ok || !seg.body) return null;
     const reader = seg.body.getReader();
     const chunks: Buffer[] = [];
