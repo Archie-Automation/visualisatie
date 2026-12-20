@@ -26,20 +26,20 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<!-- Camera / intercom / LAN HTTP naar NUC -->
+	<!-- Camera / intercom / LAN HTTP naar Archie OS server -->
 	<key>NSCameraUsageDescription</key>
 	<string>Archie Home gebruikt de camera voor de deurcamera en bewakingsbeelden.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Om met de bezoeker aan de deur te kunnen spreken.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Archie Home zoekt je Archie OS-server (NUC) op het lokale netwerk.</string>
+	<string>Archie Home zoekt je Archie OS server op het lokale netwerk.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_http._tcp</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- LAN-NUCs draaien vaak op http://192.168.x.x:4000 -->
+		<!-- Archie OS servers op het LAN draaien vaak op http://192.168.x.x:4000 -->
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 		<key>NSAllowsLocalNetworking</key>

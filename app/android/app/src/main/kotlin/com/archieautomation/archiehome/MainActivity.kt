@@ -47,7 +47,7 @@ private const val REQ_HOME_ROLE = 4401
  * - [wakeScreen] ook aanroepbaar vanuit Flutter (alarm-inloop etc.)
  * - Standby (slaapkamer): backlight naar 0, scherm blijft aanraakbaar.
  *   lockNow() zet op deze panelen ook het aanraakscherm uit.
- * - APK-update via PackageInstaller-sessie (GitHub OTA via NUC)
+ * - APK-update via PackageInstaller-sessie (GitHub OTA via Archie OS server)
  */
 class MainActivity : FlutterActivity(), SensorEventListener {
     private var sensorManager: SensorManager? = null

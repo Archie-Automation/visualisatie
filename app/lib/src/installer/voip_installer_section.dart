@@ -289,7 +289,7 @@ class _VoipSipAccountFieldsState extends State<VoipSipAccountFields> {
   }
 }
 
-/// House-level registrar (Archie PBX op de NUC).
+/// House-level registrar (Archie PBX op de Archie OS server).
 class VoipSipHostField extends StatelessWidget {
   const VoipSipHostField({
     super.key,
@@ -310,7 +310,7 @@ class VoipSipHostField extends StatelessWidget {
         const LuxeFieldLabel(
           'SIP-serveradres',
           tooltip:
-              'Dit is het adres van de Archie PBX op deze NUC — het LAN-IP '
+              'Dit is het adres van de Archie PBX op deze Archie OS server — het LAN-IP '
               'waar deurstations en apps zich als SIP-client registreren.\n\n'
               'Voorbeeld: 192.168.1.10\n\n'
               'Een volledig SIP-adres van een toestel is dan '
@@ -546,8 +546,8 @@ class _VoipInstallerSectionState extends State<VoipInstallerSection> {
           trailing: LuxeInfoIconButton(
             title: 'Archie PBX (intercom)',
             body:
-                'De NUC draait een eigen SIP-centrale (Archie PBX).\n\n'
-                'SIP-serveradres = IP van deze NUC op het LAN '
+                'De Archie OS server draait een eigen SIP-centrale (Archie PBX).\n\n'
+                'SIP-serveradres = IP van deze Archie OS server op het LAN '
                 '(waar deurstations en apps zich registreren).\n\n'
                 'SIP-adres van een toestel = nummer@serveradres, '
                 'bijvoorbeeld 201@192.168.1.10.\n\n'

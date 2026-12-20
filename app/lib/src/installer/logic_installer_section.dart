@@ -11,7 +11,7 @@ import '../ui/widgets/glass_card.dart';
 import '../ui/widgets/luxe_form.dart';
 import '../ui/widgets/scene_entry_tiles.dart';
 
-/// Installer: huisbrede soft-logica (NUC). Mutates [house]['logics'] in place.
+/// Installer: huisbrede soft-logica (Archie OS server). Mutates [house]['logics'] in place.
 class LogicInstallerSection extends StatefulWidget {
   const LogicInstallerSection({
     super.key,

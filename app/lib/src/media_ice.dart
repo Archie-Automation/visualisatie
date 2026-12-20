@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'api.dart';
 
-/// ICE-servers voor WebRTC (camera + intercom), geleverd door de NUC via
+/// ICE-servers voor WebRTC (camera + intercom), geleverd door de Archie OS server via
 /// `GET /api/media/ice`. Thuis blijft de host-candidate winnen; buitenshuis
 /// komt daar een TURN op de Archie-VPS bij met tijdelijke credentials.
 ///

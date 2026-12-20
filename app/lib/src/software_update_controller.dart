@@ -283,13 +283,13 @@ String apkInstallErrorMessage(String? code) {
         return 'Niet ingelogd of sessie verlopen. Log opnieuw in en probeer de update opnieuw.';
       }
       if (code != null && code.startsWith('download_http_403')) {
-        return 'Download geweigerd. Controleer de serverinstellingen op de NUC.';
+        return 'Download geweigerd. Controleer de serverinstellingen op de Archie OS server.';
       }
       if (code != null && code.startsWith('download_http_404')) {
         return 'De app-update is nog niet beschikbaar. Probeer het later opnieuw.';
       }
       if (code != null && code.startsWith('download_http_504')) {
-        return 'De NUC kreeg de app-update niet op tijd. Controleer het netwerk en probeer opnieuw.';
+        return 'De Archie OS server kreeg de app-update niet op tijd. Controleer het netwerk en probeer opnieuw.';
       }
       if (code != null && code.startsWith('download_http_')) {
         return 'Download mislukt ($code). Probeer het later opnieuw.';
@@ -297,7 +297,7 @@ String apkInstallErrorMessage(String? code) {
       if (code != null &&
           (code.contains('Connection closed before full header') ||
               code.contains('ClientException'))) {
-        return 'Verbinding met de NUC viel weg tijdens de download. '
+        return 'Verbinding met de Archie OS server viel weg tijdens de download. '
             'Update eerst de server, daarna opnieuw Installeren.';
       }
       return 'Update mislukt${code == null || code.isEmpty ? '.' : ': $code'}';

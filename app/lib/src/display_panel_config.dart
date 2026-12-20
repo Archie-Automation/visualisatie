@@ -198,7 +198,7 @@ class DisplayPanelSettingsNotifier extends AsyncNotifier<DisplayPanelSettings> {
         merged = house;
       }
     }
-    // Buitentemp-GA komt uit house.knx — niet meer lokaal syncen naar de NUC.
+    // Buitentemp-GA komt uit house.knx — niet meer lokaal syncen naar de Archie OS server.
     final houseOutdoor = ref.watch(configProvider).maybeWhen(
           data: (cfg) => cfg.outdoorTemperatureGa,
           orElse: () => null,

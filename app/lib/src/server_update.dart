@@ -75,7 +75,7 @@ Future<ServerUpdateStatus> postServerUpdate(String token) async {
   return ServerUpdateStatus.fromJson(body);
 }
 
-/// How the tablet should treat one poll while waiting for a NUC update.
+/// How the tablet should treat one poll while waiting for a Archie OS server update.
 enum ServerUpdateWaitDecision { wait, success, error }
 
 /// The agent resets to idle ("Wacht op update-opdracht") immediately after

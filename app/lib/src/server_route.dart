@@ -6,13 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Twee routes naar dezelfde NUC: thuis het LAN-adres, onderweg
+/// Twee routes naar dezelfde Archie OS server: thuis het LAN-adres, onderweg
 /// `https://<klant-id>.archiecloud.nl`. [apiBase] in api.dart geeft de actieve
 /// route terug; alle bestaande `$apiBase/...`-calls volgen dus vanzelf.
 ///
 /// Keuze: LAN eerst met een korte timeout (200 ms). Antwoordt die, dan LAN.
 /// Zo niet, dan de cloud-URL. `serverId` uit /api/health voorkomt dat een
-/// telefoon op andermans wifi op een vreemde NUC uitkomt.
+/// telefoon op andermans wifi op een vreemde Archie OS server uitkomt.
 enum RouteKind { local, remote, none }
 
 const String _kRemotePrefKey = 'api_base_remote';
@@ -124,7 +124,7 @@ Future<void> _learn(_ProbeResult r) async {
   if (r.serverId != null && r.serverId!.isNotEmpty && _serverId == null) {
     await setKnownServerId(r.serverId);
   }
-  // De NUC vertelt zelf zijn cloud-URL; zo hoeft die niet getypt te worden,
+  // De Archie OS server vertelt zelf zijn cloud-URL; zo hoeft die niet getypt te worden,
   // en een nieuwe URL na her-enrollment komt vanzelf mee.
   final advertised = r.remoteUrl == null ? null : normalizeRemoteBase(r.remoteUrl!);
   if (advertised != null && advertised != _remoteBase) {
@@ -173,7 +173,7 @@ Future<RouteKind> _doProbe(String localBase) async {
   }
 
   // Het LAN-adres is door de gebruiker ingesteld. Antwoordt dat met een
-  // andere server-id (NUC opnieuw geïnstalleerd), dan wint het ingestelde
+  // andere server-id (Archie OS server opnieuw geïnstalleerd), dan wint het ingestelde
   // adres en leren we de nieuwe id. Zo raakt een telefoon nooit "vast".
   if (local.ok && !rem.ok) {
     await setKnownServerId(local.serverId);

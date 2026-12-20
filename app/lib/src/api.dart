@@ -76,7 +76,7 @@ String normalizeApiBase(String raw) {
   return s;
 }
 
-/// LAN-adres van de NUC (zonder cloud-route). Zie [apiBase] voor de actieve.
+/// LAN-adres van de Archie OS server (zonder cloud-route). Zie [apiBase] voor de actieve.
 String get localApiBase {
   if (kIsWeb && kReleaseMode) {
     final origin = Uri.base.origin;

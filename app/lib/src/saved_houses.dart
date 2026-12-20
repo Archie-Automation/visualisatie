@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'token_store.dart';
 
-/// Lokale lijst van NUC's die deze telefoon al kent.
+/// Lokale lijst van Archie OS servers die deze telefoon al kent.
 ///
 /// Een woning is een server, geen tweede app-build. De lijst komt alleen uit
 /// een adres dat de gebruiker zelf invult of uit een koppelcode. Er is geen

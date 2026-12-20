@@ -109,11 +109,11 @@ class _SoftwareUpdateBannerState extends ConsumerState<SoftwareUpdateBanner> {
         message: ver.isEmpty
             ? tr(
                 context,
-                'Nieuwe versie. Eenmalig op de NUC: sudo bash docker/install.sh. Daarna vanaf de app.',
+                'Nieuwe versie. Eenmalig op de Archie OS server: sudo bash docker/install.sh. Daarna vanaf de app.',
               )
             : tr(
                 context,
-                'Nieuwe versie ({v}). Eenmalig op de NUC: sudo bash docker/install.sh. Daarna vanaf de app.',
+                'Nieuwe versie ({v}). Eenmalig op de Archie OS server: sudo bash docker/install.sh. Daarna vanaf de app.',
               ).replaceAll('{v}', ver),
         actionLabel: latest?.htmlUrl != null ? tr(context, 'Bekijken') : null,
         onAction: latest?.htmlUrl != null

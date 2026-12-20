@@ -2670,7 +2670,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
                         'Drie stappen per toestel:\n'
                         '1. Deurstation — SIP-account en camerastream zoals op '
                         'het fysieke toestel. SIP-adres = gebruiker@SIP-serveradres '
-                        '(Archie PBX op deze NUC).\n'
+                        '(Archie PBX op deze Archie OS server).\n'
                         '2. Belgroep — welke tablets/telefoons overgaan.\n'
                         '3. Belknoppen — welk intern nummer elke knop belt.',
                   ),
@@ -6827,7 +6827,7 @@ class _KnxForm extends StatelessWidget {
                       'Host: IP van de interface op het LAN.\n'
                       'Poort: meestal 3671.\n'
                       'Mode: tunneling (één interface) of routing (KNXnet/IP router).\n'
-                      'Fysiek adres: het adres waarmee deze NUC op de bus verschijnt '
+                      'Fysiek adres: het adres waarmee deze Archie OS server op de bus verschijnt '
                       '(zoals in ETS toegewezen).\n\n'
                       'Zet KNX uit als er geen bus is — de app start dan zonder '
                       'verbindingspogingen.',
@@ -6875,7 +6875,7 @@ class _KnxForm extends StatelessWidget {
                   'physicalAddress',
                   knx,
                   onChanged,
-                  labelOverride: 'Fysiek adres (NUC)',
+                  labelOverride: 'Fysiek adres (Archie OS server)',
                   hintText: '1.1.250',
                 ),
               ],
@@ -6894,11 +6894,11 @@ class _KnxForm extends StatelessWidget {
                     title: 'Weergave op bus',
                     body:
                         'Huis-brede groepadressen, niet gekoppeld aan een apparaat.\n\n'
-                        'Buitentemperatuur (DPT 9.001): de NUC leest dit adres '
+                        'Buitentemperatuur (DPT 9.001): de Archie OS server leest dit adres '
                         '(bus → server). Pas daarna kun je op een wandtablet bij '
                         'Screensaver “Buitentemperatuur” kiezen.\n\n'
                         'Tijd (DPT 10.001) en datum (DPT 11.001): optioneel. '
-                        'Als je een GA invult, stuurt de NUC de serverklok '
+                        'Als je een GA invult, stuurt de Archie OS server de serverklok '
                         '(tijdzone van het project, meestal via NTP) naar de bus '
                         '— tijd elke minuut, datum bij start en bij dagwissel. '
                         'Leeg laten = niet sturen.',
@@ -6988,7 +6988,7 @@ class _KnxForm extends StatelessWidget {
                         'De klant ziet alleen positie, knop en scenenaam — geen '
                         'adressen of scenenummers.\n\n'
                         'Meerdere schakelaars in één ruimte mogen hetzelfde groepsadres '
-                        'delen. Bij inlezen checkt de NUC het fysieke adres van de '
+                        'delen. Bij inlezen checkt de Archie OS server het fysieke adres van de '
                         'drukker.\n\n'
                         'Scene opslaan in KNX werkt alleen als store/leren in ETS is vrijgegeven.',
                   ),
@@ -10898,7 +10898,7 @@ class _SatelConnectionCardState extends ConsumerState<_SatelConnectionCard> {
           trailing: LuxeInfoIconButton(
             title: 'ETHM-1',
             body:
-                'IP-adres van de ETHM-1 of INT-ETHER in hetzelfde netwerk als de NUC. '
+                'IP-adres van de ETHM-1 of INT-ETHER in hetzelfde netwerk als de Archie OS server. '
                 'Integratiepoort is meestal 7094 (DLOADX: Integratie).',
           ),
         ),

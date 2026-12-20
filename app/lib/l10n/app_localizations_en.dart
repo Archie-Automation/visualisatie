@@ -1189,7 +1189,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passwordChooseBody =>
-      'This is the first time. The supplied password will no longer work afterwards. Choose at least 8 characters. Keep it safe. Another admin account can change it later. If that fails, reset it on the NUC with docker/wachtwoord.sh.';
+      'This is the first time. The supplied password will no longer work afterwards. Choose at least 8 characters. Keep it safe. Another admin account can change it later. If that fails, reset it on the Archie OS server with docker/wachtwoord.sh.';
 
   @override
   String get passwordNew => 'New password';

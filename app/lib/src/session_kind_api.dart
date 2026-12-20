@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'demo/demo_session.dart';
 
-/// Soort apparaat-sessie op de NUC. Paneel mag geen uitnodigingen maken.
+/// Soort apparaat-sessie op de Archie OS server. Paneel mag geen uitnodigingen maken.
 enum SessionKind {
   phone,
   panel,

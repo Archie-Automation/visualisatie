@@ -1194,7 +1194,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get passwordChooseBody =>
-      'Dit is de eerste keer. Het meegeleverde wachtwoord werkt daarna niet meer. Kies minstens 8 tekens. Bewaar het. Een ander beheeraccount kan het later wijzigen. Lukt dat niet, dan zet je het op de NUC met docker/wachtwoord.sh.';
+      'Dit is de eerste keer. Het meegeleverde wachtwoord werkt daarna niet meer. Kies minstens 8 tekens. Bewaar het. Een ander beheeraccount kan het later wijzigen. Lukt dat niet, dan zet je het op de Archie OS server met docker/wachtwoord.sh.';
 
   @override
   String get passwordNew => 'Nieuw wachtwoord';

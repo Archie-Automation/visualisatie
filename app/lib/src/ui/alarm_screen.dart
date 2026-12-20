@@ -23,6 +23,7 @@ import 'app_nav.dart';
 import 'responsive.dart';
 import 'widgets/alarm_delay_sound.dart';
 import 'widgets/alarm_keypad.dart';
+import 'widgets/back_pill.dart';
 import 'widgets/function_screen_header.dart';
 import 'widgets/luxe_backdrop.dart';
 
@@ -1319,6 +1320,104 @@ class _StatusCard extends StatelessWidget {
     final discRim = LuxeBorders.solid(
       cfg.color.withValues(alpha: dark ? 0.75 : 0.50),
     );
+    final phone = context.isPhone;
+    // Telefoon: icoon op dezelfde kolom als de terugknop, tekst op het midden van de kaart.
+    final iconBox = phone ? HeaderIconButton.size : 52.0;
+    final iconGlyph = phone ? 22.0 : 26.0;
+    final pad = phone
+        ? const EdgeInsets.fromLTRB(12, 16, 12, 16)
+        : const EdgeInsets.fromLTRB(18, 20, 22, 20);
+
+    final icon = Container(
+      width: iconBox,
+      height: iconBox,
+      decoration: BoxDecoration(
+        color: discFill,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: discRim),
+      ),
+      child: Icon(cfg.icon, color: cfg.color, size: iconGlyph),
+    );
+
+    final labels = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: phone ? Alignment.center : Alignment.centerLeft,
+        children: [...previous, if (current != null) current],
+      ),
+      child: Column(
+        key: ValueKey('$title|$subtitle'),
+        crossAxisAlignment:
+            phone ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(context, title),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: phone ? TextAlign.center : TextAlign.start,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: LuxeColors.ink,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            tr(context, subtitle),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: phone ? TextAlign.center : TextAlign.start,
+            style: TextStyle(
+              fontSize: 12,
+              color: LuxeColors.inkSoft,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final body = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!phone) ColoredBox(color: cfg.color, child: const SizedBox(width: 5)),
+          Expanded(
+            child: Padding(
+              padding: pad,
+              child: phone
+                  ? ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: iconBox),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Padding(
+                            // Zelfde ruimte links en rechts, zodat de tekst
+                            // op het kaartmidden blijft en het icoon vrijhoudt.
+                            padding: EdgeInsets.symmetric(horizontal: iconBox + 8),
+                            child: labels,
+                          ),
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            child: Center(child: icon),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Row(
+                      children: [
+                        icon,
+                        const SizedBox(width: 16),
+                        Expanded(child: labels),
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
 
     return LuxeRimBox(
       radius: 22,
@@ -1326,70 +1425,22 @@ class _StatusCard extends StatelessWidget {
       fillColor: fill,
       rimColor: rim,
       shadows: LuxeShadows.chip(context),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ColoredBox(color: cfg.color, child: const SizedBox(width: 5)),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 20, 22, 20),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: discFill,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: discRim),
-                      ),
-                      child: Icon(cfg.icon, color: cfg.color, size: 26),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 300),
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [...previous, if (current != null) current],
-                        ),
-                        child: Column(
-                          key: ValueKey('$title|$subtitle'),
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr(context, title),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: LuxeColors.ink,
-                                height: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              tr(context, subtitle),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: LuxeColors.inkSoft,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+      child: phone
+          ? Stack(
+              children: [
+                body,
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: ColoredBox(
+                    color: cfg.color,
+                    child: const SizedBox(width: 5),
+                  ),
                 ),
-              ),
-            ),
-          ],
-        ),
-      ),
+              ],
+            )
+          : body,
     );
   }
 }

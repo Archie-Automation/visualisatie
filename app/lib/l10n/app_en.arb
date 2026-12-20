@@ -414,7 +414,7 @@
   "pairDevicesUserHint": "Only the owner or installer can invite a device. Ask them for an invitation for your account. Here you see which devices currently belong to you.",
 
   "passwordChooseTitle": "Choose a password",
-  "passwordChooseBody": "This is the first time. The supplied password will no longer work afterwards. Choose at least 8 characters. Keep it safe. Another admin account can change it later. If that fails, reset it on the NUC with docker/wachtwoord.sh.",
+  "passwordChooseBody": "This is the first time. The supplied password will no longer work afterwards. Choose at least 8 characters. Keep it safe. Another admin account can change it later. If that fails, reset it on the Archie OS server with docker/wachtwoord.sh.",
   "passwordNew": "New password",
   "passwordRepeat": "Repeat password",
 

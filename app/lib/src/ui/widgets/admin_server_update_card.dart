@@ -200,7 +200,7 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
     } else if (!agentReady) {
       body = tr(
         context,
-        'Nog niet beschikbaar. Eenmalig op de NUC: sudo bash docker/install.sh. '
+        'Nog niet beschikbaar. Eenmalig op de Archie OS server: sudo bash docker/install.sh. '
         'Daarna kun je vanaf deze app bijwerken.',
       );
     } else if (ahead) {

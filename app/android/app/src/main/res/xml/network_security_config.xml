@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Thuis praat de app met de NUC over http://192.168.x.x:4000.
+  Thuis praat de app met de Archie OS server over http://192.168.x.x:4000.
   Android domain-tags matchen geen IP-ranges; cleartext blijft dus nodig
   voor private-IP literals. HTTPS-first geldt voor cloud-hosts.
 -->

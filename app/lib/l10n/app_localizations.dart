@@ -2309,7 +2309,7 @@ abstract class AppLocalizations {
   /// No description provided for @passwordChooseBody.
   ///
   /// In en, this message translates to:
-  /// **'This is the first time. The supplied password will no longer work afterwards. Choose at least 8 characters. Keep it safe. Another admin account can change it later. If that fails, reset it on the NUC with docker/wachtwoord.sh.'**
+  /// **'This is the first time. The supplied password will no longer work afterwards. Choose at least 8 characters. Keep it safe. Another admin account can change it later. If that fails, reset it on the Archie OS server with docker/wachtwoord.sh.'**
   String get passwordChooseBody;
 
   /// No description provided for @passwordNew.

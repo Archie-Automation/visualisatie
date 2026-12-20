@@ -40,7 +40,7 @@ class EnergyInstallerSection extends StatelessWidget {
                 trailing: LuxeInfoIconButton(
                   title: 'Energie',
                   body:
-                      'KNX-groepsadressen voor net, PV, accu en tellers. De NUC leest de '
+                      'KNX-groepsadressen voor net, PV, accu en tellers. De Archie OS server leest de '
                       'bus en stuurt één snapshot naar de app. Een ontbrekend telegram '
                       'blijft leeg en wordt geen 0 W.\n\n'
                       'Net: positief is afname, negatief is teruglevering. '
@@ -167,7 +167,7 @@ class _PricesEditorState extends State<_PricesEditor> {
           'kWh of m³, ook excl. btw. Btw (21%) komt er alleen overheen als je '
           'dat aanzet. Teruglevering heeft een eigen tarief en wordt nooit de '
           'afnameprijs. Dagtotalen komen uit de teller sinds lokale middernacht. '
-          'Zonder teller schat de NUC het uit het vermogen.',
+          'Zonder teller schat de Archie OS server het uit het vermogen.',
           style: Theme.of(context)
               .textTheme
               .bodySmall

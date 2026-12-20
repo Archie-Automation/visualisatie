@@ -13,7 +13,7 @@ import 'api.dart';
 
 const _installChannel = MethodChannel('archie_os/apk_install');
 
-/// Whether this build can offer in-app APK install from the NUC proxy.
+/// Whether this build can offer in-app APK install from the Archie OS server proxy.
 bool get supportsAndroidApkUpdate =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -71,7 +71,7 @@ Future<AndroidApkInstallResult> downloadAndInstallAndroidApk({
   }
 
   final uri = Uri.parse('$apiBase/api/app/android.apk');
-  // Default HttpClient idleTimeout is 15s. GitHub-via-NUC often needs longer
+  // Default HttpClient idleTimeout is 15s. GitHub-via-Archie OS server often needs longer
   // before the first header — that was "Connection closed before full header".
   final io = HttpClient()
     ..connectionTimeout = const Duration(seconds: 45)

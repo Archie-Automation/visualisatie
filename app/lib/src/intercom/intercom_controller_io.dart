@@ -113,7 +113,7 @@ class IntercomController extends ChangeNotifier implements SipUaHelperListener {
   }
 
   Future<void> start(UaSettings settings) async {
-    // WSS van de NUC draait op een zelfondertekend certificaat; zonder dit
+    // WSS van de Archie OS server draait op een zelfondertekend certificaat; zonder dit
     // weigert Android de TLS-handshake en registreert het toestel nooit.
     settings.webSocketSettings.allowBadCertificate = true;
     if (!_listenerAttached) {

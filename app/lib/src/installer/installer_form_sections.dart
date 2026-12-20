@@ -7114,7 +7114,7 @@ class _MediaKnxInstallerSectionState extends State<MediaKnxInstallerSection> {
         Text('KNX-drukknoppen', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'Optioneel. De NUC luistert op de bus — de telefoon hoeft niet open.',
+          'Optioneel. De Archie OS server luistert op de bus — de telefoon hoeft niet open.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 12),

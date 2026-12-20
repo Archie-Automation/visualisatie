@@ -8,7 +8,7 @@ import '../saved_houses.dart';
 import '../theme.dart';
 import 'widgets/glass_card.dart';
 
-/// Wissel van NUC. Elke woning houdt zijn eigen sessie.
+/// Wissel van Archie OS server. Elke woning houdt zijn eigen sessie.
 class HouseSwitchSection extends ConsumerStatefulWidget {
   const HouseSwitchSection({super.key});
 
