@@ -157,6 +157,24 @@ export function satelOverall(
 }
 
 /** Rising edge into the requested alarm state. Exported for unit tests. */
+/**
+ * First observation after a server start is not a real transition:
+ * Satel partitions appear from an empty cache, and KNX alarm leaves `unknown`.
+ */
+export function alarmStartupChange(
+  prev: AlarmSnapshot,
+  next: AlarmSnapshot,
+  primed: { satel: boolean; knx: boolean }
+): boolean {
+  const satelStartup =
+    !primed.satel &&
+    prev.satelPartitions.size === 0 &&
+    next.satelPartitions.size > 0;
+  const knxStartup =
+    !primed.knx && prev.knxAlarm === "unknown" && next.knxAlarm !== "unknown";
+  return satelStartup || knxStartup;
+}
+
 export function alarmEdge(
   tr: Extract<LogicTrigger, { kind: "alarm" }>,
   prev: AlarmSnapshot,

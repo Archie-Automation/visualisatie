@@ -1,0 +1,64 @@
+import 'package:archie_os/src/installer/logic_installer_section.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('logica kan herstart-activatie uitzetten', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final house = <String, dynamic>{
+      'scenes': [
+        {'id': 'scn-off', 'name': 'Uit'},
+      ],
+      'logics': [
+        {
+          'id': 'logic-1',
+          'enabled': true,
+          'label': 'Alarm aan',
+          'description': '',
+          'trigger': {'kind': 'alarm', 'source': 'any', 'state': 'armed'},
+          'conditionsEnabled': false,
+          'conditions': <dynamic>[],
+          'steps': [
+            {'kind': 'scene', 'sceneId': 'scn-off', 'delayMs': 0},
+          ],
+          'cooldownSec': 2,
+        },
+      ],
+    };
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: LogicInstallerSection(
+            house: house,
+            onChanged: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Alarm aan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Run on server restart'), findsOneWidget);
+    final tile = tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
+    expect(tile.value, isTrue);
+
+    await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final logics = house['logics'] as List;
+    final rule = logics.first as Map;
+    expect(rule['runOnRestart'], isFalse);
+    expect(find.text('Not on server restart'), findsOneWidget);
+  });
+}

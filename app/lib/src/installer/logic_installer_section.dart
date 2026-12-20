@@ -122,6 +122,7 @@ class _LogicInstallerSectionState extends State<LogicInstallerSection> {
         },
       ],
       'cooldownSec': 2,
+      'runOnRestart': true,
     };
     rule['description'] = describeHouseLogic(rule, widget.house);
     _openSheet(rule, isNew: true);
@@ -215,6 +216,7 @@ class _LogicSummaryCard extends StatelessWidget {
     final label = ('${logic['label'] ?? ''}').trim();
     final title = label.isEmpty ? 'Naamloze logica' : label;
     final desc = describeHouseLogic(logic, house).trim();
+    final skipRestart = logic['runOnRestart'] == false;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Opacity(
@@ -250,6 +252,15 @@ class _LogicSummaryCard extends StatelessWidget {
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                        if (skipRestart) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            tr(context, 'Niet bij herstart van de server'),
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: LuxeColors.inkSoft,
+                                ),
                           ),
                         ],
                       ],
@@ -413,10 +424,18 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
     setState(() => _draft['conditionsEnabled'] = on);
   }
 
+  /// Ontbrekend veld = aan, zodat bestaande logica hetzelfde blijft starten.
+  bool get runOnRestart => _draft['runOnRestart'] != false;
+
+  void _setRunOnRestart(bool on) {
+    setState(() => _draft['runOnRestart'] = on);
+  }
+
   void _save() {
     _normalizeTriggers();
     _syncPrimaryTrigger();
     _normalizeScheduleSteps();
+    _draft['runOnRestart'] = runOnRestart;
     _draft['description'] = describeHouseLogic(_draft, widget.house);
     widget.logic
       ..clear()
@@ -746,6 +765,26 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
                 onTap: () => _openPane(_LogicPane.steps),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        GlassCard(
+          radius: 16,
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            child: CheckboxListTile(
+              value: runOnRestart,
+              onChanged: (v) => _setRunOnRestart(v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(tr(context, 'Activeren bij herstart van de server')),
+              subtitle: Text(
+                tr(
+                  context,
+                  'Uit: de eerste alarmstatus of KNX-stand na een herstart of update start deze logica niet. Latere echte wijzigingen wel.',
+                ),
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 8),

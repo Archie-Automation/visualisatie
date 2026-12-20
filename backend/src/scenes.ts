@@ -45,9 +45,46 @@ export async function runScene(
   }
   const house = cfg ?? getConfig();
   const actions = sceneActionsForBus(scene.actions, house);
-  // Kleine scenes: alleen wachten op de KNX-ACK. Extra pauze pas bij een
-  // lange burst, of na een mislukte write.
-  const crowded = actions.length >= 20;
+  // De gateway ACK't het tunneltelegram ook als de actor het mist.
+  // Een korte pauze houdt de burst binnen wat de lijn aankan.
+  await writeSceneActions(actions, bus, house);
+  await delay(SCENE_FEEDBACK_WAIT_MS);
+  const missed = actions.filter((action) => sceneFeedbackMissed(action, bus, house));
+  if (missed.length > 0) {
+    logger.warn(
+      { id: scene.id, missed: missed.map((a) => a.ga) },
+      "scene feedback mismatch, retry"
+    );
+    await writeSceneActions(missed, bus, house);
+    await delay(SCENE_FEEDBACK_WAIT_MS);
+    const still = missed.filter((action) => sceneFeedbackMissed(action, bus, house));
+    if (still.length > 0) {
+      logger.warn(
+        { id: scene.id, missed: still.map((a) => a.ga) },
+        "scene feedback still mismatched"
+      );
+    }
+  }
+  for (const action of scene.mediaActions ?? []) {
+    if (action.delayMs && action.delayMs > 0) {
+      await delay(action.delayMs);
+    }
+    try {
+      await writeSceneMediaAction(action, cfg, bus, media);
+    } catch (err) {
+      logger.warn({ err, action }, "scene media action failed");
+    }
+  }
+}
+
+const SCENE_WRITE_GAP_MS = 45;
+const SCENE_FEEDBACK_WAIT_MS = 450;
+
+async function writeSceneActions(
+  actions: SceneAction[],
+  bus: KnxBus,
+  house: HouseConfig
+): Promise<void> {
   for (const action of actions) {
     if (action.delayMs && action.delayMs > 0) {
       await delay(action.delayMs);
@@ -62,18 +99,59 @@ export async function runScene(
         if (attempt == 0) await delay(50);
       }
     }
-    if (crowded) await delay(15);
+    await delay(SCENE_WRITE_GAP_MS);
   }
-  for (const action of scene.mediaActions ?? []) {
-    if (action.delayMs && action.delayMs > 0) {
-      await delay(action.delayMs);
+}
+
+/** Status-GA bij een scene-commando. Leeg als het apparaat geen terugmelding heeft. */
+export function sceneFeedbackGa(
+  cfg: HouseConfig,
+  commandGa: string
+): string | undefined {
+  let hit: string | undefined;
+  walkDevices(cfg, (device) => {
+    const ga = (device as { ga?: Record<string, string | undefined> }).ga ?? {};
+    const pairs: Array<[string | undefined, string | undefined]> = [
+      [ga.switch, ga.switch_status],
+      [ga.on, ga.on_status],
+      [ga.dim_value, ga.dim_status],
+      [ga.bright, ga.bright_status],
+      [ga.cct, ga.cct_status],
+      [ga.kelvin, ga.kelvin_status],
+      [ga.kelvin_u16, ga.kelvin_u16_status]
+    ];
+    for (const [command, status] of pairs) {
+      if (command === commandGa && status) hit = status;
     }
-    try {
-      await writeSceneMediaAction(action, cfg, bus, media);
-    } catch (err) {
-      logger.warn({ err, action }, "scene media action failed");
-    }
+  });
+  return hit;
+}
+
+export function sceneFeedbackMatches(want: unknown, got: unknown): boolean {
+  if (typeof want === "boolean" || typeof got === "boolean") {
+    const wantOn = want === true || want === 1 || want === "1";
+    const gotOn = got === true || got === 1 || got === "1";
+    const wantOff = want === false || want === 0 || want === "0";
+    const gotOff = got === false || got === 0 || got === "0";
+    if ((wantOn || wantOff) && (gotOn || gotOff)) return wantOn === gotOn;
   }
+  if (typeof want === "number" && typeof got === "number") {
+    // Dimactors ronden soms 1% af. Groter verschil is een gemist telegram.
+    return Math.abs(want - got) <= 2;
+  }
+  return want === got;
+}
+
+function sceneFeedbackMissed(
+  action: SceneAction,
+  bus: KnxBus,
+  cfg: HouseConfig
+): boolean {
+  const feedbackGa = sceneFeedbackGa(cfg, action.ga);
+  if (!feedbackGa) return false;
+  const state = bus.getState(feedbackGa);
+  if (!state) return false;
+  return !sceneFeedbackMatches(action.value, state.value);
 }
 
 /**

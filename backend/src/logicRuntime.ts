@@ -6,6 +6,8 @@ import { findScene, getConfig, getConfigVersion, updateConfig } from "./config";
 import {
   alarmConditionMet,
   alarmEdge,
+  alarmStartupChange,
+  getAlarmSnapshot,
   onAlarmLogicChange,
   startAlarmLogicStatus
 } from "./alarmLogicStatus";
@@ -75,6 +77,11 @@ export function ruleTriggers(rule: LogicRule): LogicTrigger[] {
   return [rule.trigger];
 }
 
+/** Missing field keeps the old behaviour: the start snapshot may fire the rule. */
+export function logicRunsOnRestart(rule: Pick<LogicRule, "runOnRestart">): boolean {
+  return rule.runOnRestart !== false;
+}
+
 export function startLogicRuntime(
   bus: KnxBus,
   media: MediaManager
@@ -87,14 +94,29 @@ export function startLogicRuntime(
   const timers = new Map<string, NodeJS.Timeout>();
   let stopped = false;
   let seenVersion = getConfigVersion();
+  /** GAs already in cache, or already seen once, are past the boot snapshot. */
+  const knxSeen = new Set(bus.getAll().map((st) => st.ga));
+  const alarmPrimed = {
+    satel: getAlarmSnapshot().satelPartitions.size > 0,
+    knx: getAlarmSnapshot().knxAlarm !== "unknown"
+  };
 
   const onBus = (state: { ga: string; value: unknown }) => {
     tryRefresh();
+    const bootRead = !knxSeen.has(state.ga);
+    knxSeen.add(state.ga);
     for (const rule of enabledRules()) {
       for (const tr of ruleTriggers(rule)) {
         if (tr.kind !== "knx") continue;
         if (tr.ga !== state.ga) continue;
         if (!knxTriggerMatches(tr, state.value)) continue;
+        if (bootRead && !logicRunsOnRestart(rule)) {
+          logger.info(
+            { id: rule.id, ga: state.ga },
+            "logic skipped: server start"
+          );
+          break;
+        }
         void tryFire(rule, "knx");
         break;
       }
@@ -104,10 +126,20 @@ export function startLogicRuntime(
 
   const unsubAlarm = onAlarmLogicChange((prev, next) => {
     tryRefresh();
+    const startup = alarmStartupChange(prev, next, alarmPrimed);
+    if (next.satelPartitions.size > 0) alarmPrimed.satel = true;
+    if (next.knxAlarm !== "unknown") alarmPrimed.knx = true;
     for (const rule of enabledRules()) {
       for (const tr of ruleTriggers(rule)) {
         if (tr.kind !== "alarm") continue;
         if (!alarmEdge(tr, prev, next)) continue;
+        if (startup && !logicRunsOnRestart(rule)) {
+          logger.info(
+            { id: rule.id, want: tr.state },
+            "logic skipped: server start"
+          );
+          break;
+        }
         logger.info(
           {
             id: rule.id,

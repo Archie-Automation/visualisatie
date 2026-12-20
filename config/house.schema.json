@@ -2267,7 +2267,11 @@
           "minItems": 1,
           "maxItems": 32
         },
-        "cooldownSec": { "type": "integer", "minimum": 0, "maximum": 3600 }
+        "cooldownSec": { "type": "integer", "minimum": 0, "maximum": 3600 },
+        "runOnRestart": {
+          "type": "boolean",
+          "description": "false = eerste alarmstatus of KNX-stand na serverstart start deze regel niet. Ontbreekt = wel."
+        }
       }
     }
   }

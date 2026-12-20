@@ -2149,6 +2149,11 @@ export interface LogicRule {
   steps: LogicStep[];
   /** Skip re-fire within this window (default 2). */
   cooldownSec?: number;
+  /**
+   * When false, the first alarm status and the first KNX value after a
+   * server start do not fire this rule. Omitted or true keeps that start fire.
+   */
+  runOnRestart?: boolean;
 }
 
 export interface GAState {

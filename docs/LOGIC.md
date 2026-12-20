@@ -43,6 +43,10 @@ Elke regel heeft:
   `delayMs`
 - `description` — automatisch gegenereerd in de installer
 - `cooldownSec` — default 2 s tegen herhaal-triggers
+- `runOnRestart` — `false` = de eerste alarmstatus en de eerste KNX-stand
+  na een serverstart of update starten deze regel niet. Ontbreekt of
+  `true` = dat startvuur blijft, zoals voorheen. Latere echte wijzigingen
+  starten de regel altijd.
 
 ### Voorbeeld: aanwezigheidssimulatie via tijdschema
 
@@ -60,3 +64,6 @@ Elke regel heeft:
 `backend/src/logicRuntime.ts` hangt aan KNX `stateChanged`, Satel/KNX-alarm
 statuscache, intercom-ring (VoIP), media-commands en time/astro-timers
 (dezelfde `nextFireTime` / `isAstroDark` als schedules).
+Na een herstart lijkt de eerste Satel-poll en de KNX-leesronde op een
+trigger. Per regel bepaalt het vinkje **Activeren bij herstart van de
+server** of dat startvuur mag.

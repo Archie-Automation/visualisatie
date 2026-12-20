@@ -53,6 +53,10 @@ Optional per-action delay (0…30 000 ms) applied **before** the telegram
 fires. Useful to stagger heavy scenes so the gateway isn't hammered
 within one event loop tick.
 
+De runtime wacht na elk telegram kort, en stuurt een telegram opnieuw
+als de status-GA na de scene nog niet klopt. De gateway-ACK alleen is
+niet genoeg: die komt ook terug als de actor het telegram miste.
+
 ## API
 
 All endpoints require a valid bearer token.
