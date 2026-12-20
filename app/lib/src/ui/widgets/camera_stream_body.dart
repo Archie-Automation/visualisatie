@@ -104,14 +104,25 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
   }
 
   void _onWebRtcFailed() {
-    if (!mounted || _webrtcLive) return;
-    setState(() => _webrtcGaveUp = true);
+    if (!mounted) return;
+    setState(() {
+      // Ook na een live-WebRTC die wegvalt: anders blijft het laatste frame
+      // staan zonder dat HLS het overneemt.
+      final wasLive = _webrtcLive;
+      _webrtcLive = false;
+      _webrtcGaveUp = true;
+      // HLS kan al opgegeven zijn terwijl WebRTC nog liep. Dan nog één
+      // verse poging, anders blijft alleen de poster staan.
+      if (wasLive || _hlsFailed) {
+        _hlsFailed = false;
+        _hlsAttempt = wasLive ? 0 : _maxHlsAttempts - 1;
+        _hlsGen++;
+      }
+    });
   }
 
   void _onHlsFailed() {
-    if (!mounted) return;
-    // Als WebRTC nog bezig is: HLS mag falen zonder drama.
-    if (_canTryWebRtc && !_webrtcGaveUp && !_webrtcLive) return;
+    if (!mounted || _webrtcLive) return;
     if (_hlsAttempt + 1 < _maxHlsAttempts) {
       setState(() {
         _hlsAttempt++;

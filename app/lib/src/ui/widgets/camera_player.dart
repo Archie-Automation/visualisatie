@@ -65,7 +65,8 @@ class _CameraPlayerState extends ConsumerState<CameraPlayer> {
 
   void _armReadyTimeout() {
     _readyTimeout?.cancel();
-    _readyTimeout = Timer(const Duration(seconds: 8), () {
+    // Remote 4K-segmenten via de cloud: een herstart begint weer bij nul.
+    _readyTimeout = Timer(const Duration(seconds: 12), () {
       if (!mounted || _failedNotified) return;
       if (_frozenSize != null && _ready && (_ctrl?.value.isPlaying ?? false)) {
         return;
