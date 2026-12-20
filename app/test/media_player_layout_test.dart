@@ -88,11 +88,12 @@ void main() {
     final title = tester.getRect(find.text('Sonos Living room'));
     expect(search.left, closeTo(back.left, 1));
     expect(search.top, greaterThan(back.bottom));
-    expect(group.top, closeTo(back.top, 1));
-    expect(group.left, greaterThan(title.right));
-    expect(back.left, closeTo(screen.width - group.right, 1));
+    expect(group.top, closeTo(search.top, 1));
+    expect(group.left, greaterThan(search.right));
+    expect(search.left, closeTo(screen.width - group.right, 1));
     expect(title.center.dx, closeTo(screen.width / 2, 2));
     expect(search.bottom, lessThanOrEqualTo(art.top));
+    expect(group.bottom, lessThanOrEqualTo(art.top));
     expect(search.left, greaterThanOrEqualTo(0));
     expect(group.right, lessThanOrEqualTo(screen.width));
     expect(find.text('FAVORIETEN'), findsOneWidget);

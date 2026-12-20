@@ -582,8 +582,24 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                           ),
                         ),
                       ),
-                      // Zelfde breedte als terug, zodat de titel in het midden
-                      // blijft en zones rechts gelijk uitlijnt.
+                      // Zelfde breedte als terug, zodat de titel in het midden blijft.
+                      const SizedBox(
+                        width: _playerCtlSize,
+                        height: _playerCtlSize,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Zoeken onder terug, zones op dezelfde rij rechts.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: SizedBox(
+                  height: _playerCtlSize,
+                  child: Row(
+                    children: [
+                      searchButton,
+                      const Spacer(),
                       groupButton ??
                           const SizedBox(
                             width: _playerCtlSize,
@@ -591,14 +607,6 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                           ),
                     ],
                   ),
-                ),
-              ),
-              // Zoeken staat onder terug, links uitgelijnd. Niet in de kopregel.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: searchButton,
                 ),
               ),
             ],
