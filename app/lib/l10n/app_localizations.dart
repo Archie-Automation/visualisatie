@@ -473,7 +473,7 @@ abstract class AppLocalizations {
   /// No description provided for @systemNoFavoritesHint.
   ///
   /// In en, this message translates to:
-  /// **'No favorites yet.\nStar a device or function group in a room.'**
+  /// **'No favorites yet.\nChoose devices below.'**
   String get systemNoFavoritesHint;
 
   /// No description provided for @dashNoScenesInBuilding.

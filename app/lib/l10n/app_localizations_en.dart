@@ -205,7 +205,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get systemNoFavoritesHint =>
-      'No favorites yet.\nStar a device or function group in a room.';
+      'No favorites yet.\nChoose devices below.';
 
   @override
   String get dashNoScenesInBuilding => 'No scenes in this building';

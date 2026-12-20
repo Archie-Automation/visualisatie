@@ -22,7 +22,6 @@ import 'builtin_labels.dart';
 import 'responsive.dart';
 import 'widgets/device_widgets.dart';
 import 'widgets/heater_icon.dart';
-import 'widgets/favorite_device_wrap.dart';
 import 'widgets/function_screen_header.dart';
 import 'widgets/glass_card.dart';
 import 'widgets/luxe_backdrop.dart';
@@ -307,11 +306,7 @@ class _SystemDevicesBody extends ConsumerWidget {
                           _SectionLabel(label: tr(context, re.room.name).toUpperCase()),
                           for (var i = 0; i < re.devices.length; i++) ...[
                             if (i > 0) const SizedBox(height: 18),
-                            FavoriteDeviceWrap(
-                              device: re.devices[i],
-                              cfg: cfg,
-                              child: deviceWidget(re.devices[i]),
-                            ),
+                            deviceWidget(re.devices[i]),
                           ],
                           const SizedBox(height: 22),
                         ],
@@ -321,11 +316,7 @@ class _SystemDevicesBody extends ConsumerWidget {
                           const SizedBox(height: 8),
                         for (var i = 0; i < unplaced.length; i++) ...[
                           if (i > 0) const SizedBox(height: 18),
-                          FavoriteDeviceWrap(
-                            device: unplaced[i],
-                            cfg: cfg,
-                            child: deviceWidget(unplaced[i]),
-                          ),
+                          deviceWidget(unplaced[i]),
                         ],
                       ],
                     ],
@@ -451,6 +442,13 @@ class _FavorietenBody extends ConsumerWidget {
       validShortcuts.add(s);
     }
 
+    final pickable = <Device>[];
+    final seenPick = <String>{};
+    for (final d in [...cfg.allDevices, ...cfg.camerasOverview, ...cfg.intercoms]) {
+      if (!cfg.deviceInBuilding(d, buildingId)) continue;
+      if (seenPick.add(d.id)) pickable.add(d);
+    }
+
     return SafeArea(
       bottom: false,
       child: Column(
@@ -490,7 +488,7 @@ class _FavorietenBody extends ConsumerWidget {
                 ],
                 if (validShortcuts.isEmpty && favDevices.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 48),
+                    padding: const EdgeInsets.only(top: 24, bottom: 8),
                     child: Center(
                       child: Text(
                         context.l10n.systemNoFavoritesHint,
@@ -501,6 +499,14 @@ class _FavorietenBody extends ConsumerWidget {
                       ),
                     ),
                   ),
+                if (pickable.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  _SectionLabel(label: tr(context, 'Apparaten kiezen').toUpperCase()),
+                  for (var i = 0; i < pickable.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    _FavoritePickRow(cfg: cfg, device: pickable[i]),
+                  ],
+                ],
               ],
             ),
           ),
@@ -701,6 +707,53 @@ class _FavoriteShortcutRow extends StatelessWidget {
             ),
           ),
           Icon(Icons.chevron_right_rounded, color: LuxeColors.inkSoft),
+        ],
+      ),
+    );
+  }
+}
+
+class _FavoritePickRow extends ConsumerWidget {
+  const _FavoritePickRow({required this.cfg, required this.device});
+
+  final HouseConfig cfg;
+  final Device device;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favs = ref.watch(userFavoriteDevicesProvider);
+    final on = effectiveDeviceFav(favs, device);
+    final room = cfg.roomForDevice(device.id)?.name;
+    return GlassCard(
+      radius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      onTap: () => toggleUserFavoriteDevice(ref, cfg, device.id, on),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(context, device.name),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (room != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    tr(context, room),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: LuxeColors.inkSoft,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Icon(
+            on ? Icons.star_rounded : Icons.star_outline_rounded,
+            color: on ? LuxeColors.brass : LuxeColors.inkSoft,
+          ),
         ],
       ),
     );

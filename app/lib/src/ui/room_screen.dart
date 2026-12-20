@@ -13,7 +13,6 @@ import 'app_nav.dart';
 import 'responsive.dart';
 import 'widgets/back_pill.dart';
 import 'widgets/device_widgets.dart';
-import 'widgets/favorite_device_wrap.dart';
 import 'widgets/luxe_backdrop.dart';
 import 'widgets/satel_room_doors.dart';
 import 'widgets/satel_room_sensors.dart';
@@ -161,11 +160,7 @@ class RoomScreen extends ConsumerWidget {
                   Builder(
                     builder: (_) {
                       final device = visibleDevices[i];
-                      final tile = FavoriteDeviceWrap(
-                        device: device,
-                        cfg: cfg,
-                        child: deviceWidget(device),
-                      );
+                      final tile = deviceWidget(device);
                       if (kIsWeb) return tile;
                       return RepaintBoundary(child: tile);
                     },
