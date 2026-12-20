@@ -22,6 +22,7 @@ import 'builtin_labels.dart';
 import 'responsive.dart';
 import 'widgets/device_widgets.dart';
 import 'widgets/heater_icon.dart';
+import 'widgets/back_pill.dart';
 import 'widgets/function_screen_header.dart';
 import 'widgets/glass_card.dart';
 import 'widgets/luxe_backdrop.dart';
@@ -442,13 +443,6 @@ class _FavorietenBody extends ConsumerWidget {
       validShortcuts.add(s);
     }
 
-    final pickable = <Device>[];
-    final seenPick = <String>{};
-    for (final d in [...cfg.allDevices, ...cfg.camerasOverview, ...cfg.intercoms]) {
-      if (!cfg.deviceInBuilding(d, buildingId)) continue;
-      if (seenPick.add(d.id)) pickable.add(d);
-    }
-
     return SafeArea(
       bottom: false,
       child: Column(
@@ -458,6 +452,11 @@ class _FavorietenBody extends ConsumerWidget {
             onBack: onBack,
             title: context.l10n.systemFavorites,
             subtitle: context.l10n.systemFavoritesSubtitle,
+            trailing: HeaderIconButton(
+              icon: Icons.star_outline_rounded,
+              tooltip: tr(context, 'Favorieten kiezen'),
+              onTap: () => _openFavoritePicker(context, cfg, buildingId),
+            ),
           ),
           Expanded(
             child: ListView(
@@ -488,7 +487,7 @@ class _FavorietenBody extends ConsumerWidget {
                 ],
                 if (validShortcuts.isEmpty && favDevices.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 24, bottom: 8),
+                    padding: const EdgeInsets.only(top: 48),
                     child: Center(
                       child: Text(
                         context.l10n.systemNoFavoritesHint,
@@ -499,18 +498,84 @@ class _FavorietenBody extends ConsumerWidget {
                       ),
                     ),
                   ),
-                if (pickable.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  _SectionLabel(label: tr(context, 'Apparaten kiezen').toUpperCase()),
-                  for (var i = 0; i < pickable.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 8),
-                    _FavoritePickRow(cfg: cfg, device: pickable[i]),
-                  ],
-                ],
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+void _openFavoritePicker(
+  BuildContext context,
+  HouseConfig cfg,
+  String? buildingId,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _FavoritePickSheet(cfg: cfg, buildingId: buildingId),
+  );
+}
+
+class _FavoritePickSheet extends StatelessWidget {
+  const _FavoritePickSheet({required this.cfg, this.buildingId});
+
+  final HouseConfig cfg;
+  final String? buildingId;
+
+  @override
+  Widget build(BuildContext context) {
+    final pickable = <Device>[];
+    final seen = <String>{};
+    for (final d in [...cfg.allDevices, ...cfg.camerasOverview, ...cfg.intercoms]) {
+      if (!cfg.deviceInBuilding(d, buildingId)) continue;
+      if (seen.add(d.id)) pickable.add(d);
+    }
+    final light = Theme.of(context).brightness == Brightness.light;
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: Container(
+        color: LuxeColors.cream,
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: LuxeColors.inkSoft.withValues(alpha: light ? 0.35 : 0.45),
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  tr(context, 'Favorieten kiezen'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+            Flexible(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                itemCount: pickable.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (_, i) =>
+                    _FavoritePickRow(cfg: cfg, device: pickable[i]),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

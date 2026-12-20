@@ -205,7 +205,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get systemNoFavoritesHint =>
-      'Nog geen favorieten.\nKies hieronder apparaten.';
+      'Nog geen favorieten.\nTik op de ster om apparaten te kiezen.';
 
   @override
   String get dashNoScenesInBuilding => 'Geen scenes in dit gebouw';

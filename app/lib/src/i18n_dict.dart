@@ -415,6 +415,7 @@ const Map<String, String> kDutchToEnglish = {
   'Favoriete kleuren': 'Favorite colors',
   'FAVORIETEN': 'FAVORITES',
   'Favorieten': 'Favorites',
+  'Favorieten kiezen': 'Choose favorites',
   'Feest': 'Party',
   'Film': 'Movie',
   'Filtervervangen': 'Replace filter',

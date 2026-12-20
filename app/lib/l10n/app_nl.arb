@@ -66,7 +66,7 @@
   "dashNoCharts": "Geen grafieken",
   "dashNoChartsYet": "Nog geen grafieken voor dit account.",
   "systemFavoritesSubtitle": "Snelkoppelingen en apparaten",
-  "systemNoFavoritesHint": "Nog geen favorieten.\nKies hieronder apparaten.",
+  "systemNoFavoritesHint": "Nog geen favorieten.\nTik op de ster om apparaten te kiezen.",
   "dashNoScenesInBuilding": "Geen scenes in dit gebouw",
   "dashNoSystemsInBuilding": "Geen systemen in dit gebouw",
   "dashNoDevices": "Geen apparaten.",

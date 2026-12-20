@@ -77,17 +77,19 @@ void main() {
     expect(card.left, lessThan(20));
   });
 
-  testWidgets('favorieten tonen apparaten en laten kiezen', (tester) async {
+  testWidgets('favorieten tonen apparaten en laten kiezen via de ster',
+      (tester) async {
     await _pump(tester, 'favorieten');
     expect(find.text('Spots'), findsWidgets);
+    expect(find.text('Wandlamp'), findsNothing);
+    expect(find.text('APPARATEN KIEZEN'), findsNothing);
+    expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
 
-    await tester.scrollUntilVisible(
-      find.text('APPARATEN KIEZEN'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('APPARATEN KIEZEN'), findsOneWidget);
-    expect(find.text('Wandlamp'), findsWidgets);
+    await tester.tap(find.byIcon(Icons.star_outline_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Favorieten kiezen'), findsOneWidget);
+    expect(find.text('Wandlamp'), findsOneWidget);
     expect(find.byIcon(Icons.star_outline_rounded), findsWidgets);
   });
 
