@@ -502,6 +502,10 @@
           "type": "boolean",
           "description": "Prefer a continuous slider UI over up/down/stop buttons."
         },
+        "invertPosition": {
+          "type": "boolean",
+          "description": "Alleen position_actuator. true: 0% is dicht en 100% is open. Weglaten of false: 0% open, 100% dicht."
+        },
         "shadingUi": {
           "type": "object",
           "description": "Welke bediening de klant-app toont (standaard: alles wat de GA-set ondersteunt).",

@@ -128,6 +128,7 @@ import {
 } from "./cameraSnapshot";
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
 import { rewriteHlsPlaylist } from "./hlsRewrite";
+import { primeHlsPlaylist } from "./hlsKeyframe";
 import { hlsUpstreamPathAllowed } from "./hlsPathGuard";
 import { doorbirdMakeCall } from "./doorbirdRelease";
 import {
@@ -3658,11 +3659,26 @@ async function proxyHlsBody(
   const ct = upstream.headers.get("content-type") ?? "";
   const head = buf.subarray(0, 7).toString("utf8");
   if (head === "#EXTM3U" || ct.includes("mpegurl") || ct.includes("m3u8")) {
+    // Safari begint niet zonder SPS+IDR. De eerste playlist van een sessie
+    // wacht daarop; latere verversingen gaan meteen door.
+    const playlist = await primeHlsPlaylist(
+      upstreamUrl,
+      buf.toString("utf8"),
+      async (url) => {
+        try {
+          const seg = await fetch(url, { signal: AbortSignal.timeout(3_000) });
+          if (!seg.ok) return null;
+          return Buffer.from(await seg.arrayBuffer());
+        } catch {
+          return null;
+        }
+      }
+    );
     res.setHeader("content-type", "application/vnd.apple.mpegurl");
     res.setHeader("cache-control", "no-store");
     res.send(
       rewriteHlsPlaylist(
-        buf.toString("utf8"),
+        playlist,
         camId,
         clientBase,
         upstreamUrl,

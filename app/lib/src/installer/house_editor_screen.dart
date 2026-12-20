@@ -9024,6 +9024,25 @@ class _DeviceForm extends StatelessWidget {
               ),
               if (type == 'position_actuator')
                 LuxeSwitchRow(
+                  title: tr(context, 'Status inverteren'),
+                  infoTitle: tr(context, 'Status inverteren'),
+                  infoBody: tr(
+                    context,
+                    'Uit: 0% is open en 100% is dicht.\n\n'
+                    'Aan: 0% is dicht en 100% is open. De status en de schuif volgen die stand.',
+                  ),
+                  value: device['invertPosition'] == true,
+                  onChanged: (v) {
+                    if (v) {
+                      device['invertPosition'] = true;
+                    } else {
+                      device.remove('invertPosition');
+                    }
+                    onChanged();
+                  },
+                ),
+              if (type == 'position_actuator')
+                LuxeSwitchRow(
                   title: 'Toon bij Zonwering / gordijn',
                   infoTitle: 'Zonwering-tegel',
                   infoBody:

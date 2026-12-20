@@ -452,6 +452,55 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                 d.type.isMedia &&
                 d.type == thisDevice!.type)
             .toList();
+    final phone = context.isPhone;
+    final canGroup = sameZones.isNotEmpty && thisDevice != null;
+
+    void openSearch() {
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => MediaSearchSheet(
+          deviceId: deviceId,
+          deviceName: thisDevice?.name ?? state.brand.label,
+          api: api,
+          isSonos: thisDevice?.type == DeviceType.mediaSonos ||
+              (thisDevice == null && state.brand == MediaBrand.sonos),
+        ),
+      );
+    }
+
+    void openGroup() {
+      final coordinator = thisDevice;
+      if (coordinator == null) return;
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => _AudioGroupSheet(
+          coordinator: coordinator,
+          allSameZones: sameZones,
+          api: api,
+        ),
+      );
+    }
+
+    final searchButton = _DarkCtl(
+      icon: Icons.search_rounded,
+      size: _playerCtlSize,
+      onTap: openSearch,
+    );
+    final groupButton = canGroup
+        ? _PlayerGroupCtl(
+            grouped: state.groupRole.isGrouped,
+            extraCount: state.groupRole == MediaGroupRole.coordinator
+                ? state.groupMemberIds.length
+                : (state.groupRole == MediaGroupRole.member ? 1 : 0),
+            onTap: openGroup,
+          )
+        : null;
 
     String backFallback = '/';
     if (cfg != null) {
@@ -487,57 +536,22 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
             ),
           ),
         ),
-        actions: [
-          // Zelfde chrome als terug/groep: een gewone IconButton volgt het
-          // licht-thema (donkere inkt) en verdwijnt op deze donkere speler.
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Center(
-              child: _DarkCtl(
-                icon: Icons.search_rounded,
-                size: _playerCtlSize,
-                onTap: () => showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  useSafeArea: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (_) => MediaSearchSheet(
-                    deviceId: deviceId,
-                    deviceName: thisDevice?.name ?? state.brand.label,
-                    api: api,
-                    isSonos: thisDevice?.type == DeviceType.mediaSonos ||
-                        (thisDevice == null &&
-                            state.brand == MediaBrand.sonos),
-                  ),
+        actions: phone
+            ? const []
+            : [
+                // Zelfde chrome als terug/groep: een gewone IconButton volgt het
+                // licht-thema (donkere inkt) en verdwijnt op deze donkere speler.
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Center(child: searchButton),
                 ),
-              ),
-            ),
-          ),
-          // Koppelknop in de AppBar — ook zichtbaar bij gestopte speler
-          if (sameZones.isNotEmpty && thisDevice != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: _PlayerGroupCtl(
-                  grouped: state.groupRole.isGrouped,
-                  extraCount: state.groupRole == MediaGroupRole.coordinator
-                      ? state.groupMemberIds.length
-                      : (state.groupRole == MediaGroupRole.member ? 1 : 0),
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (_) => _AudioGroupSheet(
-                      coordinator: thisDevice!,
-                      allSameZones: sameZones,
-                      api: api,
-                    ),
+                // Koppelknop in de AppBar — ook zichtbaar bij gestopte speler
+                if (groupButton != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Center(child: groupButton),
                   ),
-                ),
-              ),
-            ),
-        ],
+              ],
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -559,24 +573,50 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                   titleGap: titleGap,
                   sectionGap: sectionGap,
                   hasPresets: hasPresets,
+                  phoneArtInset: phone ? _playerCtlSize * 2 + 16 : 0,
                 ),
                 children: [
                   LayoutId(
                     id: _PlayerSlot.art,
                     child: LayoutBuilder(
                       builder: (context, artBox) {
-                        final side = math.min(
-                          artBox.maxWidth,
-                          artBox.maxHeight,
-                        );
-                        final artSize = side.clamp(0.0, 380.0);
-                        return Center(
-                          child: _Artwork(
-                            state: state,
-                            size: artSize,
-                            hero: true,
-                            artOverride: _presetArtUrl(pending),
-                          ),
+                        Widget artwork(BoxConstraints box) {
+                          final side = math.min(box.maxWidth, box.maxHeight);
+                          final artSize = side.clamp(0.0, 380.0);
+                          return Align(
+                            alignment: phone
+                                ? Alignment.topCenter
+                                : Alignment.center,
+                            child: _Artwork(
+                              state: state,
+                              size: artSize,
+                              hero: true,
+                              artOverride: _presetArtUrl(pending),
+                            ),
+                          );
+                        }
+
+                        if (!phone) return artwork(artBox);
+                        // Telefoon: zoeken en koppelen naast de hoes, bovenkanten gelijk.
+                        // De kopregel houdt daardoor de volledige naam.
+                        const gap = 8.0;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            searchButton,
+                            const SizedBox(width: gap),
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, box) => artwork(box),
+                              ),
+                            ),
+                            const SizedBox(width: gap),
+                            groupButton ??
+                                const SizedBox(
+                                  width: _playerCtlSize,
+                                  height: _playerCtlSize,
+                                ),
+                          ],
                         );
                       },
                     ),
@@ -718,11 +758,13 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
     required this.titleGap,
     required this.sectionGap,
     required this.hasPresets,
+    this.phoneArtInset = 0,
   });
 
   final double titleGap;
   final double sectionGap;
   final bool hasPresets;
+  final double phoneArtInset;
 
   static const _minArt = 72.0;
 
@@ -756,6 +798,12 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
       ),
     );
     var artH = size.height - fixed - volume.height;
+    if (phoneArtInset > 0 && artH > 0) {
+      // Telefoon: de hoes staat tussen de twee knoppen en wordt daardoor smaller.
+      // De sleuf volgt die maat, anders blijft er een gat onder de hoes.
+      final artW = math.max(0.0, size.width - phoneArtInset);
+      artH = math.min(artH, math.min(artW, 380.0));
+    }
     if (artH < 0) {
       volumeMax = math.max(0.0, volume.height + artH);
       volume = layoutChild(
@@ -767,6 +815,10 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
         ),
       );
       artH = math.max(0.0, size.height - fixed - volume.height);
+      if (phoneArtInset > 0 && artH > 0) {
+        final artW = math.max(0.0, size.width - phoneArtInset);
+        artH = math.min(artH, math.min(artW, 380.0));
+      }
     }
 
     layoutChild(
@@ -792,7 +844,8 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
   bool shouldRelayout(_PlayerBodyDelegate oldDelegate) =>
       titleGap != oldDelegate.titleGap ||
       sectionGap != oldDelegate.sectionGap ||
-      hasPresets != oldDelegate.hasPresets;
+      hasPresets != oldDelegate.hasPresets ||
+      phoneArtInset != oldDelegate.phoneArtInset;
 }
 
 /// Groepslider altijd zichtbaar; per-zone sliders inklapbaar (standaard dicht).

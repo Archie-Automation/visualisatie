@@ -1,7 +1,7 @@
 name: archie_os
 description: Archie Home — client-app voor Archie OS.
 publish_to: "none"
-version: 0.2.0+596
+version: 0.2.0+597
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

@@ -91,41 +91,63 @@ LogData? demoLogHistory({
   final setpoints = <LogPoint>[];
   final modes = <LogPoint>[];
 
-  // Deterministische “ademhaling” rond setpoint — zelfde curve bij zelfde window.
+  // Deterministisch per venster, zodat dezelfde periode dezelfde curve geeft.
   final seed = deviceId.hashCode ^ (fromMs ~/ (15 * 60 * 1000));
   final rnd = math.Random(seed);
 
-  var temp = actualNow;
-  for (var i = 0; i <= steps; i++) {
-    final ts = (fromMs + (i * stepMs)).round();
-    final t = i / steps;
-    // Dagelijkse golf + kleine ruis; trekt naar setpoint.
-    final diurnal = math.sin(t * math.pi * 2 + seed * 0.01) * 0.55;
-    final noise = (rnd.nextDouble() - 0.5) * 0.18;
-    final pull = (setpoint - temp) * 0.08;
-    temp = (temp + pull + diurnal * 0.04 + noise).clamp(16.0, 28.0);
-    measured.add(LogPoint(ts, double.parse(temp.toStringAsFixed(2))));
+  double setpointAt(int ts) {
+    // Het laatste stuk volgt de stand die de thermostaat nu toont.
+    if (span < 6 * 3600 * 1000 || toMs - ts <= 90 * 60 * 1000) {
+      return setpoint;
+    }
+    final hour = DateTime.fromMillisecondsSinceEpoch(ts).hour;
+    final night = hour >= 23 || hour < 6;
+    if (!night) return setpoint;
+    return heating ? setpoint - 1.0 : setpoint + 1.0;
   }
 
-  // Setpoint als hold-stappen (paar veranderingen in het venster).
-  final spChanges = <LogPoint>[
-    LogPoint(fromMs, setpoint),
-  ];
-  if (span >= 6 * 3600 * 1000) {
-    final mid = fromMs + span ~/ 3;
-    final mid2 = fromMs + (2 * span) ~/ 3;
-    spChanges.add(LogPoint(mid, setpoint + (heating ? 0.5 : -0.5)));
-    spChanges.add(LogPoint(mid2, setpoint));
+  double? lastSp;
+  for (var i = 0; i <= steps; i++) {
+    final ts = (fromMs + (i * stepMs)).round().clamp(fromMs, toMs);
+    final sp = setpointAt(ts);
+    if (lastSp == null || (sp - lastSp).abs() > 0.01) {
+      setpoints.add(LogPoint(ts, sp));
+      lastSp = sp;
+    }
   }
-  setpoints.addAll(spChanges);
+  if (setpoints.isEmpty || setpoints.last.value != setpoint) {
+    setpoints.add(LogPoint(toMs, setpoint));
+  }
+
+  // Kamer volgt het setpoint met traagheid. Verwarmen loopt van onderaf op,
+  // koelen zakt van bovenaf naar de ingestelde temperatuur.
+  const tauMs = 40 * 60 * 1000;
+  final firstSp = setpoints.first.value;
+  var temp = heating ? firstSp - 0.7 : firstSp + 0.7;
+  for (var i = 0; i <= steps; i++) {
+    final ts = (fromMs + (i * stepMs)).round().clamp(fromMs, toMs);
+    final sp = setpointAt(ts);
+    if (i > 0) {
+      final alpha = 1 - math.exp(-stepMs / tauMs);
+      temp += (sp - temp) * alpha;
+      temp += (rnd.nextDouble() - 0.5) * 0.05;
+    }
+    measured.add(LogPoint(ts, temp));
+  }
+
+  // Eindigen op de gemeten temperatuur van de tegel, zonder de vorm te knikken.
+  if (measured.isNotEmpty) {
+    final shift = actualNow - measured.last.value;
+    for (var i = 0; i < measured.length; i++) {
+      final value = (measured[i].value + shift).clamp(5.0, 35.0);
+      measured[i] = LogPoint(
+        measured[i].ts,
+        double.parse(value.toStringAsFixed(2)),
+      );
+    }
+  }
 
   modes.add(LogPoint(fromMs, heating ? 1.0 : 0.0));
-  if (span >= 24 * 3600 * 1000) {
-    // Korte koel/verwarm-wisseling in lange vensters.
-    final flip = fromMs + span ~/ 2;
-    modes.add(LogPoint(flip, heating ? 0.0 : 1.0));
-    modes.add(LogPoint(flip + span ~/ 5, heating ? 1.0 : 0.0));
-  }
 
   final seriesOut = <LogSeriesData>[];
   for (final s in info.series) {

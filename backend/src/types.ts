@@ -316,6 +316,11 @@ export interface PositionActuatorDevice extends DeviceBase {
    * `false`: geen kamer-/systeemtegel zonwering; wel custom systeemtegel.
    */
   showInShading?: boolean;
+  /**
+   * Status en schuif omkeren. Standaard: 0% open, 100% dicht.
+   * `true`: 0% dicht, 100% open.
+   */
+  invertPosition?: boolean;
   ga: ShadingGA;
 }
 

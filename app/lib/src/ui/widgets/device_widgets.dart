@@ -1891,7 +1891,8 @@ class _ShadingTileState extends ConsumerState<ShadingTile> {
     final subtype = d.shadingSubtype;
 
     final hasPosition = d.ga['position'] != null || d.isLutronShade;
-    final position = _shadingPositionPercent(bus.values, d.ga);
+    final busPosition = _shadingPositionPercent(bus.values, d.ga);
+    final position = d.positionClosedFromBus(busPosition);
 
     final hasStopGa = d.ga['stop_step'] != null || d.isLutronShade;
     final hasUpDown = d.ga['up_down'] != null || d.isLutronShade;
@@ -2013,8 +2014,8 @@ class _ShadingTileState extends ConsumerState<ShadingTile> {
                 const SizedBox(height: DeviceTileLayout.titleStatusGap),
                 Text(
                   hasPosition
-                      ? 'Positie · ${position.round()}%'
-                      : 'Positie-aansturing',
+                      ? tr(context, d.positionActuatorStatusLabel(busPosition))
+                      : tr(context, 'Positie-aansturing'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
@@ -2087,8 +2088,8 @@ class _ShadingPopupState extends ConsumerState<_ShadingPopup> {
         !isPositionActuator && subtype.usesHorizontalPositionSlider;
 
     final hasPosition = d.ga['position'] != null || d.isLutronShade;
-    final position =
-        _dragPos ?? _shadingPositionPercent(bus.values, d.ga);
+    final busPosition = _shadingPositionPercent(bus.values, d.ga);
+    final position = _dragPos ?? d.positionClosedFromBus(busPosition);
 
     final slatGa = d.ga['slat_status'] ?? d.ga['slat'];
     final hasSlat = d.ga['slat'] != null || d.lutronSlatIntegrationId != null;
@@ -2109,7 +2110,7 @@ class _ShadingPopupState extends ConsumerState<_ShadingPopup> {
       ref.read(busProvider.notifier).send({
         'kind': 'shading.position',
         'deviceId': d.id,
-        'percent': v.round(),
+        'percent': d.positionBusFromClosed(v).round(),
       });
       setState(() => _dragPos = null);
     }
@@ -2225,7 +2226,14 @@ class _ShadingPopupState extends ConsumerState<_ShadingPopup> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  '${position.round()}%',
+                  isPositionActuator
+                      ? tr(
+                          context,
+                          d.positionActuatorStatusLabel(
+                            d.positionBusFromClosed(position),
+                          ),
+                        )
+                      : '${position.round()}%',
                   style: Theme.of(context)
                       .textTheme
                       .displaySmall

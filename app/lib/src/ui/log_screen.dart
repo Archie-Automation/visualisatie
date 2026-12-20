@@ -55,20 +55,23 @@ List<Color> _seriesColors = [
 ];
 
 /// Thermostat line colours.
-///   measured = warm espresso brown (continuous sensor signal)
+///   measured = warm sensor line; dark espresso on light, cream on dark
 ///   setpoint = fixed brass/gold (the target, drawn as a step line)
 /// The active heating/cooling state over time is shown in a separate colour
 /// band at the bottom (heat = orange, cool = blue).
-const Color _measuredColor = Color(0xFF2D241B);
+const Color _measuredColorLight = Color(0xFF2D241B);
+const Color _measuredColorDark = Color(0xFFE7D3BC);
 final Color _setpointColor = LuxeColors.brass;
 const Color _heatColor = Color(0xFFE07A3F);
 const Color _coolColor = Color(0xFF5BA7E0);
 
 /// Resolve the line colour for a plotted series.
-Color _seriesColor(LogSeriesData s, int index) {
+Color _seriesColor(LogSeriesData s, int index, Brightness brightness) {
   switch (s.role) {
     case 'measured':
-      return _measuredColor;
+      return brightness == Brightness.dark
+          ? _measuredColorDark
+          : _measuredColorLight;
     case 'setpoint':
       return _setpointColor;
   }
@@ -505,7 +508,11 @@ class _Chart extends StatelessWidget {
     // Index → series mapping for tooltips (band bars have no tooltip).
     final plottedBars = <LogSeriesData>[];
     for (final s in plotted) {
-      final color = _seriesColor(s, plottedBars.length);
+      final color = _seriesColor(
+        s,
+        plottedBars.length,
+        Theme.of(context).brightness,
+      );
       final hold = _isHoldSeries(s);
       final spots = <FlSpot>[
         for (final p in s.points) FlSpot(p.ts.toDouble(), p.value),
@@ -690,7 +697,10 @@ class _Legend extends StatelessWidget {
     for (var i = 0; i < data.series.length; i++) {
       final s = data.series[i];
       if (s.role == 'mode') continue;
-      items.add(_LegendItem(color: _seriesColor(s, i), series: s));
+      items.add(_LegendItem(
+        color: _seriesColor(s, i, Theme.of(context).brightness),
+        series: s,
+      ));
     }
     if (hasBand) {
       items.add(const _BandLegendItem(color: _heatColor, label: 'Verwarmen'));

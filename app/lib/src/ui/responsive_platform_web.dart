@@ -24,3 +24,16 @@ bool get isIphoneWebUserAgent {
   final ua = html.window.navigator.userAgent.toLowerCase();
   return ua.contains('iphone') || ua.contains('ipod');
 }
+
+/// iPhone, iPod en iPad, ook iPadOS dat zich als Mac meldt.
+/// WebKit geeft zonder microfoon geen LAN-adres aan WebRTC, dus live beeld
+/// op iOS-web loopt via HLS.
+bool get isIosWebUserAgent {
+  if (isIphoneWebUserAgent) return true;
+  final nav = html.window.navigator;
+  final ua = nav.userAgent.toLowerCase();
+  if (ua.contains('ipad')) return true;
+  final platform = (nav.platform ?? '').toLowerCase();
+  final touches = nav.maxTouchPoints ?? 0;
+  return platform.contains('mac') && touches > 1;
+}

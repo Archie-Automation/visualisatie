@@ -626,7 +626,6 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                       _ActionButton(
                                         icon: Icons.photo_camera_outlined,
                                         label: tr(context, 'FOTO'),
-                                        color: _kCallPhoto,
                                         diameter: diameter,
                                         loading: cap.busy,
                                         onTap: cap.takePhoto,
@@ -634,7 +633,6 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                       _ActionButton(
                                         icon: Icons.photo_library_outlined,
                                         label: tr(context, "FOTO'S"),
-                                        color: _kCallPhoto,
                                         diameter: diameter,
                                         onTap: cap.openPhotos,
                                       ),
@@ -645,7 +643,7 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                   child: _ActionButton(
                                     icon: Icons.call_end_rounded,
                                     label: _hungUp ? context.l10n.intercomHungUp : context.l10n.intercomHangUp,
-                                    color: _kCallHangup,
+                                    accent: _kCallHangup,
                                     diameter: diameter,
                                     shake: ringing,
                                     onTap: () => _cancel(sip),
@@ -659,9 +657,7 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                         ? Icons.phone_locked_outlined
                                         : Icons.call_rounded,
                                     label: taken ? context.l10n.intercomBusy : context.l10n.intercomAnswer,
-                                    color: taken
-                                        ? _kCallPhoto
-                                        : _kCallAnswer,
+                                    accent: taken ? null : _kCallAnswer,
                                     diameter: diameter,
                                     shake: ringing && !taken,
                                     disabled: !waiting,
@@ -681,7 +677,6 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                       icon: releaseIcon,
                                       mark: releaseMark,
                                       label: releaseLabel,
-                                      color: _kCallDoor,
                                       diameter: diameter,
                                       loading: _releasing,
                                       onTap: () => _release(i, sip),
@@ -799,19 +794,17 @@ class _AlarmShakeState extends State<_AlarmShake>
 /// Ruimer dan het camerabeeld op de camera-pagina. De verhouding blijft
 /// die van de stream; alleen de maximale tegel groeit.
 const _kIntercomStageFactor = 0.9;
-/// Same fills in light and dark — palette danger/brass wash out in dark mode.
-const _kCallHangup = Color(0xFFB83A3A);
-const _kCallAnswer = Color(0xFF3E6B4F);
-const _kCallDoor = Color(0xFFA67C3D);
-const _kCallPhoto = Color(0xFF3E4550);
-const _kCallOnFill = Color(0xFFF7F4EC);
+/// Alleen ophangen en opnemen krijgen een tint. Gedempt, zodat ze bij de
+/// rest van de app blijven en geen volle telefoonkleuren worden.
+const _kCallHangup = Color(0xFFB56A6A);
+const _kCallAnswer = Color(0xFF6E8F78);
 
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.icon,
     required this.label,
-    required this.color,
     required this.onTap,
+    this.accent,
     this.mark,
     this.diameter = 72,
     this.loading = false,
@@ -821,7 +814,8 @@ class _ActionButton extends StatelessWidget {
   final IconData icon;
   final Widget Function(double size, Color color)? mark;
   final String label;
-  final Color color;
+  /// Subtiele tint voor ophangen en opnemen. Leeg = gewone app-knop.
+  final Color? accent;
   final VoidCallback onTap;
   final double diameter;
   final bool loading;
@@ -840,44 +834,51 @@ class _ActionButton extends StatelessWidget {
           child: _ActionButton(
             icon: icon,
             label: label,
-            color: color,
             onTap: () {},
+            accent: accent,
             mark: mark,
             diameter: diameter,
           ),
         ),
       );
     }
+    final fill = LuxeChipChrome.tileFill(context, pressed: false);
+    final tint = accent;
+    final iconColor = tint ?? LuxeColors.ink;
     final circle = GestureDetector(
       onTap: loading ? null : onTap,
-      child: Container(
+      child: LuxeRimBox(
         width: diameter,
         height: diameter,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color,
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.34),
-              blurRadius: 16,
-              offset: const Offset(0, 7),
-            ),
-          ],
-        ),
+        radius: diameter / 2,
+        rimWidth: 1.25,
+        rimColor: tint == null
+            ? LuxeChipChrome.border(context, pressed: false)
+            : tint.withValues(alpha: 0.72),
+        fillColor: tint == null
+            ? fill
+            : Color.alphaBlend(tint.withValues(alpha: 0.20), fill),
+        shadows: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
         child: loading
-            ? const Center(
+            ? Center(
                 child: SizedBox(
                   width: 22,
                   height: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: _kCallOnFill,
+                    color: iconColor,
                   ),
                 ),
               )
             : (mark != null
-                ? Center(child: mark!(diameter * 0.42, _kCallOnFill))
-                : Icon(icon, color: _kCallOnFill, size: diameter * 0.42)),
+                ? Center(child: mark!(diameter * 0.42, iconColor))
+                : Icon(icon, color: iconColor, size: diameter * 0.42)),
       ),
     );
     return Column(

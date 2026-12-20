@@ -247,6 +247,31 @@ class Device {
     return raw['showInShading'] != false;
   }
 
+  /// Positie-aansturing: bus 0% is dicht en 100% is open.
+  bool get invertPositionStatus =>
+      type == DeviceType.positionActuator && raw['invertPosition'] == true;
+
+  /// Buspercentage naar de app-conventie: 0 = open, 100 = dicht.
+  double positionClosedFromBus(double busPercent) {
+    final bus = busPercent.clamp(0, 100).toDouble();
+    if (!invertPositionStatus) return bus;
+    return 100 - bus;
+  }
+
+  /// App-conventie (0 = open, 100 = dicht) terug naar het buspercentage.
+  double positionBusFromClosed(double closedPercent) {
+    final closed = closedPercent.clamp(0, 100).toDouble();
+    if (!invertPositionStatus) return closed;
+    return 100 - closed;
+  }
+
+  /// Klantstatus: dicht alleen "Gesloten", anders het open-percentage ervoor.
+  String positionActuatorStatusLabel(double busPercent) {
+    final closed = positionClosedFromBus(busPercent).round().clamp(0, 100);
+    if (closed >= 100) return 'Gesloten';
+    return '${100 - closed}% open';
+  }
+
   /// `knx` (standaard) of `lutron` — direct Homeworks #OUTPUT i.p.v. KNX-GA.
   String get busControl {
     final s = (raw['control'] as String?)?.trim();

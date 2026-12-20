@@ -11,6 +11,7 @@ import '../../demo/demo_camera_view.dart';
 import '../../demo/demo_session.dart';
 import '../../models.dart';
 import '../../tr.dart';
+import '../responsive_platform.dart';
 import 'camera_player.dart';
 import 'camera_snapshot.dart';
 import 'webrtc_camera_player.dart';
@@ -18,8 +19,10 @@ import 'webrtc_camera_player.dart';
 /// Single-camera live view.
 ///
 /// Snelheid: HLS start meteen (ook remote). Op LAN komt WebRTC eroverheen
-/// zodra er bewegende frames zijn; dan stopt HLS. Warm + retries op de
-/// achtergrond. Tik om opnieuw bij totale mislukking.
+/// zodra er bewegende frames zijn; dan stopt HLS. iPhone en iPad in de
+/// browser slaan WebRTC over: Safari geeft zonder microfoon geen LAN-adres,
+/// en dit beeld is alleen kijken. Warm + retries op de achtergrond. Tik om
+/// opnieuw bij totale mislukking.
 ///
 /// Ook bruikbaar voor intercom-preview: [snapshotKind] + [signallingPath]
 /// + [hlsUrlOverride].
@@ -157,7 +160,7 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
   }
 
   bool get _canTryWebRtc =>
-      widget.info.webrtcUrl.isNotEmpty && !_offLan;
+      widget.info.webrtcUrl.isNotEmpty && !_offLan && !isIosWebUserAgent;
 
   String get _effectiveHlsUrl {
     final override = widget.hlsUrlOverride?.trim();
