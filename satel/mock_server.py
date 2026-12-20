@@ -181,6 +181,7 @@ def _build_status() -> dict:
                 "room":        z.get("room", ""),
                 "room_id":     z.get("room_id"),
                 "device_type": z.get("device_type", "magneetcontact"),
+                "visible":     z.get("visible", True),
                 "violated":    False,
                 "bypassed":    z.get("zone_number") in _BYPASSED,
             }
@@ -250,7 +251,10 @@ async def get_config():
         "port": 8001,
         "partitions": [
             {"number": p["number"], "name": p["name"],
-             "arm_modes": p.get("arm_modes", [{"mode": 0, "name": "Volledig"}])}
+             "arm_modes": p.get("arm_modes", [{"mode": 0, "name": "Volledig"}]),
+             **({"visible": False} if p.get("visible") is False else {}),
+             **({"follow_partition": p["follow_partition"]}
+                if p.get("follow_partition") else {})}
             for p in _PARTITIONS
         ],
         "zone_mapping": _ZONE_MAPPING,
@@ -326,14 +330,20 @@ async def set_config(body: _ConfigBody):
     if body.partitions is not None:
         _PARTITIONS.clear()
         for p in body.partitions:
-            _PARTITIONS.append({
+            row = {
                 "number": int(p.get("number", 1)),
                 "name":   str(p.get("name", "")),
                 "state":  "Disarmed",
                 "mode":   0,
                 "arm_modes": p.get("arm_modes",
                                    [{"mode": 0, "name": "Volledig"}]),
-            })
+            }
+            if p.get("visible") is False:
+                row["visible"] = False
+            follow = p.get("follow_partition")
+            if isinstance(follow, int) and 1 <= follow <= 32:
+                row["follow_partition"] = follow
+            _PARTITIONS.append(row)
     if body.zone_mapping is not None:
         _ZONE_MAPPING.clear()
         for z in body.zone_mapping:
@@ -343,6 +353,7 @@ async def set_config(body: _ConfigBody):
                 "room":        str(z.get("room", "")),
                 "room_id":     z.get("room_id"),
                 "device_type": str(z.get("device_type", "magneetcontact")),
+                "visible":     z.get("visible", True),
             })
     if body.output_mapping is not None:
         _OUTPUT_MAPPING.clear()

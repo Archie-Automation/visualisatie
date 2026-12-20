@@ -4105,10 +4105,14 @@ class UniversalTile extends ConsumerWidget {
         cfg,
         buttonLabel: label,
       );
+      final deviceName = device.name.trim();
       final action = PendingKnxUniversalPress(
         deviceId: device.id,
         buttonId: id,
-        label: (label != null && label.isNotEmpty) ? label : device.name,
+        // Banner op het alarmscherm: apparaatnaam, niet de knop ("Open").
+        label: deviceName.isNotEmpty
+            ? deviceName
+            : ((label != null && label.isNotEmpty) ? label : device.id),
         on: on,
         long: long,
       );

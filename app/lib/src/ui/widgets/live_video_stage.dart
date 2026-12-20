@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../theme.dart';
@@ -101,10 +99,10 @@ bool _plausibleFrameAspect(double aspect) =>
 
 /// Snapshot + live in één frame.
 ///
-/// Zonder cache: onzichtbaar tot de eerste echte JPEG/stream-meting, dan pas
-/// tonen op die maat. Zo geen “klein → groot”-sprong tijdens laden. Met cache
-/// meteen zichtbaar op de onthouden verhouding; latere metingen wijzigen de
-/// layout niet meer.
+/// De maat staat vast vanaf het eerste frame: onthouden verhouding, anders
+/// de geconfigureerde. Metingen van JPEG of stream worden alleen bewaard
+/// voor de volgende keer openen. Zo blijft de thumbnail even groot als het
+/// livebeeld, zonder te wachten tot de stream gemeten is.
 class LiveVideoHuggingStage extends StatefulWidget {
   const LiveVideoHuggingStage({
     super.key,
@@ -127,89 +125,48 @@ class LiveVideoHuggingStage extends StatefulWidget {
 
 class _LiveVideoHuggingStageState extends State<LiveVideoHuggingStage> {
   late double _aspect;
-  bool _locked = false;
-  bool _revealed = false;
-  Timer? _revealDeadline;
 
   @override
   void initState() {
     super.initState();
-    _resetForIdentity();
-  }
-
-  @override
-  void dispose() {
-    _revealDeadline?.cancel();
-    super.dispose();
+    _aspect = _initialAspect();
   }
 
   @override
   void didUpdateWidget(covariant LiveVideoHuggingStage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.identity != widget.identity) {
-      _resetForIdentity();
-    }
-  }
-
-  void _resetForIdentity() {
-    _revealDeadline?.cancel();
-    _aspect = _initialAspect();
-    final id = widget.identity;
-    final cached = id != null && cachedCameraFrameAspect(id) != null;
-    _locked = cached;
-    _revealed = cached;
-    if (!_revealed) {
-      // Snapshot/stream kan uitblijven: toon fallback i.p.v. leeg te blijven.
-      _revealDeadline = Timer(const Duration(milliseconds: 900), () {
-        if (!mounted || _revealed) return;
-        setState(() {
-          _revealed = true;
-          _locked = true;
-        });
-      });
+    if (oldWidget.identity != widget.identity ||
+        oldWidget.fallbackAspect != widget.fallbackAspect) {
+      _aspect = _initialAspect();
     }
   }
 
   double _initialAspect() {
     final id = widget.identity;
     final cached = id == null ? null : cachedCameraFrameAspect(id);
-    return cached ?? widget.fallbackAspect;
+    final aspect = cached ?? widget.fallbackAspect;
+    return _plausibleFrameAspect(aspect) ? aspect : 16 / 9;
   }
 
   void _onIntrinsic(double aspect) {
     if (!_plausibleFrameAspect(aspect)) return;
     final id = widget.identity;
+    // Alleen onthouden. De zichtbare maat niet meer wijzigen, anders
+    // verspringt het beeld als live de thumbnail vervangt.
     if (id != null) rememberCameraFrameAspect(id, aspect);
-    if (_locked) {
-      if (!_revealed && mounted) {
-        _revealDeadline?.cancel();
-        setState(() => _revealed = true);
-      }
-      return;
-    }
-    _locked = true;
-    _revealDeadline?.cancel();
-    if (!mounted) return;
-    setState(() {
-      if ((aspect - _aspect).abs() >= 0.02) _aspect = aspect;
-      _revealed = true;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Opacity(
-      opacity: _revealed ? 1 : 0,
-      child: LiveVideoFittedStage(
-        aspectRatio: _aspect,
-        heroTag: widget.heroTag,
-        factor: widget.factor,
-        // Geen zwarte letterbox: cover vult het frame; achtergrond alleen als
-        // er nog geen pixels zijn.
-        child: ColoredBox(
-          color: const Color(0xFF121212),
-          child: widget.builder(_onIntrinsic),
-        ),
+    return LiveVideoFittedStage(
+      aspectRatio: _aspect,
+      heroTag: widget.heroTag,
+      factor: widget.factor,
+      // Geen zwarte letterbox: cover vult het frame; achtergrond alleen als
+      // er nog geen pixels zijn.
+      child: ColoredBox(
+        color: const Color(0xFF121212),
+        child: widget.builder(_onIntrinsic),
       ),
     );
   }

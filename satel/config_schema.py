@@ -36,6 +36,11 @@ class ZoneMapping(BaseModel):
         le=32,
         description="Partition number this zone belongs to (1–32)",
     )
+    # App-only: hide from rooms, meldingen and the customer alarm lists.
+    visible: bool = Field(
+        True,
+        description="Show this zone in the customer app",
+    )
 
 
 class OutputMapping(BaseModel):
@@ -111,6 +116,18 @@ class PartitionConfig(BaseModel):
     building_ids: list[str] = Field(
         default_factory=list,
         description="Building ids where this partition is shown (empty = all).",
+    )
+    # App-only: hide from the customer alarm pages. The panel still has it.
+    visible: bool = Field(
+        True,
+        description="Show this partition as its own page in the customer app",
+    )
+    # App-only: hidden partition arms/disarms with this visible partition.
+    follow_partition: int | None = Field(
+        None,
+        ge=1,
+        le=32,
+        description="Visible partition this hidden partition follows",
     )
 
 

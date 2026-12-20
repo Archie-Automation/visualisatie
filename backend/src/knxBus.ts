@@ -288,17 +288,22 @@ export class KnxBus extends EventEmitter {
   }
 
   /**
-   * KNXnet/IP tunneling has a tiny outstanding-request window. Bursting
-   * GroupValue_Write (scene recall/store via writeRaw) can close the tunnel.
-   * Normal interactive writes (dimmer, switch) are fine at UI speed.
-   * Only writeRaw uses this; write() and requestRead() stay direct.
+   * KNXnet/IP tunneling has a tiny outstanding-request window. Writes stay
+   * serialized. Extra gap only where the caller asks for it (raw bursts,
+   * group reads). Normal writes wait for the ACK and add no pause.
    */
   private paceRaw<T>(fn: () => Promise<T>, gapMs = 45): Promise<T> {
     if (this.simulate) return fn();
     const run = this.outbound.then(fn, fn);
     this.outbound = run.then(
-      () => new Promise<void>((r) => setTimeout(r, gapMs)),
-      () => new Promise<void>((r) => setTimeout(r, gapMs))
+      () =>
+        gapMs > 0
+          ? new Promise<void>((r) => setTimeout(r, gapMs))
+          : Promise.resolve(),
+      () =>
+        gapMs > 0
+          ? new Promise<void>((r) => setTimeout(r, gapMs))
+          : Promise.resolve()
     );
     return run;
   }
@@ -792,7 +797,37 @@ export class KnxBus extends EventEmitter {
     const knx = await loadKnxModule();
     const dp = new knx.Datapoint({ ga, dpt }, this.connection as never);
     this.noteSelfWrite(ga);
-    dp.write(wire);
+    // Eén write tegelijk, wachten op de ACK. Geen extra pauze: die komt
+    // pas in de scene-runner als de burst te lang is of een write faalt.
+    await this.paceRaw(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const conn = this.connection as KnxConnection | undefined;
+          if (!conn?.write) {
+            try {
+              dp.write(wire);
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+            return;
+          }
+          const timer = setTimeout(() => {
+            reject(new Error(`KNX write timeout ${ga}`));
+          }, 2500);
+          try {
+            conn.write(ga, wire, dpt, (err) => {
+              clearTimeout(timer);
+              if (err) reject(err);
+              else resolve();
+            });
+          } catch (err) {
+            clearTimeout(timer);
+            reject(err);
+          }
+        }),
+      0
+    );
     this.updateCache(ga, cached, dpt);
   }
 
@@ -900,6 +935,12 @@ interface KnxModule {
 }
 
 interface KnxConnection {
+  write?: (
+    grpaddr: GA,
+    value: unknown,
+    dpt: string,
+    callback: (err?: Error) => void
+  ) => void;
   writeRaw?: (
     grpaddr: GA,
     value: Buffer,

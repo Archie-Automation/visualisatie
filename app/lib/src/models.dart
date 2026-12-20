@@ -950,6 +950,8 @@ class HouseConfig {
   final bool knxSceneLearnEnabled;
   /// Scene-GAs die de installer heeft ingevuld (met optionele ruimte).
   final List<KnxSceneLearnAddress> knxSceneLearnAddresses;
+  /// Huislogica, alleen naam en scene-ids. Nodig vóór een scene gewist wordt.
+  final List<LogicSceneRef> logicSceneRefs;
 
   const HouseConfig({
     required this.projectId,
@@ -974,6 +976,7 @@ class HouseConfig {
     this.energyEnabled = false,
     this.knxSceneLearnEnabled = false,
     this.knxSceneLearnAddresses = const [],
+    this.logicSceneRefs = const [],
   });
 
   factory HouseConfig.fromJson(Map<String, dynamic> j) {
@@ -1039,6 +1042,7 @@ class HouseConfig {
       knxSceneLearnEnabled: (j['knxSceneLearn'] as Map?)?['enabled'] == true,
       knxSceneLearnAddresses:
           _parseKnxSceneLearnAddresses(j['knxSceneLearn'] as Map?),
+      logicSceneRefs: parseLogicSceneRefs(j['logics']),
     );
   }
 
@@ -1556,4 +1560,58 @@ class Schedule {
           'conditions': conditions.map((c) => c.toJson()).toList(),
         if (lastRun != null) 'lastRun': lastRun!.toIso8601String(),
       };
+}
+
+/// Logica-regel, alleen de velden die een scene-verwijdering nodig heeft.
+class LogicSceneRef {
+  const LogicSceneRef({
+    required this.name,
+    required this.enabled,
+    required this.sceneIds,
+  });
+
+  final String name;
+  final bool enabled;
+  final List<String> sceneIds;
+}
+
+List<LogicSceneRef> parseLogicSceneRefs(Object? raw) {
+  if (raw is! List) return const [];
+  final out = <LogicSceneRef>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final map = Map<String, dynamic>.from(item);
+    final ids = <String>{};
+    _collectLogicSceneIds(map, ids);
+    if (ids.isEmpty) continue;
+    final label = '${map['label'] ?? ''}'.trim();
+    final description = '${map['description'] ?? ''}'.trim();
+    final id = '${map['id'] ?? ''}'.trim();
+    final name = label.isNotEmpty
+        ? label
+        : (description.isNotEmpty ? description : id);
+    if (name.isEmpty) continue;
+    out.add(LogicSceneRef(
+      name: name,
+      enabled: map['enabled'] != false,
+      sceneIds: ids.toList(),
+    ));
+  }
+  return out;
+}
+
+void _collectLogicSceneIds(Object? node, Set<String> out) {
+  if (node is Map) {
+    final id = node['sceneId'];
+    if (id is String && id.trim().isNotEmpty) out.add(id.trim());
+    for (final value in node.values) {
+      _collectLogicSceneIds(value, out);
+    }
+    return;
+  }
+  if (node is List) {
+    for (final value in node) {
+      _collectLogicSceneIds(value, out);
+    }
+  }
 }

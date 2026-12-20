@@ -110,6 +110,7 @@ class SatelZone {
     required this.violated,
     this.bypassed = false,
     this.partition,
+    this.visible = true,
   });
 
   final int zoneNumber;
@@ -123,6 +124,9 @@ class SatelZone {
   /// Integra partition (1–32) from panel; null if unknown / not yet uitgelezen.
   final int? partition;
 
+  /// False = installer hid this zone from the customer app.
+  final bool visible;
+
   factory SatelZone.fromJson(Map<String, dynamic> j) => SatelZone(
         zoneNumber: (j['zone_number'] as num).toInt(),
         name: j['name'] as String,
@@ -132,6 +136,7 @@ class SatelZone {
         violated: j['violated'] == true,
         bypassed: j['bypassed'] == true,
         partition: (j['partition'] as num?)?.toInt(),
+        visible: j['visible'] != false,
       );
 }
 
@@ -187,6 +192,7 @@ class SatelZoneMapping {
     this.roomId,
     this.roomName = '',
     this.partition,
+    this.visible = true,
   });
 
   final int zoneNumber;
@@ -198,6 +204,9 @@ class SatelZoneMapping {
   /// Integra partition 1–32 from panel (0xEE type 5); null if unknown.
   final int? partition;
 
+  /// Show this zone in rooms, meldingen and the customer alarm lists.
+  final bool visible;
+
   SatelZoneMapping copyWith({
     int? zoneNumber,
     String? name,
@@ -205,6 +214,7 @@ class SatelZoneMapping {
     String? roomId,
     String? roomName,
     int? partition,
+    bool? visible,
     bool clearRoom = false,
     bool clearPartition = false,
   }) =>
@@ -215,6 +225,7 @@ class SatelZoneMapping {
         roomId: clearRoom ? null : (roomId ?? this.roomId),
         roomName: clearRoom ? '' : (roomName ?? this.roomName),
         partition: clearPartition ? null : (partition ?? this.partition),
+        visible: visible ?? this.visible,
       );
 
   factory SatelZoneMapping.fromJson(Map<String, dynamic> j) => SatelZoneMapping(
@@ -224,6 +235,7 @@ class SatelZoneMapping {
         roomId: j['room_id'] as String?,
         roomName: j['room'] as String? ?? '',
         partition: (j['partition'] as num?)?.toInt(),
+        visible: j['visible'] != false,
       );
 
   Map<String, dynamic> toJson() => {
@@ -234,6 +246,7 @@ class SatelZoneMapping {
         'device_type': deviceType,
         // Always send partition so a re-save after Uitlezen persists the link.
         'partition': partition,
+        'visible': visible,
       };
 }
 
@@ -425,6 +438,8 @@ class SatelPartitionConfig {
     required this.name,
     this.armModes = kDefaultSatelArmModes,
     this.buildingIds = const [],
+    this.visible = true,
+    this.followPartition,
   });
   final int number;
   final String name;
@@ -433,17 +448,30 @@ class SatelPartitionConfig {
   /// Leeg = zichtbaar in alle gebouwen. Anders alleen in deze ids.
   final List<String> buildingIds;
 
+  /// Installateur: uit = niet als eigen pagina in de klant-app.
+  final bool visible;
+
+  /// Verborgen partitie schakelt mee met deze zichtbare partitie (1–32).
+  final int? followPartition;
+
   SatelPartitionConfig copyWith({
     int? number,
     String? name,
     List<SatelArmMode>? armModes,
     List<String>? buildingIds,
+    bool? visible,
+    int? followPartition,
+    bool clearFollowPartition = false,
   }) =>
       SatelPartitionConfig(
         number: number ?? this.number,
         name: name ?? this.name,
         armModes: armModes ?? this.armModes,
         buildingIds: buildingIds ?? this.buildingIds,
+        visible: visible ?? this.visible,
+        followPartition: clearFollowPartition
+            ? null
+            : (followPartition ?? this.followPartition),
       );
 
   factory SatelPartitionConfig.fromJson(Map<String, dynamic> j) {
@@ -456,11 +484,16 @@ class SatelPartitionConfig {
         for (final e in rawBuildings)
           if ('$e'.trim().isNotEmpty) '$e'.trim(),
     ];
+    final rawFollow = j['follow_partition'] ?? j['followPartition'];
+    final follow = rawFollow is num ? rawFollow.toInt() : int.tryParse('$rawFollow');
     return SatelPartitionConfig(
       number: (j['number'] as num).toInt(),
       name:   j['name'] as String,
       armModes: modes.isEmpty ? kDefaultSatelArmModes : modes,
       buildingIds: buildingIds,
+      visible: j['visible'] != false,
+      followPartition:
+          follow != null && follow >= 1 && follow <= 32 ? follow : null,
     );
   }
 
@@ -469,6 +502,8 @@ class SatelPartitionConfig {
         'name': name,
         'arm_modes': armModes.map((m) => m.toJson()).toList(),
         if (buildingIds.isNotEmpty) 'building_ids': buildingIds,
+        if (!visible) 'visible': false,
+        if (followPartition != null) 'follow_partition': followPartition,
       };
 }
 
@@ -516,42 +551,162 @@ SatelPartitionState satelWorstPartitionState(
   return SatelPartitionState.disarmed;
 }
 
+/// Hoofdpartitie waar [cfg] aan hangt, of null als [cfg] zelf zichtbaar is.
+///
+/// Een verborgen partitie zonder geldige koppeling blijft zichtbaar, anders
+/// kan niemand hem meer bedienen.
+int? satelPartitionFollows(
+  SatelPartitionConfig cfg,
+  Map<int, SatelPartitionConfig> byNum,
+) {
+  if (cfg.visible) return null;
+  final follow = cfg.followPartition;
+  if (follow == null || follow == cfg.number) return null;
+  final main = byNum[follow];
+  if (main == null || !main.visible) return null;
+  return follow;
+}
+
+/// Hoofdpartitie plus verborgen partities die daaraan gekoppeld zijn.
+List<int> satelControlGroup(
+  List<SatelPartitionConfig> configs,
+  int mainNumber,
+) {
+  final byNum = {for (final c in configs) c.number: c};
+  final out = <int>[mainNumber];
+  for (final c in configs) {
+    if (satelPartitionFollows(c, byNum) == mainNumber) out.add(c.number);
+  }
+  return out;
+}
+
+/// Zwaarste status van [members], met naam en nummer van [main].
+SatelPartitionInfo satelFoldPartitionState(
+  SatelPartitionInfo main,
+  Iterable<SatelPartitionInfo> members,
+) {
+  final list = members.toList();
+  if (list.isEmpty) return main;
+  final worst = satelWorstPartitionState(list);
+  SatelPartitionInfo? source;
+  for (final p in list) {
+    if (p.state == worst) {
+      source = p;
+      break;
+    }
+  }
+  final exitFinal = list.any(
+    (p) => p.state == SatelPartitionState.exitDelay && p.exitFinal,
+  );
+  return SatelPartitionInfo(
+    number: main.number,
+    name: main.name,
+    state: worst,
+    exitFinal: exitFinal,
+    armedMode: source?.armedMode ?? main.armedMode,
+  );
+}
+
+SatelPartitionInfo _liveOrDisarmed(
+  Map<int, SatelPartitionInfo> liveByNum,
+  SatelPartitionConfig cfg,
+) {
+  final live = liveByNum[cfg.number];
+  if (live != null) {
+    return SatelPartitionInfo(
+      number: live.number,
+      name: live.name,
+      state: live.state,
+      exitFinal: live.exitFinal,
+      armedMode: live.armedMode,
+    );
+  }
+  return SatelPartitionInfo(
+    number: cfg.number,
+    name: cfg.name,
+    state: SatelPartitionState.disarmed,
+  );
+}
+
+/// Klant-app: alleen zichtbare partities. Verborgen gekoppelde partities
+/// tillen de status van hun hoofdpartitie op (alarm, inloop, uitloop, aan).
+List<SatelPartitionInfo> satelDisplayPartitions(
+  SatelStatus status,
+  List<SatelPartitionConfig> configs,
+) {
+  if (configs.isEmpty) return List.of(status.partitions);
+  final liveByNum = {for (final p in status.partitions) p.number: p};
+  final byNum = {for (final c in configs) c.number: c};
+  final out = <SatelPartitionInfo>[];
+  for (final c in configs) {
+    if (satelPartitionFollows(c, byNum) != null) continue;
+    final members = [
+      for (final n in satelControlGroup(configs, c.number))
+        if (byNum[n] != null) _liveOrDisarmed(liveByNum, byNum[n]!),
+    ];
+    final main = members.isEmpty
+        ? _liveOrDisarmed(liveByNum, c)
+        : members.first;
+    out.add(
+      satelFoldPartitionState(
+        SatelPartitionInfo(
+          number: c.number,
+          name: satelSanitizedPartitionName(c.name, c.number, fallback: main.name),
+          state: main.state,
+          exitFinal: main.exitFinal,
+          armedMode: main.armedMode,
+        ),
+        members,
+      ),
+    );
+  }
+  return out;
+}
+
 /// Live partitions visible for [buildingScope] (empty buildingIds = overal).
 ///
 /// When [configs] is empty, returns all live partitions (no filter).
+/// Verborgen gekoppelde partities verschijnen niet apart; hun status zit
+/// in de hoofdpartitie.
 List<SatelPartitionInfo> satelPartitionsForBuilding(
   SatelStatus status,
   List<SatelPartitionConfig> configs,
   String? buildingScope,
 ) {
-  if (buildingScope == null ||
-      buildingScope.isEmpty ||
-      configs.isEmpty) {
-    return List.of(status.partitions);
-  }
+  if (configs.isEmpty) return List.of(status.partitions);
+  final display = satelDisplayPartitions(status, configs);
+  if (buildingScope == null || buildingScope.isEmpty) return display;
   final byNum = {for (final c in configs) c.number: c};
-  final out = <SatelPartitionInfo>[];
-  for (final p in status.partitions) {
-    final c = byNum[p.number];
-    if (c == null) {
-      // Live partition without config row — keep on unscoped views only.
-      continue;
+  return [
+    for (final p in display)
+      if (byNum[p.number] == null ||
+          satelPartitionVisibleInBuilding(byNum[p.number]!, buildingScope))
+        p,
+  ];
+}
+
+/// Fouttekst als een verborgen partitie geen zichtbare hoofdpartitie heeft.
+String? satelHiddenPartitionError(List<SatelPartitionConfig> partitions) {
+  final byNum = {for (final p in partitions) p.number: p};
+  for (final p in partitions) {
+    if (p.visible) continue;
+    if (satelPartitionFollows(p, byNum) == null) {
+      return 'Een verborgen partitie moet gekoppeld zijn aan een zichtbare partitie.';
     }
-    if (!satelPartitionVisibleInBuilding(c, buildingScope)) continue;
-    out.add(p);
   }
-  // Configured but not yet in live status → treat as disarmed for chip.
-  final seen = {for (final p in out) p.number};
-  for (final c in configs) {
-    if (!seen.add(c.number)) continue;
-    if (!satelPartitionVisibleInBuilding(c, buildingScope)) continue;
-    out.add(SatelPartitionInfo(
-      number: c.number,
-      name: c.name,
-      state: SatelPartitionState.disarmed,
-    ));
-  }
-  return out;
+  return null;
+}
+
+/// Verborgen zones: alleen bij alarm, of als een open zone het inschakelen blokkeert.
+bool satelZoneShownOnAlarmDock(
+  SatelZone zone, {
+  required bool alarmActive,
+  required bool revealOpenHidden,
+}) {
+  if (zone.visible) return true;
+  if (revealOpenHidden && zone.violated && !zone.bypassed) return true;
+  if (alarmActive && (zone.violated || zone.bypassed)) return true;
+  return false;
 }
 
 /// True when this building should show an Alarm chip for Satel.
@@ -964,6 +1119,7 @@ List<SatelZoneMapping> mergeImportedSatelZones(
           : d.copyWith(
               roomId: prev.roomId,
               roomName: prev.roomName,
+              visible: prev.visible,
               // Panel partition wins when present; else keep previous.
               partition: d.partition ?? prev.partition,
             ),
@@ -1088,13 +1244,18 @@ class SatelStatus {
   }
 
   /// Zones coupled to a room, matched on the stable app room id.
-  List<SatelZone> zonesForRoomId(String roomId) =>
-      allZones.where((z) => z.roomId == roomId).toList();
+  List<SatelZone> zonesForRoomId(String roomId) => allZones
+      .where((z) => z.visible && z.roomId == roomId)
+      .toList();
 
   /// Zones gekoppeld aan Systeem → Meldingen (brand, water, sabotage, …).
   List<SatelZone> zonesForMeldingen() => allZones
-      .where((z) => satelZoneIsMeldingTarget(z.roomId, z.room))
+      .where((z) => z.visible && satelZoneIsMeldingTarget(z.roomId, z.room))
       .toList();
+
+  /// Customer alarm lists: hidden zones stay off until alarm or a failed arm.
+  List<SatelZone> get zonesForAlarmUi =>
+      allZones.where((z) => z.visible).toList();
 
   /// Deuren gekoppeld aan een kamer (stable room id).
   List<SatelDoor> doorsForRoomId(String roomId) =>
@@ -1298,6 +1459,8 @@ final satelStatusProvider =
 
 class _SatelStatusNotifier extends Notifier<SatelStatus> {
   Timer? _pollTimer;
+  bool _pollInFlight = false;
+  bool _pollAgain = false;
   void Function()? _demoListener;
 
   void _bindDemoAlarm() {
@@ -1346,7 +1509,7 @@ class _SatelStatusNotifier extends Notifier<SatelStatus> {
     // ── Live: start periodic polling (sneller tijdens uitloop). ─────────
     _poll(token);
     _pollTimer = Timer.periodic(
-      const Duration(milliseconds: 800),
+      const Duration(milliseconds: 400),
       (_) => _poll(token),
     );
 
@@ -1362,19 +1525,31 @@ class _SatelStatusNotifier extends Notifier<SatelStatus> {
   Future<void> refresh() => _poll(ref.read(satelSessionTokenProvider));
 
   Future<void> _poll(String? token) async {
+    if (_pollInFlight) {
+      _pollAgain = true;
+      return;
+    }
+    _pollInFlight = true;
     try {
-      final res = await http
-          .get(
-            Uri.parse('$satelBase/satel/status'),
-            headers: _satelHeaders(token: token),
-          )
-          .timeout(const Duration(seconds: 4));
-      if (res.statusCode == 200) {
-        state = SatelStatus.fromJson(
-            jsonDecode(res.body) as Map<String, dynamic>);
-      }
-    } catch (_) {
-      // Keep last good value on transient errors.
+      do {
+        _pollAgain = false;
+        try {
+          final res = await http
+              .get(
+                Uri.parse('$satelBase/satel/status'),
+                headers: _satelHeaders(token: token),
+              )
+              .timeout(const Duration(seconds: 4));
+          if (res.statusCode == 200) {
+            state = SatelStatus.fromJson(
+                jsonDecode(res.body) as Map<String, dynamic>);
+          }
+        } catch (_) {
+          // Keep last good value on transient errors.
+        }
+      } while (_pollAgain);
+    } finally {
+      _pollInFlight = false;
     }
   }
 }
@@ -1539,7 +1714,7 @@ final satelServiceConfigProvider =
           Uri.parse('$satelBase/satel/config'),
           headers: _satelHeaders(token: token),
         )
-        .timeout(const Duration(seconds: 3));
+        .timeout(const Duration(seconds: 6));
     if (res.statusCode == 200) {
       final cfg = SatelServiceConfig.fromJson(
           jsonDecode(res.body) as Map<String, dynamic>);
@@ -1573,6 +1748,7 @@ final satelServiceConfigProvider =
         hasPin: cfg.hasPin,
         hasEncryption: cfg.hasEncryption,
         zoneMappings: cfg.zoneMappings,
+        outputMappings: cfg.outputMappings,
       );
     }
   } catch (_) {}
@@ -1620,6 +1796,10 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
     for (final p in partitions)
       p.copyWith(name: satelSanitizedPartitionName(p.name, p.number)),
   ];
+  final hiddenError = satelHiddenPartitionError(clean);
+  if (hiddenError != null) {
+    return (ok: false, error: hiddenError, warning: null);
+  }
 
   // 1. Save to main backend — shared across devices / updates (incl. arm_modes).
   final main = await _patchSatelMainConfig(
@@ -1652,6 +1832,16 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
             error:
                 'Opslaan leek te lukken, maar knoppen van partitie '
                 '${want.number} staan niet in house.json. Opnieuw proberen.',
+            warning: null,
+          );
+        }
+        if (got.visible != want.visible ||
+            got.followPartition != want.followPartition) {
+          return (
+            ok: false,
+            error:
+                'Opslaan leek te lukken, maar zichtbaarheid van partitie '
+                '${want.number} staat niet in house.json. Opnieuw proberen.',
             warning: null,
           );
         }
@@ -1734,11 +1924,43 @@ Future<({bool ok, String? error})> saveSatelZones(
           }),
         )
         .timeout(const Duration(seconds: 10));
-    if (res.statusCode == 204) return (ok: true, error: null);
-    return (
-      ok: false,
-      error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
-    );
+    if (res.statusCode != 204) {
+      return (
+        ok: false,
+        error: _satelErrorDetail(res.body) ?? 'HTTP ${res.statusCode}',
+      );
+    }
+    // Round-trip: a later outputs-save used to rewrite stale zone rooms.
+    try {
+      final check = await http
+          .get(
+            Uri.parse('$satelBase/satel/config'),
+            headers: _satelHeaders(token: token),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (check.statusCode == 200) {
+        final saved = SatelServiceConfig.fromJson(
+                jsonDecode(check.body) as Map<String, dynamic>)
+            .zoneMappings;
+        final byNum = {for (final z in saved) z.zoneNumber: z};
+        for (final want in zones) {
+          final got = byNum[want.zoneNumber];
+          if (got == null ||
+              got.roomId != want.roomId ||
+              got.visible != want.visible) {
+            return (
+              ok: false,
+              error:
+                  'Opslaan leek te lukken, maar zone ${want.zoneNumber} '
+                  'staat niet goed in de alarmdienst. Opnieuw proberen.',
+            );
+          }
+        }
+      }
+    } catch (_) {
+      // Network blip on verify — write already returned 204.
+    }
+    return (ok: true, error: null);
   } catch (e) {
     return (ok: false, error: e.toString());
   }

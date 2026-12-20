@@ -130,13 +130,14 @@ Map<String, dynamic> demoSceneActionPatches(
             }
           }
         }
-        if (ga['dim_value'] == action.ga) {
-          put(ga['dim_status'] ?? action.ga, action.value);
-          if (action.value is num && (action.value as num) > 0) {
-            put(sw, true);
-            put(ga['switch_status'] ?? sw, true);
-            put(ga['on'], true);
-          }
+        if (ga['dim_value'] == action.ga || ga['bright'] == action.ga) {
+          put(ga['dim_status'] ?? ga['bright_status'] ?? action.ga, action.value);
+          final level = action.value is num ? action.value as num : 0;
+          final lit = level > 0;
+          put(sw, lit);
+          put(ga['switch_status'] ?? sw, lit);
+          put(ga['on'], lit);
+          put(ga['on_status'], lit);
         }
       }
     }

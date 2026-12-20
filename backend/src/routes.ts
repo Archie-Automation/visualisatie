@@ -837,6 +837,9 @@ export function buildRouter(
               name: unknown;
               arm_modes?: unknown;
               building_ids?: unknown;
+              visible?: unknown;
+              follow_partition?: unknown;
+              followPartition?: unknown;
             };
             const out: {
               number: number;
@@ -847,6 +850,8 @@ export function buildRouter(
                 quiet_exit?: boolean;
               }>;
               building_ids?: string[];
+              visible?: boolean;
+              follow_partition?: number;
             } = {
               number: row.number as number,
               name: row.name as string
@@ -879,6 +884,17 @@ export function buildRouter(
                 .map((id) => String(id ?? "").trim())
                 .filter((id) => id.length > 0);
               if (ids.length > 0) out.building_ids = ids;
+            }
+            if (row.visible === false) out.visible = false;
+            const followRaw = row.follow_partition ?? row.followPartition;
+            const follow =
+              typeof followRaw === "number"
+                ? followRaw
+                : typeof followRaw === "string"
+                  ? Number(followRaw)
+                  : NaN;
+            if (Number.isInteger(follow) && follow >= 1 && follow <= 32) {
+              out.follow_partition = follow;
             }
             return out;
           });
@@ -2861,7 +2877,7 @@ export function buildRouter(
     color: z.string().max(10).optional(),
     buildingId: z.string().min(1).max(64).optional(),
     buildingIds: z.array(z.string().min(1).max(64)).max(32).optional(),
-    actions: z.array(SceneActionSchema).max(64),
+    actions: z.array(SceneActionSchema).max(1024),
     mediaActions: z.array(SceneMediaActionSchema).max(16).optional(),
     knx: z
       .object({
@@ -3138,7 +3154,7 @@ export function buildRouter(
     }),
     z.object({
       kind: z.literal("actions"),
-      actions: z.array(SceneActionSchema).min(1).max(64)
+      actions: z.array(SceneActionSchema).min(1).max(1024)
     })
   ]);
 

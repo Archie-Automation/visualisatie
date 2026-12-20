@@ -409,10 +409,13 @@ class _ForceArmOffer {
     required this.partition,
     required this.mode,
     required this.pin,
+    required this.pending,
   });
   final SatelPartitionInfo partition;
   final SatelArmMode mode;
   final String pin;
+  /// Partities die het paneel nog weigerde (open zones), inclusief gekoppelde.
+  final List<int> pending;
 }
 
 class _AlarmBodyState extends ConsumerState<_AlarmBody> {
@@ -464,14 +467,22 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     return lower.contains('open zones') || lower.contains('open zone');
   }
 
-  /// Installer-config + live state; gefilterd op gebouw (actieve alarmen blijven).
-  List<SatelPartitionInfo> _resolvedPartitions(SatelStatus status) {
-    final liveByNum = {for (final p in status.partitions) p.number: p};
+  List<SatelPartitionConfig> _cfgPartitions() {
     final mainParts =
         ref.read(satelMainConfigProvider).value?.partitions ?? const [];
     final svcParts =
         ref.read(satelServiceConfigProvider).value?.partitions ?? const [];
-    final cfg = mainParts.isNotEmpty ? mainParts : svcParts;
+    return mainParts.isNotEmpty ? mainParts : svcParts;
+  }
+
+  /// Installer-config + live state; gefilterd op gebouw (actieve alarmen blijven).
+  /// Verborgen partities krijgen geen eigen pagina; hun status zit in de
+  /// gekoppelde hoofdpartitie.
+  List<SatelPartitionInfo> _resolvedPartitions(SatelStatus status) {
+    final liveByNum = {for (final p in status.partitions) p.number: p};
+    final svcParts =
+        ref.read(satelServiceConfigProvider).value?.partitions ?? const [];
+    final cfg = _cfgPartitions();
     final house = ref.read(configProvider).value;
     final scope = house?.scopedBuildingId(widget.buildingId);
 
@@ -482,36 +493,48 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     final seen = <int>{};
     final out = <SatelPartitionInfo>[];
     for (final c in cfg) {
-      final live = liveByNum[c.number];
-      final urgent = live != null &&
-          (live.isEntryDelay ||
-              live.isExitDelay ||
-              live.isAlarm ||
-              live.isFireAlarm);
+      if (satelPartitionFollows(c, cfgByNum) != null) {
+        seen.add(c.number);
+        continue;
+      }
+      final group = satelControlGroup(cfg, c.number);
+      seen.addAll(group);
+      final members = <SatelPartitionInfo>[
+        for (final n in group)
+          liveByNum[n] ??
+              SatelPartitionInfo(
+                number: n,
+                name: cfgByNum[n]?.name ?? c.name,
+                state: SatelPartitionState.disarmed,
+              ),
+      ];
+      final urgent = members.any(
+        (p) =>
+            p.isEntryDelay || p.isExitDelay || p.isAlarm || p.isFireAlarm,
+      );
       if (!urgent && !satelPartitionVisibleInBuilding(c, scope)) {
         continue;
       }
-      seen.add(c.number);
+      final live = liveByNum[c.number];
       final name = satelSanitizedPartitionName(
         c.name,
         c.number,
-        fallback: svcByNum[c.number]?.name,
+        fallback: svcByNum[c.number]?.name ?? live?.name,
       );
-      out.add(
-        live != null
-            ? SatelPartitionInfo(
-                number: live.number,
-                name: name,
-                state: live.state,
-                exitFinal: live.exitFinal,
-                armedMode: live.armedMode,
-              )
-            : SatelPartitionInfo(
-                number: c.number,
-                name: name,
-                state: SatelPartitionState.disarmed,
-              ),
-      );
+      final main = live != null
+          ? SatelPartitionInfo(
+              number: live.number,
+              name: name,
+              state: live.state,
+              exitFinal: live.exitFinal,
+              armedMode: live.armedMode,
+            )
+          : SatelPartitionInfo(
+              number: c.number,
+              name: name,
+              state: SatelPartitionState.disarmed,
+            );
+      out.add(satelFoldPartitionState(main, members));
     }
     // Geen "ghost" partities van de centrale die niet in de installer-config
     // staan — behalve bij lopend alarm/vertraging.
@@ -558,6 +581,10 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     }
     final pin = _pin;
     final token = ref.read(authProvider).token;
+    final group = satelControlGroup(_cfgPartitions(), partition.number);
+    final live = {
+      for (final p in ref.read(satelStatusProvider).partitions) p.number: p,
+    };
     setState(() {
       _lastArmModeName[partition.number] = mode.name;
       _forceOffer = null;
@@ -566,20 +593,36 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     });
     // Remember button quiet flag before HTTP so web/iPhone/Android mute
     // as soon as exit delay starts — no wait for armed_mode / config merge.
-    ref.read(satelLastArmModeProvider.notifier).setArm(
-          partition.number,
-          mode: mode.mode,
-          quietExit: mode.quietExit,
-        );
+    for (final n in group) {
+      ref.read(satelLastArmModeProvider.notifier).setArm(
+            n,
+            mode: mode.mode,
+            quietExit: mode.quietExit,
+          );
+    }
     if (mode.quietExit) alarmDelayStop();
-    final result = await satelArm(
-      partition.number,
-      mode: mode.mode,
-      pin: pin,
-      token: token,
-    );
+    final pendingForce = <int>[];
+    String? hardError;
+    for (final n in group) {
+      final st = live[n];
+      if (st != null && !(st.isDisarmed || st.isExitDelay)) continue;
+      final result = await satelArm(
+        n,
+        mode: mode.mode,
+        pin: pin,
+        token: token,
+      );
+      if (!mounted) return;
+      if (result.ok) continue;
+      if (_isForceArmableError(result.error)) {
+        pendingForce.add(n);
+        continue;
+      }
+      hardError = result.error;
+      break;
+    }
     if (!mounted) return;
-    if (result.ok) {
+    if (hardError == null && pendingForce.isEmpty) {
       setState(() {
         _busy = false;
         _pin = '';
@@ -590,8 +633,12 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       unawaited(ref.read(satelStatusProvider.notifier).refresh());
       return;
     }
-    ref.read(satelLastArmModeProvider.notifier).clear(partition.number);
-    if (_isForceArmableError(result.error)) {
+    for (final n in group) {
+      if (pendingForce.contains(n) || hardError != null) {
+        ref.read(satelLastArmModeProvider.notifier).clear(n);
+      }
+    }
+    if (hardError == null && pendingForce.isNotEmpty) {
       // Code bewaren — gebruiker kan meteen «Toch inschakelen» kiezen.
       setState(() {
         _busy = false;
@@ -599,20 +646,23 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
           partition: partition,
           mode: mode,
           pin: pin,
+          pending: pendingForce,
         );
         _feedback =
             'Open zones of storing. Los het op, of kies Toch inschakelen.';
       });
       HapticFeedback.heavyImpact();
+      unawaited(ref.read(satelStatusProvider.notifier).refresh());
       return;
     }
     setState(() {
       _busy = false;
       _pin = '';
       _forceOffer = null;
-      _feedback = _friendlySatelError(result.error);
+      _feedback = _friendlySatelError(hardError);
     });
     HapticFeedback.heavyImpact();
+    unawaited(ref.read(satelStatusProvider.notifier).refresh());
   }
 
   Future<void> _forceArmOffer() async {
@@ -624,25 +674,33 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
       _busy = true;
       _feedback = null;
     });
-    ref.read(satelLastArmModeProvider.notifier).setArm(
-          offer.partition.number,
-          mode: offer.mode.mode,
-          quietExit: offer.mode.quietExit,
-        );
+    for (final n in offer.pending) {
+      ref.read(satelLastArmModeProvider.notifier).setArm(
+            n,
+            mode: offer.mode.mode,
+            quietExit: offer.mode.quietExit,
+          );
+    }
     if (offer.mode.quietExit) alarmDelayStop();
     final ok = await _runAction(
-      () => satelForceArm(
-        offer.partition.number,
-        mode: offer.mode.mode,
-        pin: offer.pin,
-        token: token,
-      ),
+      () async {
+        for (final n in offer.pending) {
+          final result = await satelForceArm(
+            n,
+            mode: offer.mode.mode,
+            pin: offer.pin,
+            token: token,
+          );
+          if (!result.ok) return result;
+        }
+        return (ok: true, error: null);
+      },
       clearForceOffer: true,
     );
     if (!ok) {
-      ref
-          .read(satelLastArmModeProvider.notifier)
-          .clear(offer.partition.number);
+      for (final n in offer.pending) {
+        ref.read(satelLastArmModeProvider.notifier).clear(n);
+      }
       return;
     }
     if (mounted) {
@@ -658,12 +716,25 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     }
     final pin = _pin;
     final token = ref.read(authProvider).token;
-    final ok = await _runAction(
-      () => satelDisarm(partition.number, pin: pin, token: token),
-    );
+    final group = satelControlGroup(_cfgPartitions(), partition.number);
+    final ok = await _runAction(() async {
+      for (final n in group) {
+        // Ook al lijkt een gekoppelde partitie uit: uitschakelen moet de
+        // hele groep raken, anders blijft een verborgen blok aan.
+        final result = await satelDisarm(n, pin: pin, token: token);
+        if (!result.ok) return result;
+      }
+      return (ok: true, error: null);
+    });
     if (ok && mounted) {
-      setState(() => _lastArmModeName.remove(partition.number));
-      ref.read(satelLastArmModeProvider.notifier).clear(partition.number);
+      setState(() {
+        for (final n in group) {
+          _lastArmModeName.remove(n);
+        }
+      });
+      for (final n in group) {
+        ref.read(satelLastArmModeProvider.notifier).clear(n);
+      }
       // Panel often already disarmed while HTTP was still waiting; don't keep
       // Exit_Delay audio until the next poll happens to clear state.
       alarmDelayStop();
@@ -677,9 +748,25 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
     if (!(partition.isAlarm || partition.isFireAlarm)) return;
     final pin = _pin;
     final token = ref.read(authProvider).token;
-    final ok = await _runAction(
-      () => satelClearAlarm(partition.number, pin: pin, token: token),
-    );
+    final group = satelControlGroup(_cfgPartitions(), partition.number);
+    final live = {
+      for (final p in ref.read(satelStatusProvider).partitions) p.number: p,
+    };
+    final ok = await _runAction(() async {
+      var any = false;
+      for (final n in group) {
+        final st = live[n];
+        if (st == null || !(st.isAlarm || st.isFireAlarm)) continue;
+        any = true;
+        final result = await satelClearAlarm(n, pin: pin, token: token);
+        if (!result.ok) return result;
+      }
+      // Gevouwen status kan alarm tonen terwijl live nog niet binnen is.
+      if (!any) {
+        return satelClearAlarm(partition.number, pin: pin, token: token);
+      }
+      return (ok: true, error: null);
+    });
     if (ok && mounted) {
       unawaited(ref.read(satelStatusProvider.notifier).refresh());
     }
@@ -983,6 +1070,10 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
                         key: ValueKey('satel-zones-${p.number}'),
                         status: status,
                         partitionNumber: p.number,
+                        partitionNumbers:
+                            satelControlGroup(_cfgPartitions(), p.number),
+                        alarmActive: p.isAlarm || p.isFireAlarm,
+                        revealOpenHidden: forceForPage,
                         busy: _busy,
                         canEditBypass: pageCanEditBypass,
                         onToggleBypass: (z) => _toggleBypass(
@@ -1013,9 +1104,18 @@ class _AlarmBodyState extends ConsumerState<_AlarmBody> {
 /// Unassigned zones (partition == null) are hidden when any zone already has
 /// a partition — never show another block's sensors on this page.
 List<SatelZone> satelZonesForPartition(List<SatelZone> all, int partitionNumber) {
+  return satelZonesForPartitions(all, [partitionNumber]);
+}
+
+/// Zones of a visible partition plus the hidden partitions linked to it.
+List<SatelZone> satelZonesForPartitions(
+  List<SatelZone> all,
+  Iterable<int> partitionNumbers,
+) {
+  final want = partitionNumbers.toSet();
   return [
     for (final z in all)
-      if (z.partition == partitionNumber) z,
+      if (z.partition != null && want.contains(z.partition)) z,
   ];
 }
 
@@ -1164,7 +1264,8 @@ class _PendingDoorBanner extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Schakel uit om “$label” te openen.',
+                  tr(context, 'Schakel het alarm uit om {name} te openen.')
+                      .replaceAll('{name}', tr(context, label)),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
@@ -1351,11 +1452,19 @@ class _ZoneDock extends StatefulWidget {
     required this.onToggleBypass,
     required this.onBypassAll,
     this.partitionNumber,
+    this.partitionNumbers,
+    this.alarmActive = false,
+    this.revealOpenHidden = false,
     this.canEditBypass = true,
   });
 
   final SatelStatus status;
   final int? partitionNumber;
+  /// Hoofdpartitie plus gekoppelde verborgen partities. Null = [partitionNumber].
+  final List<int>? partitionNumbers;
+  final bool alarmActive;
+  /// Open verborgen zones tonen als inschakelen daarop strandde.
+  final bool revealOpenHidden;
   final bool busy;
   /// Satel: bypass/unbypass alleen bij uitgeschakelde partitie.
   final bool canEditBypass;
@@ -1374,17 +1483,31 @@ class _ZoneDockState extends State<_ZoneDock> {
 
   @override
   Widget build(BuildContext context) {
-    final all = widget.status.allZones;
+    final raw = widget.status.allZones;
+    final all = [
+      for (final z in raw)
+        if (satelZoneShownOnAlarmDock(
+          z,
+          alarmActive: widget.alarmActive,
+          revealOpenHidden: widget.revealOpenHidden,
+        ))
+          z,
+    ];
     final needLink = widget.partitionNumber != null &&
-        satelZonesNeedPartitionLink(all);
+        satelZonesNeedPartitionLink(raw);
+    final group = widget.partitionNumbers ??
+        (widget.partitionNumber == null
+            ? const <int>[]
+            : <int>[widget.partitionNumber!]);
     final zones = widget.partitionNumber == null
         ? all
         : (needLink
             ? const <SatelZone>[]
-            : satelZonesForPartition(all, widget.partitionNumber!));
+            : satelZonesForPartitions(all, group));
     final bypassed = zones.where((z) => z.bypassed).toList();
-    // Bij armed: alleen overbrugde zones ter info (geen overtreding/acties).
-    final violated = widget.canEditBypass
+    // Bij armed: alleen overbrugde zones ter info. Bij alarm ook de
+    // overtreding, anders blijft een verborgen zone onzichtbaar.
+    final violated = (widget.canEditBypass || widget.alarmActive)
         ? zones.where((z) => z.violated && !z.bypassed).toList()
         : const <SatelZone>[];
     final hasIssue = violated.isNotEmpty || bypassed.isNotEmpty || needLink;

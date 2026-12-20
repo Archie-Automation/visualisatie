@@ -399,16 +399,10 @@ export async function dispatch(
         await lutron.setHomeworksOutputLevel(lut, cmd.percent);
         return;
       }
-      if (cmd.percent > 0) {
-        if (!device.ga.switch) throw new Error("no switch GA");
-        await bus.write(device.ga.switch, "switch", true);
-      }
+      // Alleen de dimwaarde. Bit 1 eerst laat de dimmer naar de laatste
+      // of volle stand springen voordat het gevraagde niveau aankomt.
       if (!device.ga.dim_value) throw new Error("no dim_value GA");
       await bus.write(device.ga.dim_value, "dim_value", cmd.percent);
-      if (cmd.percent === 0) {
-        if (!device.ga.switch) throw new Error("no switch GA");
-        await bus.write(device.ga.switch, "switch", false);
-      }
       return;
     }
     case "rgbw_ww.channel": {

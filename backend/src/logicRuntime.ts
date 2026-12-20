@@ -5,9 +5,9 @@
 import { findScene, getConfig, getConfigVersion, updateConfig } from "./config";
 import {
   alarmConditionMet,
+  alarmEdge,
   onAlarmLogicChange,
-  startAlarmLogicStatus,
-  type AlarmSnapshot
+  startAlarmLogicStatus
 } from "./alarmLogicStatus";
 import { logger } from "./logger";
 import {
@@ -22,7 +22,6 @@ import type {
   HouseConfig,
   LogicCondition,
   LogicRule,
-  LogicAlarmState,
   LogicStep,
   LogicTrigger,
   Scene,
@@ -281,67 +280,6 @@ function knxTriggerMatches(
   const edge = tr.edge ?? "to";
   if (edge === "change" || tr.value === undefined) return true;
   return valuesEqual(value, tr.value);
-}
-
-/** Satel-only overall — negeert KNX, anders blijft “armed” hangen na Satel-uit. */
-function satelOverall(
-  parts: Map<number, LogicAlarmState>
-): LogicAlarmState | "unknown" {
-  if (parts.size === 0) return "unknown";
-  for (const st of parts.values()) if (st === "alarm") return "alarm";
-  for (const st of parts.values()) if (st === "entry") return "entry";
-  for (const st of parts.values()) if (st === "exit") return "exit";
-  for (const st of parts.values()) if (st === "armed") return "armed";
-  return "disarmed";
-}
-
-function alarmEdge(
-  tr: Extract<LogicTrigger, { kind: "alarm" }>,
-  prev: AlarmSnapshot,
-  next: AlarmSnapshot
-): boolean {
-  const source = tr.source ?? "any";
-  const satelOn = getConfig().satel?.enabled === true;
-
-  if (source === "knxAlarm") {
-    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
-  }
-
-  // Geen Satel-partities (uit of nog geen poll) → KNX voor source any.
-  if (source === "any" && (!satelOn || next.satelPartitions.size === 0)) {
-    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
-  }
-
-  if (tr.partition != null) {
-    const p = prev.satelPartitions.get(tr.partition);
-    const n = next.satelPartitions.get(tr.partition);
-    return n === tr.state && p !== tr.state;
-  }
-
-  // Satel huisstatus (zonder KNX-merge) — betrouwbaar voor aan/uit.
-  if (satelOn && next.satelPartitions.size > 0) {
-    const prevO = satelOverall(prev.satelPartitions);
-    const nextO = satelOverall(next.satelPartitions);
-    if (
-      prevO !== "unknown" &&
-      nextO !== "unknown" &&
-      nextO === tr.state &&
-      prevO !== tr.state
-    ) {
-      return true;
-    }
-  }
-
-  // Één partitie die de doelstatus nieuw bereikt.
-  for (const [num, st] of next.satelPartitions) {
-    if (st !== tr.state) continue;
-    if (prev.satelPartitions.get(num) !== tr.state) return true;
-  }
-
-  if (source === "any") {
-    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
-  }
-  return false;
 }
 
 function conditionsMet(

@@ -1678,7 +1678,7 @@
         "actions": {
           "type": "array",
           "items": { "$ref": "#/definitions/sceneAction" },
-          "maxItems": 64
+          "maxItems": 1024
         },
         "mediaActions": {
           "type": "array",
@@ -2007,7 +2007,7 @@
                   "type": "array",
                   "items": { "$ref": "#/definitions/sceneAction" },
                   "minItems": 1,
-                  "maxItems": 64
+                  "maxItems": 1024
                 }
               }
             }

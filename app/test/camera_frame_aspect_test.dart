@@ -35,7 +35,7 @@ void main() {
     );
   }
 
-  testWidgets('eerste meting zet de maat en een latere meting verspringt niet',
+  testWidgets('eerste frame staat al op de vaste maat en verspringt niet',
       (tester) async {
     late ValueChanged<double> report;
     await pumpStage(
@@ -45,15 +45,13 @@ void main() {
       onBuild: (cb) => report = cb,
     );
 
-    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
+    final first = tester.getSize(find.byType(LiveVideoStage));
+    expect(first.width, closeTo(300, 0.1));
+    expect(first.height, closeTo(168.75, 0.1));
 
     report(4 / 3);
     await tester.pump();
-
-    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
-    final first = tester.getSize(find.byType(LiveVideoStage));
-    expect(first.width, closeTo(300, 0.1));
-    expect(first.height, closeTo(225, 0.1));
+    expect(tester.getSize(find.byType(LiveVideoStage)), first);
 
     report(16 / 9);
     await tester.pump();
@@ -71,6 +69,7 @@ void main() {
     report(4 / 3);
     await tester.pump();
 
+    await tester.pumpWidget(const SizedBox.shrink());
     await pumpStage(
       tester,
       id: 'cam-b',
@@ -78,7 +77,6 @@ void main() {
       onBuild: (cb) => report = cb,
     );
 
-    expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
     final size = tester.getSize(find.byType(LiveVideoStage));
     expect(size.width, closeTo(300, 0.1));
     expect(size.height, closeTo(225, 0.1));

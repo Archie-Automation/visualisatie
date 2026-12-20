@@ -1828,6 +1828,10 @@ export interface HouseConfig {
       }>;
       /** Leeg/ontbreekt = alle gebouwen. Anders alleen deze ids. */
       building_ids?: string[];
+      /** false = niet als eigen pagina; schakelt mee met follow_partition. */
+      visible?: boolean;
+      /** Zichtbare hoofdpartitie (1–32) waar deze verborgen partitie aan hangt. */
+      follow_partition?: number;
     }>;
   };
   /**

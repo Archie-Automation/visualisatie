@@ -8,6 +8,8 @@ import '../media_api.dart';
 import '../models.dart';
 import '../scene_api.dart';
 import '../scene_entry.dart';
+import '../scene_usage.dart';
+import '../schedule_api.dart';
 import '../theme.dart';
 import 'responsive.dart';
 import 'widgets/back_pill.dart';
@@ -212,6 +214,8 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
     }
     setState(() => _saving = true);
     try {
+      final allowed = await _confirmDeleteIfLinked();
+      if (!allowed || !mounted) return;
       final out = widget.scenes.where((s) => s.id != _id).toList();
       await _persist(out);
       if (!mounted) return;
@@ -222,6 +226,66 @@ class _SceneEditorSheetState extends ConsumerState<SceneEditorSheet> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Eerst kijken of een automatisering of logica deze scene aanroept.
+  /// Bij een koppeling, of als die controle mislukt, moet de gebruiker bevestigen.
+  Future<bool> _confirmDeleteIfLinked() async {
+    List<Schedule> schedules;
+    try {
+      schedules = await ref.read(schedulesProvider.future);
+    } catch (_) {
+      if (!mounted) return false;
+      return maybeConfirm(
+        context,
+        ConfirmPrompt(
+          title: tr(context, 'Scene verwijderen'),
+          message: tr(
+            context,
+            'Kon niet controleren of er een automatisering of logica aan deze scene hangt. Toch verwijderen?',
+          ),
+        ),
+      );
+    }
+    if (!mounted) return false;
+    final cfg = ref.read(configProvider).value ?? widget.config;
+    final hits = sceneAutomationHits(
+      sceneId: _id,
+      schedules: schedules,
+      logics: cfg.logicSceneRefs,
+    );
+    if (hits.isEmpty) return true;
+
+    final lines = [
+      for (final hit in hits) _automationLine(context, hit),
+    ];
+    final message = [
+      tr(
+        context,
+        'Deze scene hangt aan een automatisering of logica:',
+      ),
+      ...lines,
+      '',
+      tr(
+        context,
+        'Als je de scene verwijdert, werken die niet meer. Toch verwijderen?',
+      ),
+    ].join('\n');
+    return maybeConfirm(
+      context,
+      ConfirmPrompt(
+        title: tr(context, 'Scene wordt gebruikt'),
+        message: message,
+      ),
+    );
+  }
+
+  String _automationLine(BuildContext context, SceneAutomationHit hit) {
+    final kind = hit.kind == SceneAutomationKind.schedule
+        ? tr(context, 'Automatisering')
+        : tr(context, 'Logica');
+    if (hit.enabled) return '• $kind: ${hit.name}';
+    return '• $kind: ${hit.name} (${tr(context, 'niet actief')})';
   }
 
   Future<void> _save() async {

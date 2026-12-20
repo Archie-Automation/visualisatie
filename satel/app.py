@@ -55,6 +55,9 @@ CONFIG_FILE = Path(os.environ.get("SATEL_CONFIG_PATH") or _HERE / "config.json")
 _client: SatelClient | None = None
 _config: SatelConfig | None = None
 _discover_lock = asyncio.Lock()
+# Serialize config writes so a later partial POST cannot snapshot a stale
+# zone_mapping and wipe room links that were just saved.
+_config_lock = asyncio.Lock()
 
 # ---------------------------------------------------------------------------
 # Config helpers
@@ -151,6 +154,8 @@ class PartitionOut(BaseModel):
     name:      str
     arm_modes: list[ArmModeConfig]
     building_ids: list[str] = []
+    visible: bool = True
+    follow_partition: int | None = None
 
 
 class ConfigOut(BaseModel):
@@ -177,6 +182,8 @@ async def get_config() -> ConfigOut:
             name=p.name,
             arm_modes=list(p.arm_modes),
             building_ids=list(p.building_ids),
+            visible=p.visible,
+            follow_partition=p.follow_partition,
         ) for p in _config.partitions],
         zone_mapping=list(_config.zone_mapping),
         output_mapping=list(_config.output_mapping),
@@ -213,54 +220,53 @@ class _ConfigIn(BaseModel):
 @app.post("/satel/config", status_code=status.HTTP_204_NO_CONTENT,
           summary="Store a new Satel configuration and reconnect immediately.")
 async def post_config(body: _ConfigIn) -> None:
-    existing = _config
+    async with _config_lock:
+        existing = _config
 
-    # Host: "keep" or omitted → preserve existing host/port.
-    if body.host is None or body.host == "keep":
-        host = existing.host if existing else ""
-        port = existing.port if existing else 7094
-    else:
-        host = body.host
-        port = body.port if body.port is not None else 7094
+        # Host: "keep" or omitted → preserve existing host/port.
+        if body.host is None or body.host == "keep":
+            host = existing.host if existing else ""
+            port = existing.port if existing else 7094
+        else:
+            host = body.host
+            port = body.port if body.port is not None else 7094
 
-    password = body.password if body.password is not None else (
-        existing.password if existing else "")
+        password = body.password if body.password is not None else (
+            existing.password if existing else "")
 
-    # PIN: None keeps existing; "" clears it.
-    new_pin = body.pin if body.pin is not None else (
-        existing.pin if existing else None)
+        # PIN: None keeps existing; "" clears it.
+        new_pin = body.pin if body.pin is not None else (
+            existing.pin if existing else None)
 
-    # Integration key: None keeps existing; "" disables encryption.
-    integration_key = body.integration_key if body.integration_key is not None else (
-        existing.integration_key if existing else "")
+        # Integration key: None keeps existing; "" disables encryption.
+        integration_key = body.integration_key if body.integration_key is not None else (
+            existing.integration_key if existing else "")
 
-    # Partitions / zone_mapping / output_mapping: None keeps existing.
-    partitions = body.partitions if body.partitions is not None else (
-        list(existing.partitions) if existing
-        else [PartitionConfig(number=1, name="Geheel huis")])
-    zone_mapping = body.zone_mapping if body.zone_mapping is not None else (
-        list(existing.zone_mapping) if existing else [])
-    output_mapping = body.output_mapping if body.output_mapping is not None else (
-        list(existing.output_mapping) if existing else [])
+        # Partitions / zone_mapping / output_mapping: None keeps existing.
+        partitions = body.partitions if body.partitions is not None else (
+            list(existing.partitions) if existing
+            else [PartitionConfig(number=1, name="Geheel huis")])
+        zone_mapping = body.zone_mapping if body.zone_mapping is not None else (
+            list(existing.zone_mapping) if existing else [])
+        output_mapping = body.output_mapping if body.output_mapping is not None else (
+            list(existing.output_mapping) if existing else [])
 
-    cfg = SatelConfig(
-        host=host,
-        port=port,
-        password=password,
-        pin=new_pin,
-        integration_key=integration_key,
-        partitions=partitions,
-        zone_mapping=zone_mapping,
-        output_mapping=output_mapping,
-    )
-    need_reconnect = not _connection_unchanged(_config, cfg)
-    _save_config(cfg)
-    asyncio.create_task(_reload_task(cfg, reconnect=need_reconnect))
-
-
-async def _reload_task(cfg: SatelConfig, *, reconnect: bool = True) -> None:
-    await asyncio.sleep(0.05)
-    _apply_config(cfg, reconnect=reconnect)
+        cfg = SatelConfig(
+            host=host,
+            port=port,
+            password=password,
+            pin=new_pin,
+            integration_key=integration_key,
+            partitions=partitions,
+            zone_mapping=zone_mapping,
+            output_mapping=output_mapping,
+        )
+        need_reconnect = not _connection_unchanged(_config, cfg)
+        _save_config(cfg)
+        # Apply before 204 so the next GET/POST sees this mapping.
+        # A 50 ms delayed reload let the following outputs-save rewrite
+        # zone_mapping from the previous in-memory config.
+        _apply_config(cfg, reconnect=need_reconnect)
 
 
 # ---------------------------------------------------------------------------
@@ -301,6 +307,7 @@ class ZoneStatus(BaseModel):
     violated:    bool
     bypassed:    bool = False
     partition:   int | None = None
+    visible:     bool = True
 
 
 class RoomStatus(BaseModel):
@@ -377,6 +384,7 @@ async def get_status() -> StatusResponse:
             violated=zm.zone_number in violated_zones,
             bypassed=zm.zone_number in bypassed_zones,
             partition=zm.partition,
+            visible=zm.visible,
         )
         for zm in _config.zone_mapping
     ]

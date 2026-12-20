@@ -310,9 +310,10 @@ def _final_ef_result(frames: list[bytes]) -> int | None:
 # Async client
 # ---------------------------------------------------------------------------
 
-_POLL_INTERVAL      = 1.5   # seconds between full query cycles (idle)
-_POLL_INTERVAL_EXIT = 0.4   # sneller tijdens uitloop → exit_final (0x10) op tijd
-_POLL_READ_WINDOW   = 0.8   # seconds to collect status replies while holding the IO lock
+_POLL_INTERVAL      = 0.35  # idle gap after a finished query cycle
+_POLL_INTERVAL_EXIT = 0.25  # sneller tijdens uitloop → exit_final (0x10) op tijd
+_POLL_READ_WINDOW   = 0.8   # max wait for status replies; stop earlier when the bus goes quiet
+_POLL_IDLE_GAP      = 0.12  # no new frame for this long → replies are in
 _CONNECT_RETRY    = 5.0   # seconds before reconnect after failure
 _READ_TIMEOUT     = 10.0  # seconds before assuming connection is dead
 # Arm/disarm follow-up after 0xFF must stay under the Flutter (8s) / bridge (10s)
@@ -1017,16 +1018,31 @@ class SatelClient:
             await asyncio.sleep(delay)
 
     async def _collect_plain(self, window: float) -> None:
-        """Read plaintext frames for ``window`` seconds. Caller holds ``_io_lock``."""
+        """Read plaintext status replies. Caller holds ``_io_lock``.
+
+        The old loop always sat out the full window, so a cycle was
+        window + sleep (~2.3 s). Stop shortly after the last reply so a
+        keypad disarm reaches the app in well under a second.
+        """
         assert self._reader
         reader = self._reader
         loop = asyncio.get_event_loop()
         deadline = loop.time() + window
-        while loop.time() < deadline:
+        got_frame = False
+        idle_deadline: float | None = None
+        while True:
+            now = loop.time()
+            if now >= deadline:
+                break
+            if got_frame and idle_deadline is not None and now >= idle_deadline:
+                break
+            wait_until = deadline
+            if got_frame and idle_deadline is not None:
+                wait_until = min(deadline, idle_deadline)
             try:
                 chunk = await asyncio.wait_for(
                     reader.read(512),
-                    timeout=max(0.05, deadline - loop.time()),
+                    timeout=max(0.02, wait_until - now),
                 )
             except asyncio.TimeoutError:
                 break
@@ -1036,6 +1052,9 @@ class SatelClient:
             frames, self._buf = _parse_frames(self._buf)
             for frame in frames:
                 self._handle_frame(frame)
+            if frames:
+                got_frame = True
+                idle_deadline = loop.time() + _POLL_IDLE_GAP
 
     # --- Encrypted polling --------------------------------------------------
 

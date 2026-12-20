@@ -2741,7 +2741,7 @@ class _SystemChipState extends ConsumerState<_SystemChip>
         : const <SatelPartitionConfig>[];
     String? satelPartLabel(SatelPartitionState s) {
       if (satelStatus == null) return null;
-      final parts = alarmScope == null || alarmScope.isEmpty
+      final parts = satelConfigs.isEmpty
           ? satelStatus.partitions
           : satelPartitionsForBuilding(satelStatus, satelConfigs, alarmScope);
       final names = parts

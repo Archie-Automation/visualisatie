@@ -387,7 +387,10 @@ class _ArchieOsAppState extends ConsumerState<ArchieOsApp>
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(phone ? 1.0 : 1.14),
           ),
-          child: ScreenCleanLayer(child: themed),
+          child: ScreenCleanLayer(
+            backButtonDispatcher: _router.backButtonDispatcher,
+            child: themed,
+          ),
         );
       },
     );

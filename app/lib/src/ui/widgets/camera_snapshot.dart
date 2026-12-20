@@ -157,11 +157,23 @@ class _CameraSnapshotState extends ConsumerState<CameraSnapshot> {
       children: [
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
+          // Standaard legt AnimatedSwitcher het kind los in het midden.
+          // Een JPEG van 640px bleef dan op pixelmaat staan tot live beeld
+          // het frame vulde. Expand houdt thumbnail en live op dezelfde maat.
+          layoutBuilder: (current, previous) => Stack(
+            fit: StackFit.expand,
+            children: [
+              ...previous,
+              if (current != null) current,
+            ],
+          ),
           child: _frame != null
               ? Image.memory(
                   _frame!,
                   key: ValueKey('frame-$_frameGen'),
                   fit: widget.fit,
+                  width: double.infinity,
+                  height: double.infinity,
                   gaplessPlayback: true,
                 )
               : Center(

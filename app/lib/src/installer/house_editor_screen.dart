@@ -5484,6 +5484,7 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         );
       case _FocusKind.satel:
         return _SatelInstallerPanel(
+          house: _house,
           onEnabledChanged: _syncHouseSatelEnabled,
           onPartitionsSaved: _syncHouseSatelPartitions,
         );
@@ -10645,10 +10646,12 @@ class _IntegrationBadge extends StatelessWidget {
 
 class _SatelInstallerPanel extends ConsumerWidget {
   const _SatelInstallerPanel({
+    this.house,
     this.onEnabledChanged,
     this.onPartitionsSaved,
   });
 
+  final Map<String, dynamic>? house;
   final ValueChanged<bool>? onEnabledChanged;
   final ValueChanged<List<SatelPartitionConfig>>? onPartitionsSaved;
 
@@ -10730,8 +10733,8 @@ class _SatelInstallerPanel extends ConsumerWidget {
           LuxeListCard(
             child: _SatelPartitionsCard(onSaved: onPartitionsSaved),
           ),
-          LuxeListCard(child: _SatelZonesCard()),
-          LuxeListCard(child: _SatelOutputsCard()),
+          LuxeListCard(child: _SatelZonesCard(house: house)),
+          LuxeListCard(child: _SatelOutputsCard(house: house)),
           LuxeListCard(child: _SatelEncryptionCard()),
         ],
       ],
@@ -10746,6 +10749,33 @@ class _SatelInstallerPanel extends ConsumerWidget {
 InputDecoration _satelCellDeco() => luxeFilledDecoration().copyWith(
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     );
+
+/// Rooms from the installer house being edited (incl. not-yet-saved rooms).
+List<({String id, String label})> satelRoomOptionsFromHouse(
+  Map<String, dynamic>? house,
+) {
+  if (house == null) return const [];
+  final floors = house['floors'];
+  if (floors is! List) return const [];
+  final out = <({String id, String label})>[];
+  for (final f in floors) {
+    if (f is! Map) continue;
+    final floorName = '${f['name'] ?? ''}'.trim();
+    final rooms = f['rooms'];
+    if (rooms is! List) continue;
+    for (final r in rooms) {
+      if (r is! Map) continue;
+      final id = '${r['id'] ?? ''}'.trim();
+      final name = '${r['name'] ?? ''}'.trim();
+      if (id.isEmpty) continue;
+      out.add((
+        id: id,
+        label: floorName.isEmpty ? name : '$name · $floorName',
+      ));
+    }
+  }
+  return out;
+}
 
 class _SatelTableHeader extends StatelessWidget {
   const _SatelTableHeader(this.cells);
@@ -11257,7 +11287,18 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     });
   }
 
-  void _remove(int i) => setState(() => _local!.removeAt(i));
+  void _remove(int i) {
+    setState(() {
+      final gone = _local![i].number;
+      _local!.removeAt(i);
+      for (var j = 0; j < _local!.length; j++) {
+        final p = _local![j];
+        if (p.followPartition == gone) {
+          _local![j] = p.copyWith(visible: true, clearFollowPartition: true);
+        }
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -11313,7 +11354,11 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
                     'Elke Opslaan-knop (hier, bij Zones, of bovenin) bewaart '
                     'partities + knoppen + zones.\n'
                     'Met meerdere gebouwen: chips = waar de partitie zichtbaar '
-                    'is (geen selectie = alle gebouwen).',
+                    'is (geen selectie = alle gebouwen).\n'
+                    'Oog uit: de partitie verdwijnt uit de app, maar schakelt '
+                    'mee met de gekozen hoofdpartitie (zelfde inschakelmodus). '
+                    'Alarm en vertraging van de verborgen partitie verschijnen '
+                    'op die hoofdpartitie.',
               ),
               if (list != null)
                 TextButton.icon(
@@ -11423,18 +11468,40 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
             ),
             revision: _formEpoch,
             partition: list[i],
+            siblings: list,
             buildings: buildings,
             enabled: !_reloading && !_saving,
             onChanged: (next) {
-              setState(() => _local![i] = next);
+              final prevNum = _local![i].number;
+              setState(() {
+                _local![i] = next;
+                if (next.number != prevNum) {
+                  for (var j = 0; j < _local!.length; j++) {
+                    if (j == i) continue;
+                    final p = _local![j];
+                    if (p.followPartition == prevNum) {
+                      _local![j] = p.copyWith(followPartition: next.number);
+                    }
+                  }
+                }
+              });
               _publishDraft([
                 for (var j = 0; j < _local!.length; j++)
-                  j == i
-                      ? next
-                      : (_editorKeys[_local![j].number]
+                  if (j == i)
+                    next
+                  else
+                    () {
+                      final stored = _local![j];
+                      final snap = _editorKeys[stored.number]
                               ?.currentState
                               ?.snapshot() ??
-                          _local![j]),
+                          stored;
+                      return snap.copyWith(
+                        visible: stored.visible,
+                        followPartition: stored.followPartition,
+                        clearFollowPartition: stored.followPartition == null,
+                      );
+                    }(),
               ]);
             },
             onRemove: () {
@@ -11458,6 +11525,7 @@ class _PartitionEditorCard extends StatefulWidget {
     super.key,
     required this.revision,
     required this.partition,
+    required this.siblings,
     required this.buildings,
     required this.enabled,
     required this.onChanged,
@@ -11467,6 +11535,7 @@ class _PartitionEditorCard extends StatefulWidget {
   /// Bumps on Herladen/Uitlezen — only then controllers re-sync from model.
   final int revision;
   final SatelPartitionConfig partition;
+  final List<SatelPartitionConfig> siblings;
   /// Leeg als het huis geen multi-gebouw heeft.
   final List<Building> buildings;
   final bool enabled;
@@ -11574,6 +11643,8 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
       name: _nameCtrl.text,
       armModes: _modesFromCtrls(),
       buildingIds: _p.buildingIds,
+      visible: _p.visible,
+      followPartition: _p.visible ? null : _p.followPartition,
     );
   }
 
@@ -11582,7 +11653,11 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
     String? name,
     List<SatelArmMode>? armModes,
     List<String>? buildingIds,
+    bool? visible,
+    int? followPartition,
+    bool clearFollowPartition = false,
   }) {
+    final nextVisible = visible ?? _p.visible;
     widget.onChanged(
       SatelPartitionConfig(
         number: number ?? _p.number,
@@ -11590,8 +11665,30 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
         name: name ?? _nameCtrl.text,
         armModes: armModes ?? _modesFromCtrls(),
         buildingIds: buildingIds ?? _p.buildingIds,
+        visible: nextVisible,
+        followPartition: nextVisible || clearFollowPartition
+            ? null
+            : (followPartition ?? _p.followPartition),
       ),
     );
+  }
+
+  List<SatelPartitionConfig> get _followTargets => [
+        for (final p in widget.siblings)
+          if (p.number != _p.number && p.visible) p,
+      ];
+
+  void _toggleVisible() {
+    if (_p.visible) {
+      final targets = _followTargets;
+      if (targets.isEmpty) return;
+      final follow = targets.any((p) => p.number == _p.followPartition)
+          ? _p.followPartition
+          : targets.first.number;
+      _emit(visible: false, followPartition: follow);
+      return;
+    }
+    _emit(visible: true, clearFollowPartition: true);
   }
 
   void _toggleBuilding(String id, bool on) {
@@ -11646,6 +11743,23 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                 ),
               ),
               IconButton(
+                tooltip: tr(
+                  context,
+                  _p.visible ? 'Zichtbaar in de app' : 'Verborgen in de app',
+                ),
+                icon: Icon(
+                  _p.visible
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 18,
+                ),
+                color: _p.visible ? LuxeColors.inkSoft : LuxeColors.inkFaint,
+                onPressed: !widget.enabled ||
+                        (_p.visible && _followTargets.isEmpty)
+                    ? null
+                    : _toggleVisible,
+              ),
+              IconButton(
                 icon: const Icon(Icons.delete_outline, size: 18),
                 color: LuxeColors.inkSoft,
                 tooltip: tr(context, 'Partitie verwijderen'),
@@ -11653,6 +11767,38 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
               ),
             ],
           ),
+          if (!_p.visible) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<int>(
+              key: ValueKey(
+                'satel-follow-${_p.number}-${_p.followPartition}',
+              ),
+              initialValue: _followTargets.any((p) => p.number == _p.followPartition)
+                  ? _p.followPartition
+                  : null,
+              isExpanded: true,
+              decoration: _satelCellDeco().copyWith(
+                labelText: tr(context, 'Koppel aan partitie'),
+              ),
+              items: [
+                for (final p in _followTargets)
+                  DropdownMenuItem(
+                    value: p.number,
+                    child: Text(
+                      '${p.number} · ${p.name}',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
+                  ),
+              ],
+              onChanged: !widget.enabled
+                  ? null
+                  : (v) {
+                      if (v == null) return;
+                      _emit(followPartition: v);
+                    },
+            ),
+          ],
           if (widget.buildings.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -11840,6 +11986,10 @@ class _QuietExitIcon extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _SatelZonesCard extends ConsumerStatefulWidget {
+  const _SatelZonesCard({this.house});
+
+  final Map<String, dynamic>? house;
+
   @override
   ConsumerState<_SatelZonesCard> createState() => _SatelZonesCardState();
 }
@@ -11937,6 +12087,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
 
   /// Flatten all rooms across floors into (id, label) options for the dropdown.
   List<({String id, String label})> _roomOptions(HouseConfig? cfg) {
+    final fromHouse = satelRoomOptionsFromHouse(widget.house);
+    if (fromHouse.isNotEmpty) return fromHouse;
     if (cfg == null) return const [];
     final out = <({String id, String label})>[];
     for (final f in cfg.floors) {
@@ -11996,6 +12148,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
                     'Kamer koppel je zelf; kies Meldingen voor brand, water, '
                     'sabotage e.d. (zichtbaar onder Systeem → Meldingen). '
+                    'Het oog bepaalt of de zone in de app zichtbaar is. '
                     'Opnieuw uitlezen + Opslaan ruimt extra slots op. '
                     'Opslaan bewaart ook partities/knoppen.',
               ),
@@ -12022,13 +12175,14 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
             (label: 'Type', flex: 2, width: null),
             (label: 'Kamer', flex: 2, width: null),
             (label: '', flex: 0, width: 40.0),
+            (label: '', flex: 0, width: 40.0),
           ]),
           ...List.generate(list.length, (i) {
             final z = list[i];
             final String? roomValue;
             if (satelZoneIsMeldingTarget(z.roomId, z.roomName)) {
               roomValue = kSatelMeldingenRoomId;
-            } else if (z.roomId != null && knownRoomIds.contains(z.roomId)) {
+            } else if (z.roomId != null && z.roomId!.isNotEmpty) {
               roomValue = z.roomId;
             } else {
               roomValue = null;
@@ -12048,7 +12202,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                         final n = int.tryParse(v);
                         if (n != null && n >= 1 && n <= 128) {
                           setState(() =>
-                              _local![i] = z.copyWith(zoneNumber: n));
+                              _local![i] = _local![i].copyWith(zoneNumber: n));
+                          _publishDraft();
                         }
                       },
                     ),
@@ -12060,7 +12215,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                       initialValue: z.name,
                       decoration: _satelCellDeco(),
                       onChanged: (v) {
-                        setState(() => _local![i] = z.copyWith(name: v));
+                        setState(() =>
+                            _local![i] = _local![i].copyWith(name: v));
                         _publishDraft();
                       },
                     ),
@@ -12084,8 +12240,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                       ],
                       onChanged: (v) {
                         if (v != null) {
-                          setState(() =>
-                              _local![i] = z.copyWith(deviceType: v));
+                          setState(() => _local![i] =
+                              _local![i].copyWith(deviceType: v));
                           _publishDraft();
                         }
                       },
@@ -12115,24 +12271,66 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                             child: Text(r.label,
                                 overflow: TextOverflow.ellipsis),
                           ),
+                        if (roomValue != null &&
+                            roomValue != kSatelMeldingenRoomId &&
+                            !knownRoomIds.contains(roomValue))
+                          DropdownMenuItem<String?>(
+                            value: roomValue,
+                            child: Text(
+                              z.roomName.trim().isEmpty
+                                  ? roomValue
+                                  : z.roomName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                       onChanged: (v) {
                         setState(() {
+                          final cur = _local![i];
                           if (v == null) {
-                            _local![i] = z.copyWith(clearRoom: true);
+                            _local![i] = cur.copyWith(clearRoom: true);
                           } else if (v == kSatelMeldingenRoomId) {
-                            _local![i] = z.copyWith(
+                            _local![i] = cur.copyWith(
                               roomId: kSatelMeldingenRoomId,
                               roomName: kSatelMeldingenRoomName,
                             );
                           } else {
-                            final label =
-                                rooms.firstWhere((r) => r.id == v).label;
+                            final hit = rooms.where((r) => r.id == v);
+                            final label = hit.isEmpty
+                                ? (cur.roomName.trim().isEmpty
+                                    ? v
+                                    : cur.roomName)
+                                : hit.first.label;
                             final name = label.split(' · ').first;
                             _local![i] =
-                                z.copyWith(roomId: v, roomName: name);
+                                cur.copyWith(roomId: v, roomName: name);
                           }
                         });
+                        _publishDraft();
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: IconButton(
+                      tooltip: tr(
+                        context,
+                        z.visible
+                            ? 'Zichtbaar in de app'
+                            : 'Verborgen in de app',
+                      ),
+                      icon: Icon(
+                        z.visible
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 18,
+                      ),
+                      color: z.visible
+                          ? LuxeColors.inkSoft
+                          : LuxeColors.inkFaint,
+                      onPressed: () {
+                        setState(() => _local![i] =
+                            _local![i].copyWith(visible: !z.visible));
                         _publishDraft();
                       },
                     ),
@@ -12192,6 +12390,10 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
 // ---------------------------------------------------------------------------
 
 class _SatelOutputsCard extends ConsumerStatefulWidget {
+  const _SatelOutputsCard({this.house});
+
+  final Map<String, dynamic>? house;
+
   @override
   ConsumerState<_SatelOutputsCard> createState() => _SatelOutputsCardState();
 }
@@ -12292,6 +12494,8 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
   }
 
   List<({String id, String label})> _roomOptions(HouseConfig? cfg) {
+    final fromHouse = satelRoomOptionsFromHouse(widget.house);
+    if (fromHouse.isNotEmpty) return fromHouse;
     if (cfg == null) return const [];
     final out = <({String id, String label})>[];
     for (final f in cfg.floors) {
@@ -12388,7 +12592,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
           ...List.generate(list.length, (i) {
             final o = list[i];
             final String? roomValue;
-            if (o.roomId != null && knownRoomIds.contains(o.roomId)) {
+            if (o.roomId != null && o.roomId!.isNotEmpty) {
               roomValue = o.roomId;
             } else {
               roomValue = null;
@@ -12445,17 +12649,33 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
                             child: Text(r.label,
                                 overflow: TextOverflow.ellipsis),
                           ),
+                        if (roomValue != null &&
+                            !knownRoomIds.contains(roomValue))
+                          DropdownMenuItem<String?>(
+                            value: roomValue,
+                            child: Text(
+                              o.roomName.trim().isEmpty
+                                  ? roomValue
+                                  : o.roomName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                       onChanged: (v) {
                         setState(() {
+                          final cur = _local![i];
                           if (v == null) {
-                            _local![i] = o.copyWith(clearRoom: true);
+                            _local![i] = cur.copyWith(clearRoom: true);
                           } else {
-                            final label =
-                                rooms.firstWhere((r) => r.id == v).label;
+                            final hit = rooms.where((r) => r.id == v);
+                            final label = hit.isEmpty
+                                ? (cur.roomName.trim().isEmpty
+                                    ? v
+                                    : cur.roomName)
+                                : hit.first.label;
                             final name = label.split(' · ').first;
                             _local![i] =
-                                o.copyWith(roomId: v, roomName: name);
+                                cur.copyWith(roomId: v, roomName: name);
                           }
                         });
                         _publishDraft();

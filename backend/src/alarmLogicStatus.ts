@@ -5,13 +5,14 @@
 import { getConfig } from "./config";
 import { knxAlarmStatus, onKnxAlarm, type KnxAlarmMode } from "./knxAlarm";
 import { logger } from "./logger";
-import type { LogicAlarmState } from "./types";
+import type { LogicAlarmState, LogicTrigger } from "./types";
 
 const SATEL_URL = (process.env.SATEL_URL ?? "http://127.0.0.1:8001").replace(
   /\/+$/,
   ""
 );
-const POLL_MS = 2_000;
+/** Faster than the old 2 s poll so short Satel entry/exit windows are not skipped. */
+const POLL_MS = 400;
 
 export type AlarmSource = "satel" | "knxAlarm" | "any";
 
@@ -30,6 +31,7 @@ type Listener = (prev: AlarmSnapshot, next: AlarmSnapshot) => void;
 
 let started = false;
 let pollTimer: NodeJS.Timeout | null = null;
+let pollInFlight = false;
 let unsubKnx: (() => void) | null = null;
 const listeners = new Set<Listener>();
 
@@ -142,6 +144,68 @@ function satelEnabled(): boolean {
   return getConfig().satel?.enabled === true;
 }
 
+/** Satel-only overall — negeert KNX, anders blijft “armed” hangen na Satel-uit. */
+export function satelOverall(
+  parts: Map<number, LogicAlarmState>
+): LogicAlarmState | "unknown" {
+  if (parts.size === 0) return "unknown";
+  for (const st of parts.values()) if (st === "alarm") return "alarm";
+  for (const st of parts.values()) if (st === "entry") return "entry";
+  for (const st of parts.values()) if (st === "exit") return "exit";
+  for (const st of parts.values()) if (st === "armed") return "armed";
+  return "disarmed";
+}
+
+/** Rising edge into the requested alarm state. Exported for unit tests. */
+export function alarmEdge(
+  tr: Extract<LogicTrigger, { kind: "alarm" }>,
+  prev: AlarmSnapshot,
+  next: AlarmSnapshot,
+  satelOn = satelEnabled()
+): boolean {
+  const source = tr.source ?? "any";
+
+  if (source === "knxAlarm") {
+    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
+  }
+
+  // Geen Satel-partities (uit of nog geen poll) → KNX voor source any.
+  if (source === "any" && (!satelOn || next.satelPartitions.size === 0)) {
+    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
+  }
+
+  if (tr.partition != null) {
+    const p = prev.satelPartitions.get(tr.partition);
+    const n = next.satelPartitions.get(tr.partition);
+    return n === tr.state && p !== tr.state;
+  }
+
+  // Satel huisstatus (zonder KNX-merge) — betrouwbaar voor aan/uit.
+  if (satelOn && next.satelPartitions.size > 0) {
+    const prevO = satelOverall(prev.satelPartitions);
+    const nextO = satelOverall(next.satelPartitions);
+    if (
+      prevO !== "unknown" &&
+      nextO !== "unknown" &&
+      nextO === tr.state &&
+      prevO !== tr.state
+    ) {
+      return true;
+    }
+  }
+
+  // Één partitie die de doelstatus nieuw bereikt.
+  for (const [num, st] of next.satelPartitions) {
+    if (st !== tr.state) continue;
+    if (prev.satelPartitions.get(num) !== tr.state) return true;
+  }
+
+  if (source === "any") {
+    return prev.knxAlarm !== tr.state && next.knxAlarm === tr.state;
+  }
+  return false;
+}
+
 function refreshKnx(): void {
   try {
     const s = knxAlarmStatus();
@@ -182,6 +246,16 @@ function refreshKnx(): void {
 }
 
 async function pollSatel(): Promise<void> {
+  if (pollInFlight) return;
+  pollInFlight = true;
+  try {
+    await pollSatelOnce();
+  } finally {
+    pollInFlight = false;
+  }
+}
+
+async function pollSatelOnce(): Promise<void> {
   if (!satelEnabled()) {
     const prev = cloneSnap(current);
     if (current.satelPartitions.size > 0 || current.satelArmModes.size > 0) {
@@ -205,6 +279,7 @@ async function pollSatel(): Promise<void> {
         number?: number;
         state?: string;
         armed_mode?: number | null;
+        exit_final?: boolean;
       }>;
     };
     const map = new Map<number, LogicAlarmState>();
@@ -212,7 +287,15 @@ async function pollSatel(): Promise<void> {
     for (const p of body.partitions ?? []) {
       const n = p.number;
       if (n == null) continue;
-      const st = mapSatelState(p.state);
+      let st = mapSatelState(p.state);
+      // Last 10 s of exit: some panels only set exit_final while state lags.
+      if (
+        p.exit_final === true &&
+        st !== "alarm" &&
+        st !== "entry"
+      ) {
+        st = "exit";
+      }
       map.set(n, st);
       if (
         (st === "armed" || st === "alarm" || st === "exit") &&

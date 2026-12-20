@@ -67,6 +67,13 @@ async function seedPartitionsFromHouse(): Promise<void> {
           name: p.name,
           ...(Array.isArray(p.arm_modes) && p.arm_modes.length > 0
             ? { arm_modes: p.arm_modes }
+            : {}),
+          ...(Array.isArray(p.building_ids) && p.building_ids.length > 0
+            ? { building_ids: p.building_ids }
+            : {}),
+          ...(p.visible === false ? { visible: false } : {}),
+          ...(typeof p.follow_partition === "number"
+            ? { follow_partition: p.follow_partition }
             : {})
         }))
       }),

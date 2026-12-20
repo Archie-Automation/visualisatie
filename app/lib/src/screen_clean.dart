@@ -46,9 +46,17 @@ final screenCleanProvider = NotifierProvider<ScreenCleanController, int?>(
 
 /// Volledig scherm boven de app (incl. demo/web) tot [screenCleanProvider] leeg is.
 class ScreenCleanLayer extends ConsumerWidget {
-  const ScreenCleanLayer({super.key, required this.child});
+  const ScreenCleanLayer({
+    super.key,
+    required this.child,
+    this.backButtonDispatcher,
+  });
 
   final Widget child;
+
+  /// [MaterialApp.builder] zit naast de [Router], niet eronder. De dispatcher
+  /// komt daarom van [GoRouter], niet uit [Router.of].
+  final BackButtonDispatcher? backButtonDispatcher;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,7 +69,12 @@ class ScreenCleanLayer extends ConsumerWidget {
       children: [
         child,
         const ModalBarrier(dismissible: false, color: Color(0xFF000000)),
-        Positioned.fill(child: ScreenCleanView(seconds: seconds)),
+        Positioned.fill(
+          child: ScreenCleanView(
+            seconds: seconds,
+            backButtonDispatcher: backButtonDispatcher,
+          ),
+        ),
       ],
     );
   }
@@ -74,9 +87,14 @@ void openScreenClean(BuildContext context, WidgetRef ref) {
 }
 
 class ScreenCleanView extends StatefulWidget {
-  const ScreenCleanView({super.key, required this.seconds});
+  const ScreenCleanView({
+    super.key,
+    required this.seconds,
+    this.backButtonDispatcher,
+  });
 
   final int seconds;
+  final BackButtonDispatcher? backButtonDispatcher;
 
   @override
   State<ScreenCleanView> createState() => _ScreenCleanViewState();
@@ -85,6 +103,7 @@ class ScreenCleanView extends StatefulWidget {
 class _ScreenCleanViewState extends State<ScreenCleanView>
     with SingleTickerProviderStateMixin {
   late final AnimationController _bubbles;
+  ChildBackButtonDispatcher? _backChild;
 
   @override
   void initState() {
@@ -96,7 +115,44 @@ class _ScreenCleanViewState extends State<ScreenCleanView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bindBackButton();
+  }
+
+  @override
+  void didUpdateWidget(covariant ScreenCleanView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.backButtonDispatcher != widget.backButtonDispatcher) {
+      _unbindBackButton(oldWidget.backButtonDispatcher);
+      _bindBackButton();
+    }
+  }
+
+  /// Blokkeert de Android-terugknop zolang het schoonmaakscherm open is.
+  /// [BackButtonListener] en [PopScope] horen hier niet: de overlay hangt
+  /// buiten de [Router] en buiten een [ModalRoute].
+  void _bindBackButton() {
+    final root = widget.backButtonDispatcher;
+    if (root == null || _backChild != null) return;
+    _backChild = root.createChildBackButtonDispatcher()
+      ..addCallback(_blockBack)
+      ..takePriority();
+  }
+
+  Future<bool> _blockBack() async => true;
+
+  void _unbindBackButton(BackButtonDispatcher? root) {
+    final child = _backChild;
+    if (child == null) return;
+    child.removeCallback(_blockBack);
+    root?.forget(child);
+    _backChild = null;
+  }
+
+  @override
   void dispose() {
+    _unbindBackButton(widget.backButtonDispatcher);
     _bubbles.dispose();
     super.dispose();
   }
@@ -107,67 +163,61 @@ class _ScreenCleanViewState extends State<ScreenCleanView>
     final fontSize = (side * 0.42).clamp(180.0, 420.0);
     // Zelfde messing als de systeemicoontjes in het donkere thema.
     final accent = LuxePalette.dark.brass;
-    return PopScope(
-      canPop: false,
-      child: BackButtonListener(
-        onBackButtonPressed: () async => true,
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) {},
-          onPointerMove: (_) {},
-          onPointerUp: (_) {},
-          child: AbsorbPointer(
-            child: ColoredBox(
-              color: const Color(0xFF000000),
-              child: SizedBox.expand(
-                child: MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    textScaler: TextScaler.noScaling,
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (_) {},
+      onPointerMove: (_) {},
+      onPointerUp: (_) {},
+      child: AbsorbPointer(
+        child: ColoredBox(
+          color: const Color(0xFF000000),
+          child: SizedBox.expand(
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.noScaling,
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedBuilder(
+                    animation: _bubbles,
+                    builder: (context, _) => CustomPaint(
+                      painter: _SoapBubblesPainter(
+                        t: _bubbles.value,
+                        color: accent,
+                      ),
+                    ),
                   ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      AnimatedBuilder(
-                        animation: _bubbles,
-                        builder: (context, _) => CustomPaint(
-                          painter: _SoapBubblesPainter(
-                            t: _bubbles.value,
+                  Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${widget.seconds}',
+                          style: TextStyle(
                             color: accent,
+                            fontSize: fontSize,
+                            fontWeight: FontWeight.w600,
+                            height: 1,
+                            decoration: TextDecoration.none,
                           ),
                         ),
-                      ),
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${widget.seconds}',
-                              style: TextStyle(
-                                color: accent,
-                                fontSize: fontSize,
-                                fontWeight: FontWeight.w600,
-                                height: 1,
-                                decoration: TextDecoration.none,
-                              ),
-                            ),
-                            const SizedBox(height: 28),
-                            Text(
-                              tr(context, 'Scherm schoonmaken'),
-                              style: TextStyle(
-                                color: accent,
-                                fontSize: 28,
-                                fontWeight: FontWeight.w500,
-                                height: 1.2,
-                                decoration: TextDecoration.none,
-                                decorationThickness: 0,
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: 28),
+                        Text(
+                          tr(context, 'Scherm schoonmaken'),
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w500,
+                            height: 1.2,
+                            decoration: TextDecoration.none,
+                            decorationThickness: 0,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),

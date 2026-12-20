@@ -1393,7 +1393,7 @@ class _RgbwWwSceneControlsState extends State<_RgbwWwSceneControls> {
           }
         } else if (tw == 'cct_percent') {
           final bright = ch('bright');
-          _val = (bright > 100 ? bright / 255.0 : bright / 100.0).clamp(0.0, 1.0);
+          _val = (bright / 255.0).clamp(0.0, 1.0);
           _warmCool = (ch('cct') / 100.0).clamp(0.0, 1.0);
         } else {
           final bright = ch('bright');

@@ -11,4 +11,5 @@ test("mapSatelState: Disarmed is not Armed (substring trap)", () => {
   assert.equal(mapSatelState("Entry_Delay"), "entry");
   assert.equal(mapSatelState("Alarm"), "alarm");
   assert.equal(mapSatelState("Fire_Alarm"), "alarm");
+  assert.equal(mapSatelState("exit"), "exit");
 });

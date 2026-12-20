@@ -1,6 +1,6 @@
 import { logger } from "./logger";
 import { dispatch } from "./commands";
-import { getConfig } from "./config";
+import { getConfig, walkDevices } from "./config";
 import {
   findClimateBySetpointGa,
   roundTenth,
@@ -43,15 +43,26 @@ export async function runScene(
     );
     return;
   }
-  for (const action of scene.actions) {
+  const house = cfg ?? getConfig();
+  const actions = sceneActionsForBus(scene.actions, house);
+  // Kleine scenes: alleen wachten op de KNX-ACK. Extra pauze pas bij een
+  // lange burst, of na een mislukte write.
+  const crowded = actions.length >= 20;
+  for (const action of actions) {
     if (action.delayMs && action.delayMs > 0) {
       await delay(action.delayMs);
     }
-    try {
-      await writeSceneAction(action, bus, cfg ?? getConfig());
-    } catch (err) {
-      logger.warn({ err, action }, "scene action failed");
+    let sent = false;
+    for (let attempt = 0; attempt < 2 && !sent; attempt++) {
+      try {
+        await writeSceneAction(action, bus, house);
+        sent = true;
+      } catch (err) {
+        logger.warn({ err, action, attempt }, "scene action failed");
+        if (attempt == 0) await delay(50);
+      }
     }
+    if (crowded) await delay(15);
   }
   for (const action of scene.mediaActions ?? []) {
     if (action.delayMs && action.delayMs > 0) {
@@ -63,6 +74,61 @@ export async function runScene(
       logger.warn({ err, action }, "scene media action failed");
     }
   }
+}
+
+/**
+ * Dimmervalue is genoeg om een dimmer of TW-lamp te zetten. Oude scenes
+ * sturen nog eerst het schakelbit; dat bit laten we weg als dezelfde scene
+ * ook de helderheid schrijft.
+ */
+export function sceneActionsForBus(
+  actions: SceneAction[],
+  cfg: HouseConfig
+): SceneAction[] {
+  const levelGas = new Set<string>();
+  const skipSwitch = new Set<string>();
+  for (const a of actions) {
+    if (
+      a.role === "dim_value" ||
+      a.role === "percent" ||
+      a.role === "byte" ||
+      a.role === "raw_bytes" ||
+      a.role === "rgb232"
+    ) {
+      levelGas.add(a.ga);
+    }
+  }
+  walkDevices(cfg, (d) => {
+    const ga = (d as { ga?: Record<string, string | undefined> }).ga ?? {};
+    const sw = ga.switch || ga.on;
+    if (!sw) return;
+    if (d.type === "light_dimmer") {
+      if (ga.dim_value && levelGas.has(ga.dim_value)) skipSwitch.add(sw);
+      return;
+    }
+    if (d.type !== "rgbw_ww") return;
+    const levels = [
+      ga.bright,
+      ga.dim_value,
+      ga.ww,
+      ga.cw,
+      ga.w,
+      ga.r,
+      ga.g,
+      ga.b,
+      ga.rgb232,
+      ga.composite
+    ];
+    if (levels.some((g) => g && levelGas.has(g))) skipSwitch.add(sw);
+  });
+  if (skipSwitch.size === 0) return actions;
+  return actions.filter(
+    (a) =>
+      !(
+        skipSwitch.has(a.ga) &&
+        (a.role === "switch" || a.role === "bit")
+      )
+  );
 }
 
 async function writeSceneMediaAction(
