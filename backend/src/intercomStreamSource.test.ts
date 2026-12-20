@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { IntercomDevice } from "./types";
-import { intercomGo2rtcSources, intercomPublicAspect } from "./cameras";
+import {
+  intercomGo2rtcSources,
+  intercomPublicAspect,
+  publicIntercom
+} from "./cameras";
 
 function ic(intercom: IntercomDevice["intercom"]): IntercomDevice {
   return {
@@ -63,6 +67,24 @@ describe("intercomPublicAspect", () => {
     assert.equal(
       intercomPublicAspect(ic({ rtsp: "rtsp://x", kind: "twoN" })),
       "4:3"
+    );
+  });
+});
+
+describe("publicIntercom", () => {
+  it("zet HLS op de host van het verzoek, niet op een LAN-basis", () => {
+    const pub = publicIntercom(
+      ic({ rtsp: "rtsp://x", kind: "doorbird" }),
+      "http://127.0.0.1:1984",
+      "https://huis.archie-cloud.com"
+    );
+    assert.equal(
+      pub.hls,
+      "https://huis.archie-cloud.com/api/intercoms/dev-ic/hls.m3u8"
+    );
+    assert.equal(
+      pub.snapshot,
+      "https://huis.archie-cloud.com/api/intercoms/dev-ic/snapshot"
     );
   });
 });

@@ -2218,7 +2218,9 @@ export function buildRouter(
 
   r.get("/cameras", requireAuth, (req: AuthedRequest, res) => {
     const cfg = getConfig();
-    const base = clientApiBase(req);
+    // Playlist en snapshot volgen de host van dit verzoek. PUBLIC_API_BASE is
+    // het LAN-adres; een telefoon op het cloudadres kan die URL niet laden.
+    const base = hlsClientBase(req);
     const media = mediaBase();
     const cams = collectCameras(cfg)
       .filter((c) => mayUseOverviewCamera(req, c))
@@ -2232,7 +2234,7 @@ export function buildRouter(
   r.get("/cameras/:id", requireAuth, (req: AuthedRequest, res) => {
     const cam = overviewCameraForReq(req);
     if (!cam) return res.status(404).json({ error: "unknown camera" });
-    res.json(publicOverviewCamera(cam, mediaBase(), clientApiBase(req)));
+    res.json(publicOverviewCamera(cam, mediaBase(), hlsClientBase(req)));
   });
 
   r.get("/cameras/:id/snapshot", requireAuth, (req, res) =>
@@ -2334,7 +2336,7 @@ export function buildRouter(
     const list = collectIntercoms(getConfig()).filter((i) =>
       canViewIntercom(req, i.id)
     );
-    const base = clientApiBase(req);
+    const base = hlsClientBase(req);
     res.json({
       intercoms: list.map((c) => {
         const pub = publicIntercom(c, mediaBase(), base);
@@ -2351,7 +2353,7 @@ export function buildRouter(
       return res.status(403).json({ error: "not allowed" });
     const ic = collectIntercoms(getConfig()).find((i) => i.id === req.params.id);
     if (!ic) return res.status(404).json({ error: "unknown intercom" });
-    const pub = publicIntercom(ic, mediaBase(), clientApiBase(req));
+    const pub = publicIntercom(ic, mediaBase(), hlsClientBase(req));
     res.json({
       ...pub,
       canRelease: pub.canRelease && canReleaseIntercom(req, ic.id)

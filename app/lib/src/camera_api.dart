@@ -171,15 +171,21 @@ class IntercomInfo {
     return w / h;
   }
 
-  factory IntercomInfo.fromJson(Map<String, dynamic> j) => IntercomInfo(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        aspect: (j['aspect'] as String?) ?? '4:3',
-        hlsUrl: (j['hls'] as String?) ?? '',
-        webrtcUrl: (j['webrtc'] as String?) ?? '',
-        snapshotUrl: (j['snapshot'] as String?) ?? '',
-        canRelease: (j['canRelease'] as bool?) ?? false,
-      );
+  factory IntercomInfo.fromJson(Map<String, dynamic> j) {
+    final id = j['id'] as String;
+    // De server zet in `hls` het LAN-adres uit PUBLIC_API_BASE. De speler moet
+    // de host van deze sessie gebruiken: op het cloudadres is het LAN-adres
+    // onbereikbaar, en de HLS-cookie hoort bij de pagina die openstaat.
+    return IntercomInfo(
+      id: id,
+      name: j['name'] as String,
+      aspect: (j['aspect'] as String?) ?? '4:3',
+      hlsUrl: '$apiBase/api/intercoms/$id/hls.m3u8',
+      webrtcUrl: (j['webrtc'] as String?) ?? '',
+      snapshotUrl: '$apiBase/api/intercoms/$id/snapshot',
+      canRelease: (j['canRelease'] as bool?) ?? false,
+    );
+  }
 }
 
 final intercomInfoProvider =

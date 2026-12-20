@@ -519,9 +519,8 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                                 id: i.id,
                                 name: i.name,
                                 aspect: i.aspect,
-                                hlsUrl: i.hlsUrl.isNotEmpty
-                                    ? i.hlsUrl
-                                    : '$apiBase/api/intercoms/${i.id}/hls.m3u8',
+                                hlsUrl:
+                                    '$apiBase/api/intercoms/${i.id}/hls.m3u8',
                                 webrtcUrl: i.webrtcUrl.isNotEmpty
                                     ? i.webrtcUrl
                                     : 'app',
@@ -532,9 +531,8 @@ class _IntercomScreenState extends ConsumerState<IntercomScreen> {
                               expand: true,
                               snapshotKind: SnapshotKind.intercom,
                               signallingPath: 'intercoms/${i.id}',
-                              hlsUrlOverride: i.hlsUrl.isNotEmpty
-                                  ? i.hlsUrl
-                                  : '$apiBase/api/intercoms/${i.id}/hls.m3u8',
+                              hlsUrlOverride:
+                                  '$apiBase/api/intercoms/${i.id}/hls.m3u8',
                             )
                           else
                             IntercomPlayer(
