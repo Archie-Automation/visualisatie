@@ -2007,7 +2007,7 @@ class _Systemen extends ConsumerWidget {
     // Bouw lijst van zichtbare systemen (alleen als er devices zijn).
     final chips = <_SystemChipData>[];
 
-    // Favorieten chip â€” alleen als er favoriete devices of shortcuts zijn.
+    // Favorieten blijft een systeemtegel, ook als er nog niets gekozen is.
     final seenFavIds = <String>{};
     final favDevices = <Device>[];
     for (final d in [...allDevices, ...allCameras, ...cfg.intercoms]) {
@@ -2038,15 +2038,15 @@ class _Systemen extends ConsumerWidget {
       }
       validShortcuts.add(s);
     }
-    if (favDevices.isNotEmpty || validShortcuts.isNotEmpty) {
-      chips.add(_SystemChipData(
-        name: 'Favorieten',
-        icon: Icons.star_rounded,
-        accent: LuxeColors.brass,
-        devices: favDevices,
-        shortcuts: validShortcuts,
-      ));
-    }
+    // Altijd tonen, ook leeg, zodat apparaten hier gekozen kunnen worden.
+    // Verbergen kan in Systemen beheren, net als bij de andere tegels.
+    chips.add(_SystemChipData(
+      name: 'Favorieten',
+      icon: Icons.star_rounded,
+      accent: LuxeColors.brass,
+      devices: favDevices,
+      shortcuts: validShortcuts,
+    ));
 
     // Overige systemen (vaste tegels + extra tegels uit de configuratie).
     final satelEnabledEarly = ref.watch(satelEnabledProvider).value ?? false;
