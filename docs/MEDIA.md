@@ -13,6 +13,12 @@ aansturen als gewone "devices" in `house.json`. Ze krijgen dezelfde
   HEOS Favorites als die lokaal leesbaar zijn)
 - Groeperen binnen hetzelfde merk
 - Online-status per speler
+- HEOS/Denon-activiteiten: Quick Selects (of ingangen als de receiver
+  geen Quick Selects teruggeeft) starten vanuit de speler. Dezelfde
+  status komt terug als de Denon- of tv-afstandsbediening de activiteit
+  start. Logica kan daarop een scène, KNX-apparaat of zone-ontkoppeling zetten.
+  De eerste meting na een serverstart vuurt niet. Network Control moet
+  aan staan voor de Quick Select-status (telnet poort 23).
 
 Live updates via WebSocket: zodra de backend merkt dat het nummer
 verandert of iemand via de native app pauzeert, zie je dat direct

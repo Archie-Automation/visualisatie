@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../tr.dart';
 import 'package:flutter/services.dart';
 
+import '../media_api.dart';
 import '../models.dart';
 import '../scene_entry.dart';
 import '../theme.dart';
@@ -1098,6 +1100,12 @@ class _HouseLogicEditorSheetState extends State<_HouseLogicEditorSheet> {
             onChanged: (v) => setState(() => trigger['action'] = v),
           ),
         ],
+        if (kind == 'heos')
+          _HeosTriggerFields(
+            house: widget.house,
+            trigger: trigger,
+            onChanged: () => setState(_syncPrimaryTrigger),
+          ),
         if (kind == 'time') ...[
           _StrField(
             label: 'Tijd (HH:MM)',
@@ -1912,15 +1920,23 @@ class _StepCard extends StatelessWidget {
             const SizedBox(height: 8),
             _SelectField(
               label: 'Actie',
-              value: '${step['action'] ?? 'pause'}',
+              value: step['mediaKind'] == 'ungroup'
+                  ? 'ungroup'
+                  : '${step['action'] ?? 'pause'}',
               options: const {
                 'play': 'Play',
                 'pause': 'Pauze',
                 'stop': 'Stop',
+                'ungroup': 'Zones ontkoppelen',
               },
               onChanged: (v) {
-                step['mediaKind'] = 'transport';
-                step['action'] = v;
+                if (v == 'ungroup') {
+                  step['mediaKind'] = 'ungroup';
+                  step.remove('action');
+                } else {
+                  step['mediaKind'] = 'transport';
+                  step['action'] = v;
+                }
                 onChanged();
               },
             ),
@@ -2191,6 +2207,12 @@ const _triggerKinds = [
     icon: Icons.speaker_outlined,
   ),
   _TriggerKindOpt(
+    id: 'heos',
+    title: 'Denon-activiteit',
+    subtitle: 'Tv kijken, film kijken, ook via de afstandsbediening',
+    icon: Icons.tv_outlined,
+  ),
+  _TriggerKindOpt(
     id: 'time',
     title: 'Kloktijd',
     subtitle: 'Elke dag of op gekozen weekdagen',
@@ -2243,6 +2265,8 @@ Map<String, dynamic> _defaultTrigger(String kind) {
       return {'kind': 'intercom', 'event': 'ring'};
     case 'media':
       return {'kind': 'media', 'action': 'play'};
+    case 'heos':
+      return {'kind': 'heos', 'deviceId': '', 'activity': 'quick:1'};
     case 'time':
       return {
         'kind': 'time',
@@ -2387,6 +2411,128 @@ List<({String id, String name})> _sceneChoices(Map<String, dynamic> house) {
   return out;
 }
 
+List<({String id, String name})> _heosChoices(Map<String, dynamic> house) {
+  return [
+    for (final m in _mediaChoices(house))
+      if (_deviceType(house, m.id) == 'media_heos') m,
+  ];
+}
+
+String _deviceType(Map<String, dynamic> house, String id) {
+  String? found;
+  void consider(Object? raw) {
+    if (found != null || raw is! List) return;
+    for (final e in raw) {
+      if (e is! Map) continue;
+      if ('${e['id'] ?? ''}' == id) {
+        found = '${e['type'] ?? ''}';
+        return;
+      }
+    }
+  }
+
+  consider(house['devices']);
+  final floors = house['floors'];
+  if (floors is List) {
+    for (final f in floors) {
+      if (f is! Map) continue;
+      final rooms = f['rooms'];
+      if (rooms is! List) continue;
+      for (final r in rooms) {
+        if (r is! Map) continue;
+        consider(r['devices']);
+      }
+    }
+  }
+  return found ?? '';
+}
+
+class _HeosTriggerFields extends ConsumerWidget {
+  const _HeosTriggerFields({
+    required this.house,
+    required this.trigger,
+    required this.onChanged,
+  });
+
+  final Map<String, dynamic> house;
+  final Map<String, dynamic> trigger;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final players = _heosChoices(house);
+    if (players.isEmpty) {
+      return Text(
+        'Geen HEOS-speler gevonden. Voeg eerst de Denon toe.',
+        style: Theme.of(context).textTheme.bodySmall,
+      );
+    }
+    final rawId = '${trigger['deviceId'] ?? ''}'.trim();
+    final deviceId =
+        players.any((p) => p.id == rawId) ? rawId : players.first.id;
+    if (rawId != deviceId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if ('${trigger['deviceId'] ?? ''}' == deviceId) return;
+        trigger['deviceId'] = deviceId;
+        onChanged();
+      });
+    }
+    final live = ref.watch(mediaStateProvider)[deviceId];
+    final activities = live?.activities ?? const <MediaActivity>[];
+    final options = <String, String>{
+      for (final a in activities) a.id: a.name,
+      for (final p in live?.presets ?? const <MediaPreset>[])
+        if (p.id.startsWith('input:')) p.id: p.name,
+    };
+    if (options.isEmpty) {
+      options.addAll({
+        for (var i = 1; i <= 6; i++) 'quick:$i': 'Quick Select $i',
+        'input:inputs/tvaudio': 'TV Audio',
+        'input:inputs/bluray': 'Blu-ray',
+        'input:inputs/hdmi_arc_1': 'HDMI ARC',
+      });
+    }
+    final rawActivity = '${trigger['activity'] ?? ''}'.trim();
+    final activity =
+        options.containsKey(rawActivity) ? rawActivity : options.keys.first;
+    if (rawActivity != activity) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if ('${trigger['activity'] ?? ''}' == activity) return;
+        trigger['activity'] = activity;
+        onChanged();
+      });
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SelectField(
+          label: 'Denon',
+          value: deviceId,
+          options: {for (final p in players) p.id: p.name},
+          onChanged: (v) {
+            trigger['deviceId'] = v;
+            onChanged();
+          },
+        ),
+        _SelectField(
+          label: 'Activiteit',
+          value: activity,
+          options: options,
+          onChanged: (v) {
+            trigger['activity'] = v;
+            onChanged();
+          },
+        ),
+        Text(
+          'Start in de app, op de Denon of via de tv-afstandsbediening. '
+          'De acties volgen zodra de Denon deze activiteit meldt.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
 List<({String id, String name})> _mediaChoices(Map<String, dynamic> house) {
   final out = <({String id, String name})>[];
   void consider(Object? raw) {
@@ -2522,6 +2668,15 @@ String _describeTrigger(Map<String, dynamic> t, Map<String, dynamic> house) {
           .cast<String?>()
           .firstWhere((_) => true, orElse: () => id);
       return 'Als $name een $act-commando krijgt';
+    case 'heos':
+      final id = '${t['deviceId'] ?? ''}'.trim();
+      final activity = '${t['activity'] ?? ''}'.trim();
+      final name = _mediaChoices(house)
+          .where((e) => e.id == id)
+          .map((e) => e.name)
+          .cast<String?>()
+          .firstWhere((_) => true, orElse: () => id);
+      return 'Als $name $activity start';
     case 'time':
       return 'Elke dag om ${t['time'] ?? '??:??'}';
     case 'astro':
@@ -2611,7 +2766,10 @@ String _describeSteps(
           .map((e) => e.name)
           .cast<String?>()
           .firstWhere((_) => true, orElse: () => id);
-      parts.add('$delay${s['action'] ?? 'play'} $name');
+      final action = s['mediaKind'] == 'ungroup'
+          ? 'ontkoppel'
+          : '${s['action'] ?? 'play'}';
+      parts.add('$delay$action $name');
     } else if (kind == 'schedule') {
       final id = '${s['scheduleId'] ?? ''}';
       final name = _scheduleChoices(house)

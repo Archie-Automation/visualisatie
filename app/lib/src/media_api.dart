@@ -177,6 +177,20 @@ class MediaPreset {
       );
 }
 
+/// Denon Quick Select or HEOS input.
+class MediaActivity {
+  final String id;
+  final String name;
+  const MediaActivity({required this.id, required this.name});
+
+  factory MediaActivity.fromJson(Map<String, dynamic> j) => MediaActivity(
+        id: (j['id'] as String?) ?? '',
+        name: (j['name'] as String?) ?? '',
+      );
+
+  MediaPreset get asPreset => MediaPreset(id: id, name: name);
+}
+
 /// Mirror of the backend's `MediaState` broadcast shape.
 class MediaState {
   final String deviceId;
@@ -193,6 +207,8 @@ class MediaState {
   final int? position;
   final int? duration;
   final List<MediaPreset> presets;
+  final List<MediaActivity> activities;
+  final List<String> activeActivityIds;
   final MediaGroupRole groupRole;
   final List<String> groupMemberIds;
   final String? groupCoordinatorId;
@@ -214,6 +230,8 @@ class MediaState {
     this.position,
     this.duration,
     this.presets = const [],
+    this.activities = const [],
+    this.activeActivityIds = const [],
     this.groupRole = MediaGroupRole.standalone,
     this.groupMemberIds = const [],
     this.groupCoordinatorId,
@@ -299,6 +317,12 @@ class MediaState {
         presets: ((j['presets'] as List?) ?? const [])
             .map((e) => MediaPreset.fromJson(e as Map<String, dynamic>))
             .toList(),
+        activities: ((j['activities'] as List?) ?? const [])
+            .map((e) => MediaActivity.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        activeActivityIds: ((j['activeActivityIds'] as List?) ?? const [])
+            .map((e) => '$e')
+            .toList(),
         groupRole: MediaGroupRole.fromJson(j['groupRole'] as String?),
         groupMemberIds: ((j['groupMemberIds'] as List?) ?? const [])
             .cast<String>(),
@@ -330,6 +354,8 @@ class MediaState {
         position: position,
         duration: duration,
         presets: presets,
+        activities: activities,
+        activeActivityIds: activeActivityIds,
         groupRole: groupRole,
         groupMemberIds: groupMemberIds,
         groupCoordinatorId: groupCoordinatorId,

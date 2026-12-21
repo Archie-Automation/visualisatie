@@ -21,7 +21,8 @@ import { resolveMediaSkip, resolvePresetCycle } from "./skipLogic";
 import { SonosDriver } from "./sonos";
 import * as spotify from "./spotify";
 import { SpotifyAuthError } from "./spotify";
-import { logicNotifyMediaCommand } from "../logicRuntime";
+import { logicNotifyHeosActivity, logicNotifyMediaCommand } from "../logicRuntime";
+import { newlyActiveActivities } from "./heosActivities";
 
 /** Polling cadence. Fast enough to feel live, slow enough not to
  *  hammer BluOS / Sonos / HEOS gear running in a customer's rack. */
@@ -44,6 +45,8 @@ export class MediaManager extends EventEmitter {
   private groupMap = new Map<string, string>();
   /** Last-known artwork per device, keyed to the content URI it belonged to. */
   private lastPresetArt = new Map<string, CachedArt>();
+  /** Last HEOS activity set per device. Missing key = not seeded yet. */
+  private seenHeosActivities = new Map<string, Set<string>>();
   /** Sonos UUID → deviceId map, built lazily from device descriptions. */
   private sonosUuidToId = new Map<string, string>();
   /** Track which device IDs have already had their UUID fetched. */
@@ -104,6 +107,7 @@ export class MediaManager extends EventEmitter {
         if (old instanceof HeosDriver) old.dispose();
         this.drivers.delete(id);
         this.states.delete(id);
+        this.seenHeosActivities.delete(id);
         logger.info({ id }, "media: driver removed");
       }
     }
@@ -678,13 +682,27 @@ export class MediaManager extends EventEmitter {
     }
   }
 
+  /** Fire logic only when a HEOS activity becomes active. First sample seeds. */
+  private noteHeosActivities(id: string, state: MediaState): void {
+    if (state.brand !== "heos" || !state.online) return;
+    const next = state.activeActivityIds ?? [];
+    const prev = this.seenHeosActivities.get(id);
+    const started = newlyActiveActivities(prev, next);
+    this.seenHeosActivities.set(id, new Set(next));
+    for (const activity of started) {
+      logicNotifyHeosActivity(id, activity);
+    }
+  }
+
   private async pollOne(drv: AnyDriver): Promise<void> {
     try {
       const prev = this.states.get(drv.deviceId);
       const next = await drv.poll();
       // Preserve presets across polls — they change rarely.
       if (prev?.presets && !next.presets) next.presets = prev.presets;
+      if (prev?.activities && !next.activities) next.activities = prev.activities;
       this._applyArtwork(drv.deviceId, prev, next);
+      this.noteHeosActivities(drv.deviceId, next);
       // Preserve group state — groupRole/members come from groupMap, not the device API.
       this._applyGroupFields(drv.deviceId, next);
       this.states.set(drv.deviceId, next);
@@ -720,6 +738,9 @@ export class MediaManager extends EventEmitter {
         const cur = this.states.get(drv.deviceId);
         if (!cur) continue;
         const next: MediaState = { ...cur, presets };
+        if (drv instanceof HeosDriver) {
+          next.activities = await drv.listActivities(true);
+        }
         // Preserve group state in preset refreshes too.
         this._applyGroupFields(drv.deviceId, next);
         this.states.set(drv.deviceId, next);
@@ -841,8 +862,25 @@ function shallowEqual(a: MediaState | undefined, b: MediaState): boolean {
     a.groupRole === b.groupRole &&
     a.groupCoordinatorId === b.groupCoordinatorId &&
     (a.groupMemberIds?.join(",") ?? "") === (b.groupMemberIds?.join(",") ?? "") &&
-    presetsEqual(a.presets, b.presets)
+    presetsEqual(a.presets, b.presets) &&
+    (a.activeActivityIds?.join(",") ?? "") === (b.activeActivityIds?.join(",") ?? "") &&
+    activitiesEqual(a.activities, b.activities)
   );
+}
+
+function activitiesEqual(
+  a?: MediaState["activities"],
+  b?: MediaState["activities"]
+): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i]?.id !== right[i]?.id || left[i]?.name !== right[i]?.name) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function presetsEqual(

@@ -8,12 +8,15 @@ import net from "node:net";
 import { logger } from "../logger";
 import type {
   HeosDevice,
+  MediaActivity,
   MediaPreset,
   MediaSearchResult,
   MediaSearchSection,
   MediaState,
   MediaTransport
 } from "../types";
+import { queryDenonAvrCached } from "./denonAvr";
+import { heosActiveActivityIds } from "./heosActivities";
 
 const DEFAULT_PORT = 1255;
 /** HEOS Favorites source id (CLI table). */
@@ -399,6 +402,8 @@ export class HeosDriver {
   private pushListener: (() => void) | null = null;
   private pushTimer: NodeJS.Timeout | null = null;
   private disposed = false;
+  private activities: MediaActivity[] = [];
+  private activitiesAt = 0;
 
   constructor(device: HeosDevice) {
     this.device = device;
@@ -452,12 +457,14 @@ export class HeosDriver {
     };
     try {
       const pid = await this.resolvePid();
-      const [play, now, vol, mute, groups] = await Promise.all([
+      const [play, now, vol, mute, groups, avr, activities] = await Promise.all([
         this.cmd(`player/get_play_state?pid=${pid}`),
         this.cmd(`player/get_now_playing_media?pid=${pid}`),
         this.cmd(`player/get_volume?pid=${pid}`),
         this.cmd(`player/get_mute?pid=${pid}`),
-        this.cmd("group/get_groups").catch(() => null)
+        this.cmd("group/get_groups").catch(() => null),
+        queryDenonAvrCached(this.host),
+        this.ensureActivities()
       ]);
 
       const transport = mapTransport(msgField(play.heos?.message, "state"));
@@ -505,6 +512,11 @@ export class HeosDriver {
         currentUri: mid,
         groupRole,
         groupCoordinatorId,
+        activities,
+        activeActivityIds: heosActiveActivityIds({
+          currentUri: mid,
+          quick: avr.quick
+        }),
         lastUpdate: new Date().toISOString()
       };
     } catch (err) {
@@ -559,6 +571,54 @@ export class HeosDriver {
     return out;
   }
 
+  /** Quick Selects when the receiver lists them, otherwise the hardware inputs. */
+  async listActivities(force = false): Promise<MediaActivity[]> {
+    if (!force && this.activitiesAt > 0 && Date.now() - this.activitiesAt < 60_000) {
+      return this.activities;
+    }
+    const out: MediaActivity[] = [];
+    try {
+      const pid = await this.resolvePid();
+      const res = await this.cmd(`player/get_quickselects?pid=${pid}`);
+      const items = Array.isArray(res.payload) ? res.payload : [];
+      for (const raw of items) {
+        const it = raw as Record<string, unknown>;
+        const id = Number(it.id);
+        const name = str(it.name);
+        if (!Number.isFinite(id) || id < 1 || id > 6 || !name) continue;
+        out.push({ id: `quick:${Math.trunc(id)}`, name });
+      }
+    } catch (err) {
+      logger.debug({ err, id: this.device.id }, "heos quick selects failed");
+    }
+    if (out.length === 0) {
+      try {
+        const inputs = await this.cmd(`browse/browse?sid=${SID_INPUTS}`);
+        const items = Array.isArray(inputs.payload) ? inputs.payload : [];
+        for (const raw of items) {
+          const it = raw as Record<string, unknown>;
+          const name = str(it.name) ?? str(it.mid);
+          const mid = str(it.mid);
+          if (!name || !mid) continue;
+          out.push({ id: `input:${mid}`, name });
+        }
+      } catch (err) {
+        logger.debug({ err, id: this.device.id }, "heos activity inputs failed");
+      }
+    }
+    this.activities = out;
+    this.activitiesAt = Date.now();
+    return this.activities;
+  }
+
+  private async ensureActivities(): Promise<MediaActivity[]> {
+    try {
+      return await this.listActivities(false);
+    } catch {
+      return this.activities;
+    }
+  }
+
   async play(): Promise<void> {
     const pid = await this.resolvePid();
     await this.cmd(`player/set_play_state?pid=${pid}&state=play`);
@@ -591,9 +651,13 @@ export class HeosDriver {
     );
   }
 
-  /** Favorites slot (1-based) or `input:…` / raw input name. */
+  /** Favorites slot (1-based), `quick:N`, or `input:…` / raw input name. */
   async playPreset(id: string, _uri?: string): Promise<void> {
     const raw = id.trim();
+    if (raw.startsWith("quick:")) {
+      await this.playQuickSelect(Number(raw.slice("quick:".length)));
+      return;
+    }
     if (raw.startsWith("input:")) {
       await this.playInput(raw.slice("input:".length));
       return;
@@ -608,6 +672,16 @@ export class HeosDriver {
       throw new Error(`invalid HEOS preset id: ${id}`);
     }
     await this.cmd(`browse/play_preset?pid=${pid}&preset=${Math.trunc(n)}`);
+  }
+
+  /** Recall a Denon Quick Select (1–6). */
+  async playQuickSelect(id: number): Promise<void> {
+    const n = Math.trunc(id);
+    if (!Number.isFinite(n) || n < 1 || n > 6) {
+      throw new Error(`invalid HEOS quick select: ${id}`);
+    }
+    const pid = await this.resolvePid();
+    await this.cmd(`player/play_quickselect?pid=${pid}&id=${n}`);
   }
 
   /** Select a hardware input (HDMI, AUX, optical, …). */
@@ -626,6 +700,10 @@ export class HeosDriver {
     if (!r) return;
     if (r.startsWith("preset:")) {
       await this.playPreset(r.slice("preset:".length));
+      return;
+    }
+    if (r.startsWith("quick:")) {
+      await this.playQuickSelect(Number(r.slice("quick:".length)));
       return;
     }
     if (r.startsWith("input:")) {

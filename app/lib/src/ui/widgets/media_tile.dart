@@ -350,6 +350,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
 
   bool _presetLooksLive(MediaState state, MediaPreset p) {
     final uri = state.currentUri ?? '';
+    if (state.activeActivityIds.contains(p.id)) return true;
     if (p.uri != null && p.uri!.isNotEmpty && uri == p.uri) return true;
     if (_uriWhenQueued != null &&
         uri.isNotEmpty &&
@@ -380,7 +381,10 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       if (still == null || t0 == null) return;
       if (DateTime.now().difference(t0) < _pendingMin) return;
       if (!_presetLooksLive(live, still)) return;
-      if (live.effectiveArt == null || live.effectiveArt!.isEmpty) return;
+      if (!_isActivityPreset(still) &&
+          (live.effectiveArt == null || live.effectiveArt!.isEmpty)) {
+        return;
+      }
       _clearPending();
     });
   }
@@ -404,8 +408,8 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       if (live != null &&
           p != null &&
           _presetLooksLive(live, p) &&
-          live.effectiveArt != null &&
-          live.effectiveArt!.isNotEmpty) {
+          (_isActivityPreset(p) ||
+              (live.effectiveArt != null && live.effectiveArt!.isNotEmpty))) {
         _clearPending();
       }
     });
@@ -415,6 +419,9 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
       if (mounted) _clearPending();
     }
   }
+
+  bool _isActivityPreset(MediaPreset p) =>
+      p.id.startsWith('quick:') || p.id.startsWith('input:');
 
   String? _presetArtUrl(MediaPreset? p) {
     final raw = p?.image;
@@ -623,6 +630,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
             // Een gedeelde flex zette de favorieten net onder de rand zodra
             // de groepsslider erbij kwam, en die rij vangt de sleep op.
             final hasPresets = state.presets.isNotEmpty;
+            final hasActivities = state.activities.isNotEmpty;
             return Padding(
               padding: const EdgeInsets.fromLTRB(28, 4, 28, 12),
               child: CustomMultiChildLayout(
@@ -630,6 +638,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                   titleGap: titleGap,
                   sectionGap: sectionGap,
                   hasPresets: hasPresets,
+                  hasActivities: hasActivities,
                 ),
                 children: [
                   LayoutId(
@@ -757,6 +766,18 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
                             ),
                     ),
                   ),
+                  if (hasActivities)
+                    LayoutId(
+                      id: _PlayerSlot.activities,
+                      child: _Activities(
+                        activities: state.activities,
+                        activeIds: state.activeActivityIds,
+                        pendingId: pending?.id,
+                        onTap: state.online
+                            ? (a) => _playPreset(a.asPreset, state)
+                            : null,
+                      ),
+                    ),
                   if (hasPresets)
                     LayoutId(
                       id: _PlayerSlot.presets,
@@ -779,7 +800,7 @@ class _MediaPlayerScreenState extends ConsumerState<MediaPlayerScreen> {
   }
 }
 
-enum _PlayerSlot { art, meta, controls, volume, presets }
+enum _PlayerSlot { art, meta, controls, volume, activities, presets }
 
 /// Hoes krijgt wat overblijft. Favorieten worden op hun eigen hoogte
 /// neergezet, zodat een groepsslider ze niet onder de rand duwt.
@@ -792,11 +813,13 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
     required this.titleGap,
     required this.sectionGap,
     required this.hasPresets,
+    required this.hasActivities,
   });
 
   final double titleGap;
   final double sectionGap;
   final bool hasPresets;
+  final bool hasActivities;
 
   static const _minArt = 72.0;
 
@@ -809,6 +832,9 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
     );
     final meta = layoutChild(_PlayerSlot.meta, fullWidth);
     final controls = layoutChild(_PlayerSlot.controls, fullWidth);
+    final activities = hasActivities
+        ? layoutChild(_PlayerSlot.activities, fullWidth)
+        : Size.zero;
     final presets = hasPresets
         ? layoutChild(_PlayerSlot.presets, fullWidth)
         : Size.zero;
@@ -818,6 +844,7 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
         sectionGap +
         controls.height +
         sectionGap +
+        (hasActivities ? sectionGap + activities.height : 0) +
         (hasPresets ? sectionGap + presets.height : 0);
     final minArt = math.min(_minArt, math.max(0.0, size.height - fixed));
     var volumeMax = math.max(0.0, size.height - fixed - minArt);
@@ -856,8 +883,14 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
     positionChild(_PlayerSlot.controls, Offset(0, y));
     y += controls.height + sectionGap;
     positionChild(_PlayerSlot.volume, Offset(0, y));
+    y += volume.height;
+    if (hasActivities) {
+      y += sectionGap;
+      positionChild(_PlayerSlot.activities, Offset(0, y));
+      y += activities.height;
+    }
     if (hasPresets) {
-      y += volume.height + sectionGap;
+      y += sectionGap;
       positionChild(_PlayerSlot.presets, Offset(0, y));
     }
   }
@@ -866,7 +899,8 @@ class _PlayerBodyDelegate extends MultiChildLayoutDelegate {
   bool shouldRelayout(_PlayerBodyDelegate oldDelegate) =>
       titleGap != oldDelegate.titleGap ||
       sectionGap != oldDelegate.sectionGap ||
-      hasPresets != oldDelegate.hasPresets;
+      hasPresets != oldDelegate.hasPresets ||
+      hasActivities != oldDelegate.hasActivities;
 }
 
 /// Groepslider altijd zichtbaar; per-zone sliders inklapbaar (standaard dicht).
@@ -1782,6 +1816,108 @@ class _BigPlayPauseState extends State<_BigPlayPause> {
       radius: 22,
       onPressedChanged: (v) => setState(() => _pressed = v),
       child: surface,
+    );
+  }
+}
+
+class _Activities extends StatelessWidget {
+  const _Activities({
+    required this.activities,
+    required this.activeIds,
+    required this.onTap,
+    this.pendingId,
+  });
+
+  final List<MediaActivity> activities;
+  final List<String> activeIds;
+  final ValueChanged<MediaActivity>? onTap;
+  final String? pendingId;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(context, 'ACTIVITEITEN'),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Colors.white60,
+                ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              primary: false,
+              itemCount: activities.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) {
+                final activity = activities[i];
+                final active = activeIds.contains(activity.id);
+                final loading = pendingId == activity.id;
+                return _ActivityChip(
+                  label: activity.name,
+                  active: active,
+                  loading: loading,
+                  onTap: onTap == null ? null : () => onTap!(activity),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+}
+
+class _ActivityChip extends StatelessWidget {
+  const _ActivityChip({
+    required this.label,
+    required this.active,
+    required this.loading,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final bool loading;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = active ? LuxeColors.ink : Colors.white;
+    return Material(
+      color: active ? LuxeColors.brass : Colors.white12,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        onTap: loading ? null : onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (loading) ...[
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: fg,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: fg,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -53,6 +53,10 @@ export function logicNotifyMediaCommand(
   active?.onMediaCommand(deviceId, action);
 }
 
+export function logicNotifyHeosActivity(deviceId: string, activity: string): void {
+  active?.onHeosActivity(deviceId, activity);
+}
+
 export function logicReschedule(): void {
   active?.reschedule();
 }
@@ -66,6 +70,8 @@ export type LogicRuntimeHandle = {
     deviceId: string,
     action: "play" | "pause" | "stop" | "next" | "previous" | "mute" | "volume" | "preset"
   ): void;
+  /** HEOS activity became active, from the app or from the receiver. */
+  onHeosActivity(deviceId: string, activity: string): void;
   stop(): void;
 };
 
@@ -278,6 +284,18 @@ export function startLogicRuntime(
         }
       }
     },
+    onHeosActivity(deviceId, activity) {
+      tryRefresh();
+      for (const rule of enabledRules()) {
+        for (const tr of ruleTriggers(rule)) {
+          if (tr.kind !== "heos") continue;
+          if (tr.deviceId !== deviceId) continue;
+          if (tr.activity !== activity) continue;
+          void tryFire(rule, "heos");
+          break;
+        }
+      }
+    },
     stop() {
       stopped = true;
       bus.off("stateChanged", onBus);
@@ -453,6 +471,14 @@ export async function runLogicSteps(
         await runScene(synth, bus, cfg, media);
         continue;
       }
+      if (step.kind === "media" && step.mediaKind === "ungroup") {
+        if (!media) {
+          logger.warn({ deviceId: step.deviceId }, "logic: ungroup without media");
+          continue;
+        }
+        await media.ungroup(step.deviceId);
+        continue;
+      }
       if (step.kind === "media") {
         const mediaAction = toSceneMediaAction(step);
         const synth: Scene = {
@@ -535,6 +561,8 @@ function toSceneMediaAction(
         presetName: step.presetName,
         uri: step.uri
       };
+    case "ungroup":
+      throw new Error("ungroup is handled before scene conversion");
   }
 }
 

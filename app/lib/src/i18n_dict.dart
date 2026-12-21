@@ -413,6 +413,7 @@ const Map<String, String> kDutchToEnglish = {
   'Fan-config ontbreekt': 'Fan config missing',
   'Favoriet': 'Favorite',
   'Favoriete kleuren': 'Favorite colors',
+  'ACTIVITEITEN': 'ACTIVITIES',
   'FAVORIETEN': 'FAVORITES',
   'Favorieten': 'Favorites',
   'Favorieten kiezen': 'Choose favorites',

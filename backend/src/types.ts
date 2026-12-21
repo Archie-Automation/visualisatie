@@ -473,6 +473,13 @@ export interface MediaPreset {
   uri?: string;
 }
 
+/** Denon Quick Select or HEOS input the player can start and the logic can watch. */
+export interface MediaActivity {
+  /** `quick:1` … `quick:6`, or `input:inputs/tvaudio`. */
+  id: string;
+  name: string;
+}
+
 /** Unified snapshot of a media player, broadcast over the WS channel. */
 export interface MediaState {
   deviceId: string;
@@ -503,6 +510,10 @@ export interface MediaState {
   /** Cached preset list so the UI can render the picker without a
    *  follow-up request. */
   presets?: MediaPreset[];
+  /** HEOS Quick Selects, or inputs when the receiver reports no Quick Selects. */
+  activities?: MediaActivity[];
+  /** Activity ids that are active right now. */
+  activeActivityIds?: string[];
   /** Zone grouping state. Only present when actively tracked. */
   groupRole?: "coordinator" | "member" | "standalone";
   /** IDs of member zones (only set when role = coordinator). */
@@ -2057,6 +2068,12 @@ export type LogicTrigger =
       action: "play" | "pause" | "stop" | "next" | "previous" | "mute" | "volume" | "preset";
     }
   | {
+      /** HEOS/Denon activity became active (app, remote, or TV). */
+      kind: "heos";
+      deviceId: string;
+      activity: string;
+    }
+  | {
       kind: "time";
       time: string;
       days: WeekdayMask;
@@ -2114,6 +2131,7 @@ export type LogicMediaStep = {
   | { mediaKind: "volume"; value: number }
   | { mediaKind: "mute"; muted: boolean }
   | { mediaKind: "preset"; presetId: string; presetName?: string; uri?: string }
+  | { mediaKind: "ungroup" }
 );
 
 export type LogicStep =

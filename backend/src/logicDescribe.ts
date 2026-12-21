@@ -76,6 +76,10 @@ function describeTrigger(t: LogicTrigger, cfg: HouseConfig): string {
         ? `Als ${name} een ${act}-commando krijgt`
         : `Als een mediaspeler een ${act}-commando krijgt`;
     }
+    case "heos": {
+      const name = mediaName(cfg, t.deviceId);
+      return `Als ${name} ${t.activity} start`;
+    }
     case "time":
       return `Elke ${daysNl(t.days)} om ${t.time}`;
     case "astro": {
@@ -220,6 +224,8 @@ function describeMediaStep(
       return s.muted ? `demp ${name}` : `zet demping van ${name} uit`;
     case "preset":
       return `speel preset ${s.presetName ?? s.presetId} op ${name}`;
+    case "ungroup":
+      return `ontkoppel ${name}`;
   }
 }
 

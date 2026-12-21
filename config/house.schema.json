@@ -2073,6 +2073,16 @@
         },
         {
           "type": "object",
+          "required": ["kind", "deviceId", "activity"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "const": "heos" },
+            "deviceId": { "type": "string" },
+            "activity": { "type": "string", "minLength": 1 }
+          }
+        },
+        {
+          "type": "object",
           "required": ["kind", "time", "days"],
           "additionalProperties": false,
           "properties": {
@@ -2219,7 +2229,7 @@
             "deviceId": { "type": "string" },
             "mediaKind": {
               "type": "string",
-              "enum": ["transport", "volume", "mute", "preset"]
+              "enum": ["transport", "volume", "mute", "preset", "ungroup"]
             },
             "action": {
               "type": "string",
