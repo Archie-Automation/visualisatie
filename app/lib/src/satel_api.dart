@@ -159,6 +159,7 @@ const satelDeviceTypes = <String>[
   'gasmelder',
   'paniekknop',
   'sabotage',
+  'schakelen',
 ];
 
 /// Human-readable label for a Satel device type (for dropdowns).
@@ -172,6 +173,7 @@ String satelDeviceTypeLabel(String type) => switch (type) {
       'gasmelder'      => 'Gasdetector',
       'paniekknop'     => 'Paniekknop',
       'sabotage'       => 'Sabotagecontact',
+      'schakelen'      => 'Schakelen',
       _                => type,
     };
 

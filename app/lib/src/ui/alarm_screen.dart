@@ -2087,6 +2087,9 @@ _DeviceCfg satelDeviceConfig(String type, bool violated) {
     'sabotage' => _DeviceCfg(
         Icons.gpp_bad_outlined, violated ? red : muted,
         'Sabotagecontact', 'Sabotage!'),
+    'schakelen' => _DeviceCfg(
+        Icons.toggle_on_outlined, violated ? blue : muted,
+        'Schakelen', 'Aan'),
     _ => _DeviceCfg(
         Icons.sensors_outlined, violated ? orange : muted,
         type, 'Actief'),

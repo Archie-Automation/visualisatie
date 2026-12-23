@@ -18,6 +18,7 @@ class DeviceType(str, Enum):
     gasmelder      = "gasmelder"        # Gas leak
     paniekknop     = "paniekknop"       # Panic / holdup button
     sabotage       = "sabotage"         # Tamper / sabotage contact
+    schakelen      = "schakelen"        # Switch / key input
 
 
 class ZoneMapping(BaseModel):

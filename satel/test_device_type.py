@@ -35,6 +35,7 @@ def test_name_hints() -> None:
     assert device_type_from_name("BM overloop") == "pir_beweging"
     assert device_type_from_name("RM zolder") == "rookmelder"
     assert device_type_from_name("GB woon") == "glasbreuk"
+    assert device_type_from_name("Schakelaar hal") == "schakelen"
     assert device_type_from_name("Zone 12") is None
     # "mc" alleen als token, niet als substring van een langer woord
     assert device_type_from_name("MCextra") is None

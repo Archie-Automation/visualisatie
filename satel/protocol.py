@@ -482,6 +482,10 @@ _NAME_TYPE_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "schakelen",
+        ("schakel", "schakelaar", "switch", "keyswitch", "sleutelschakelaar"),
+    ),
+    (
         "magneetcontact",
         (
             "magneet",
