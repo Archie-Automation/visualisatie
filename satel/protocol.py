@@ -165,8 +165,8 @@ CMD_OUTPUTS_OFF   = 0x89
 CMD_OPEN_DOOR     = 0x8A
 
 # 0x7E panel type → (onboard zones, max with expanders).
-# Discover leest tot het paneelmaximum. Ongebruikte slots vallen weg
-# via de partitie (0) of, bij uitgangen, functie 0 (niet gebruikt).
+# Discover leest tot het paneelmaximum. Alleen geconfigureerde items:
+# zone met partitie, uitgang met een functie anders dan niet gebruikt.
 _PANEL_ZONE_CAPACITY: dict[int, tuple[int, int]] = {
     0: (24, 24),      # INTEGRA 24
     1: (32, 32),      # INTEGRA 32
@@ -809,6 +809,8 @@ class SatelClient:
                     break
                 continue
             timeouts = 0
+            # Functie 0 = niet gebruikt in DLOADX. Die uitgang is niet
+            # geactiveerd, ook niet als de INT-KNX-2 het nummer heeft gekregen.
             if not dn.name or not output_is_programmed(dn.function):
                 continue
             outputs.append(

@@ -11038,10 +11038,11 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
           trailing: LuxeInfoIconButton(
             title: 'Uitlezen alarmcentrale',
             body:
-                'Haalt partities, gebruikte zones en uitgangen tot het '
-                'maximum van het paneel. Integra 64 tot 64, Integra 128 tot '
-                '128. Zones zonder partitie en uitgangen die niet gebruikt '
-                'zijn blijven weg. Type volgt uit de programmeernaam '
+                'Haalt partities, zones en uitgangen tot het maximum van het '
+                'paneel. Integra 64 tot 64, Integra 128 tot 128. Alleen wat in '
+                'de Satel-configuratie echt is ingesteld: een zone met '
+                'partitie, een uitgang met een functie. Niet-gebruikte slots '
+                'blijven weg. Type volgt uit de programmeernaam '
                 '(PIR, MC, deur, …). Kamers koppel je zelf. Opnieuw uitlezen '
                 'ruimt ghost-zones op; daarna één keer Opslaan '
                 '(knoppen + zones + uitgangen).',
@@ -12164,8 +12165,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
               const LuxeInfoIconButton(
                 title: 'Zones',
                 body:
-                    'Zonenummer zoals in DLOADX. Uitlezen neemt gebruikte '
-                    'zones tot het paneelmaximum, ook op uitbreidingen. '
+                    'Zonenummer zoals in DLOADX. Uitlezen neemt alleen zones '
+                    'die aan een partitie hangen, tot het paneelmaximum. '
                     'Integra 64 tot 64, Integra 128 tot 128. '
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
                     'Kamer koppel je zelf; kies Meldingen voor brand, water, '
@@ -12572,8 +12573,10 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
               const LuxeInfoIconButton(
                 title: 'Uitgangen',
                 body:
-                    'Uitgangsnummer zoals in DLOADX. Uitlezen neemt gebruikte '
-                    'uitgangen tot het paneelmaximum, Integra 128 tot 128. '
+                    'Uitgangsnummer zoals in DLOADX. Uitlezen neemt alleen '
+                    'uitgangen met een ingestelde functie, tot het '
+                    'paneelmaximum. Integra 128 tot 128. Functie niet gebruikt '
+                    'blijft weg. '
                     'Functie 101 (deur/poort) '
                     'of een naam met “deur/poort/hek” wordt als deur '
                     'voorgesteld. Zet “Deur” aan en koppel een kamer. '
