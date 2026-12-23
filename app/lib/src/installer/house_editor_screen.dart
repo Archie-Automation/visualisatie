@@ -11020,7 +11020,8 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
     setState(() {
       _busy = false;
       _ok =
-          '${data.partitions.length} partities, ${data.zones.length} zones. '
+          '${data.partitions.length} partities, ${data.zones.length} zones, '
+          '${data.outputs.length} uitgangen. '
           'Druk op Opslaan (Partities, Zones of bovenin) om te bewaren.';
     });
   }
@@ -11037,12 +11038,13 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
           trailing: LuxeInfoIconButton(
             title: 'Uitlezen alarmcentrale',
             body:
-                'Haalt partities en alleen gebruikte zones binnen de '
-                'fysieke capaciteit (onboard + zone-expanders). Slots zonder '
-                'partitie of zonder uitbreiding blijven weg. Type volgt uit '
-                'de programmeernaam (PIR, MC, deur, …). Kamers koppel je zelf. '
-                'Opnieuw uitlezen ruimt ghost-zones op; daarna één keer '
-                'Opslaan (knoppen + zones).',
+                'Haalt partities, gebruikte zones en uitgangen binnen de '
+                'fysieke capaciteit (onboard + uitbreidingsmodules). '
+                'Zone- en uitgang-expanders tellen apart. Slots zonder '
+                'partitie blijven weg. Type volgt uit de programmeernaam '
+                '(PIR, MC, deur, …). Kamers koppel je zelf. Opnieuw uitlezen '
+                'ruimt ghost-zones op; daarna één keer Opslaan '
+                '(knoppen + zones + uitgangen).',
           ),
         ),
         if (!connected) ...[
@@ -12163,7 +12165,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                 title: 'Zones',
                 body:
                     'Zonenummer zoals in DLOADX. Alleen partitie-zones binnen '
-                    'de fysieke capaciteit (zonder expanders bijv. 1–16). '
+                    'de fysieke capaciteit (onboard + zone-expanders, '
+                    'zonder uitbreiding bijv. 1–16). '
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
                     'Kamer koppel je zelf; kies Meldingen voor brand, water, '
                     'sabotage e.d. (zichtbaar onder Systeem → Meldingen). '

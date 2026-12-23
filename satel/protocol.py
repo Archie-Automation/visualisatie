@@ -38,9 +38,9 @@ Write commands:
 
 Name dump (on demand, not polled):
   0xEE  Read device name   payload: type (1) + number (1)
-        type 0 = partition, type 1 = zone, type 4 = output.
+        type 0 = partition, type 1 = zone, type 3 = expander, type 4 = output.
         Reply: type, number, function (zone reaction / output fn /
-        partition type), 16-byte Windows-1250 name.
+        partition type / expander type), 16-byte Windows-1250 name.
 """
 
 from __future__ import annotations
@@ -178,20 +178,63 @@ _PANEL_ZONE_CAPACITY: dict[int, tuple[int, int]] = {
     72: (16, 256),    # INTEGRA 256 Plus
 }
 
-# 0xEE type 3 expander codes that add wired zones (zones per module).
-_ZONE_EXPANDER_ZONES: dict[int, int] = {
-    2: 8,    # CA-64 E
-    4: 8,    # CA-64 EPS
-    13: 8,   # INT-IORS
-    14: 8,   # CA-64 Ei
-    18: 8,   # CA-64 EPSi
-    25: 8,   # INT-PP
-    26: 8,   # INT-ORSPS
-    27: 8,   # INT-IORSPS
+# 0x7E panel type → (onboard outputs, max programmable outputs).
+# Integra 24/32 lopen in de zone-tabel al tot het paneelmaximum; de
+# uitgangscan doet dat daar ook, zodat virtuele uitgangen niet wegvallen.
+_PANEL_OUTPUT_CAPACITY: dict[int, tuple[int, int]] = {
+    0: (4, 24),       # INTEGRA 24 (20 fysiek + 4 virtueel)
+    1: (8, 32),       # INTEGRA 32
+    2: (16, 64),      # INTEGRA 64
+    3: (16, 128),     # INTEGRA 128
+    4: (8, 128),      # INTEGRA 128-WRL
+    132: (8, 128),    # INTEGRA 128-WRL LEON
+    66: (16, 64),     # INTEGRA 64 Plus
+    67: (16, 128),    # INTEGRA 128 Plus
+    72: (16, 256),    # INTEGRA 256 Plus
 }
+
+# 0xEE type 3 → (zones, outputs). INT-ORSPS is alleen uitgangen.
+# ADR/ABAX: paneel reserveert tot 48, in stappen van 8; het type geeft
+# het werkelijke aantal niet terug.
+_EXPANDER_IO: dict[int, tuple[int, int]] = {
+    1: (8, 8),     # CA-64 PP / INT-PPPS (ook INT-IORS met schakelaar 10 aan)
+    2: (8, 0),     # CA-64 E / INT-E
+    3: (0, 8),     # CA-64 O / INT-O
+    4: (8, 0),     # CA-64 EPS
+    5: (0, 8),     # CA-64 OPS / INT-OPS
+    6: (48, 0),    # CA-64 ADR
+    7: (0, 8),     # INT-ORS
+    12: (48, 48),  # ACU-100 / ABAX
+    13: (8, 8),    # INT-IORS
+    14: (8, 0),    # CA-64 Ei
+    18: (8, 0),    # CA-64 EPSi
+    25: (8, 8),    # INT-PP
+    26: (0, 8),    # INT-ORSPS
+    27: (8, 8),    # INT-IORSPS
+    28: (48, 0),   # INT-ADR
+}
+
+# Hoogste zonenummer dat een LCD-manipulator kan krijgen. Die nummers
+# liggen boven het expanderblok (Integra 64: 49–64).
+_KEYPAD_ZONE_CEILING: dict[int, int] = {
+    0: 24,
+    1: 32,
+    2: 64,
+    3: 128,
+    4: 128,
+    132: 128,
+    66: 64,
+    67: 128,
+    72: 256,
+}
+
+# LCD-types met eigen zones. ETHM, INT-RS en INT-GSM horen hier niet bij.
+_KEYPAD_LCD_TYPES = frozenset({1, 2, 6, 8, 10, 12, 14})
 
 _EXPANDER_ADDR_FIRST = 129
 _EXPANDER_ADDR_LAST = 192
+_LCD_ADDR_FIRST = 193
+_LCD_ADDR_LAST = 210
 
 # Full query list we send after every successful connection / poll cycle.
 _QUERY_CMDS = [
@@ -358,7 +401,34 @@ _MODE_TO_ARMED_CMD = {m: c for c, m in _ARMED_CMD_TO_MODE.items()}
 def panel_zone_capacity(panel_type: int, expander_zone_slots: int = 0) -> int:
     """Fysieke zone-capaciteit: onboard + expanders, begrensd door paneel-max."""
     onboard, maximum = _PANEL_ZONE_CAPACITY.get(panel_type, (16, _MAX_ZONES))
-    return max(1, min(maximum, onboard + max(0, expander_zone_slots)))
+    return max(1, min(maximum, _MAX_ZONES, onboard + max(0, expander_zone_slots)))
+
+
+def panel_output_capacity(panel_type: int, expander_output_slots: int = 0) -> int:
+    """Fysieke uitgang-capaciteit: onboard + uitgang-expanders, paneel-max."""
+    onboard, maximum = _PANEL_OUTPUT_CAPACITY.get(panel_type, (16, _MAX_OUTPUTS))
+    zone_onboard, zone_maximum = _PANEL_ZONE_CAPACITY.get(
+        panel_type, (16, _MAX_ZONES)
+    )
+    if zone_onboard >= zone_maximum:
+        return max(1, min(maximum, _MAX_OUTPUTS))
+    return max(
+        1,
+        min(maximum, _MAX_OUTPUTS, onboard + max(0, expander_output_slots)),
+    )
+
+
+def expander_io_slots(function: int) -> tuple[int, int]:
+    """Zones en uitgangen die dit expander-type toevoegt. Onbekend → (0, 0)."""
+    return _EXPANDER_IO.get(function, (0, 0))
+
+
+def keypad_zone_ceiling(panel_type: int) -> int:
+    """Hoogste manipulator-zonenummer, of 0 als het paneeltype onbekend is."""
+    ceiling = _KEYPAD_ZONE_CEILING.get(panel_type, 0)
+    if ceiling <= 0:
+        return 0
+    return min(ceiling, _MAX_ZONES)
 
 
 def _decode_satel_name(raw: bytes) -> str:
@@ -739,9 +809,7 @@ class SatelClient:
             # Drop leftovers from the last poll cycle before the name dump.
             self._buf.clear()
 
-            zone_limit = await self._zone_capacity_locked()
-            # Integra output count tracks zone capacity on most panels.
-            output_limit = max(1, min(zone_limit, _MAX_OUTPUTS))
+            zone_limit, output_limit = await self._layout_limits_locked()
 
             partitions: list[PanelPartition] = []
             timeouts = 0
@@ -794,25 +862,40 @@ class SatelClient:
             )
         return outputs
 
-    async def _zone_capacity_locked(self) -> int:
-        """Onboard + zone-expanders, capped by panel max. Caller holds lock."""
+    async def _layout_limits_locked(self) -> tuple[int, int]:
+        """Zone- en uitgangscan tot onboard + expanders. Caller holds lock."""
         panel_type = await self._read_panel_type_locked()
         if panel_type is None:
             log.info(
-                "Satel: paneeltype onbekend – zone-scan tot %s",
+                "Satel: paneeltype onbekend – scan zones tot %s, uitgangen tot %s",
                 _MAX_ZONES,
+                _MAX_OUTPUTS,
             )
-            return _MAX_ZONES
+            return _MAX_ZONES, _MAX_OUTPUTS
 
-        expander_slots = await self._count_expander_zone_slots_locked()
-        capacity = panel_zone_capacity(panel_type, expander_slots)
-        log.info(
-            "Satel: paneeltype=%s expanders_zones=%s → zone-capaciteit=%s",
-            panel_type,
-            expander_slots,
-            capacity,
+        zone_slots, output_slots, wide_zones, wide_outputs = (
+            await self._count_expander_slots_locked()
         )
-        return capacity
+        zone_limit = panel_zone_capacity(panel_type, zone_slots)
+        output_limit = panel_output_capacity(panel_type, output_slots)
+        # ADR/ABAX reserveren een wisselend aantal, tot boven de vaste 48
+        # op grotere panelen. Het paneelmaximum dekt die reservering.
+        if wide_zones:
+            zone_limit = panel_zone_capacity(panel_type, _MAX_ZONES)
+        if wide_outputs:
+            output_limit = panel_output_capacity(panel_type, _MAX_OUTPUTS)
+        if await self._has_zone_keypad_locked():
+            zone_limit = max(zone_limit, keypad_zone_ceiling(panel_type))
+        log.info(
+            "Satel: paneeltype=%s expander_zones=%s expander_outputs=%s "
+            "→ zones=%s uitgangen=%s",
+            panel_type,
+            zone_slots,
+            output_slots,
+            zone_limit,
+            output_limit,
+        )
+        return zone_limit, output_limit
 
     async def _read_panel_type_locked(self) -> int | None:
         """0x7E → Integra type byte, or None on failure."""
@@ -825,17 +908,47 @@ class SatelClient:
                 return frame[1]
         return None
 
-    async def _count_expander_zone_slots_locked(self) -> int:
-        """Som van zone-slots op aangesloten zone-expanders (0xEE type 3)."""
-        total = 0
+    async def _count_expander_slots_locked(self) -> tuple[int, int, bool, bool]:
+        """Zone- en uitgangslots van geïdentificeerde expanders (0xEE type 3).
+
+        Aanwezigheid volgt uit het type, niet uit de naam. Een leeg adres
+        komt terug als 0xEF of type 0 en telt niet mee.
+        ``wide_zones`` / ``wide_outputs``: ADR of ABAX, reservering wisselt.
+        """
+        zones = 0
+        outputs = 0
+        wide_zones = False
+        wide_outputs = False
         for addr in range(_EXPANDER_ADDR_FIRST, _EXPANDER_ADDR_LAST + 1):
             dn = await self._read_device_name_locked(NAME_TYPE_EXPANDER, addr)
-            if dn is None or not dn.name:
+            if dn is None:
                 continue
-            added = _ZONE_EXPANDER_ZONES.get(dn.function, 0)
-            if added:
-                total += added
-        return total
+            added_zones, added_outputs = expander_io_slots(dn.function)
+            if not added_zones and not added_outputs:
+                continue
+            if dn.function in (6, 12, 28):
+                wide_zones = True
+            if dn.function == 12:
+                wide_outputs = True
+            zones += added_zones
+            outputs += added_outputs
+            log.info(
+                "Satel: expander %s type=%s naam=%r zones+%s outputs+%s",
+                addr,
+                dn.function,
+                dn.name,
+                added_zones,
+                added_outputs,
+            )
+        return zones, outputs, wide_zones, wide_outputs
+
+    async def _has_zone_keypad_locked(self) -> bool:
+        """True als een LCD-manipulator met zones op de keypadbus zit."""
+        for addr in range(_LCD_ADDR_FIRST, _LCD_ADDR_LAST + 1):
+            dn = await self._read_device_name_locked(NAME_TYPE_EXPANDER, addr)
+            if dn is not None and dn.function in _KEYPAD_LCD_TYPES:
+                return True
+        return False
 
     async def _read_zones_locked(self, zone_limit: int) -> list[PanelZone]:
         """Zones met naam binnen capaciteit; type 5 = alleen met partitie.
