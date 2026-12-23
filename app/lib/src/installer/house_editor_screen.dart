@@ -11038,10 +11038,10 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
           trailing: LuxeInfoIconButton(
             title: 'Uitlezen alarmcentrale',
             body:
-                'Haalt partities, gebruikte zones en uitgangen binnen de '
-                'fysieke capaciteit (onboard + uitbreidingsmodules). '
-                'Zone- en uitgang-expanders tellen apart. Slots zonder '
-                'partitie blijven weg. Type volgt uit de programmeernaam '
+                'Haalt partities, gebruikte zones en uitgangen tot het '
+                'maximum van het paneel. Integra 64 tot 64, Integra 128 tot '
+                '128. Zones zonder partitie en uitgangen die niet gebruikt '
+                'zijn blijven weg. Type volgt uit de programmeernaam '
                 '(PIR, MC, deur, …). Kamers koppel je zelf. Opnieuw uitlezen '
                 'ruimt ghost-zones op; daarna één keer Opslaan '
                 '(knoppen + zones + uitgangen).',
@@ -12091,7 +12091,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
               ? 0
               : _local!.map((z) => z.zoneNumber).reduce((a, b) => a > b ? a : b)) +
           1;
-      if (next > 128) return;
+      if (next > 256) return;
       _local!.add(SatelZoneMapping(
         zoneNumber: next,
         name: 'Zone $next',
@@ -12164,9 +12164,9 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
               const LuxeInfoIconButton(
                 title: 'Zones',
                 body:
-                    'Zonenummer zoals in DLOADX. Alleen partitie-zones binnen '
-                    'de fysieke capaciteit (onboard + zone-expanders, '
-                    'zonder uitbreiding bijv. 1–16). '
+                    'Zonenummer zoals in DLOADX. Uitlezen neemt gebruikte '
+                    'zones tot het paneelmaximum, ook op uitbreidingen. '
+                    'Integra 64 tot 64, Integra 128 tot 128. '
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
                     'Kamer koppel je zelf; kies Meldingen voor brand, water, '
                     'sabotage e.d. (zichtbaar onder Systeem → Meldingen). '
@@ -12178,7 +12178,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                 TextButton.icon(
                   icon: const Icon(Icons.add, size: 16),
                   label: Text(tr(context, 'Toevoegen')),
-                  onPressed: list.length < 128 ? _add : null,
+                  onPressed: list.length < 256 ? _add : null,
                 ),
             ],
           ),
@@ -12222,7 +12222,7 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                       decoration: _satelCellDeco(),
                       onChanged: (v) {
                         final n = int.tryParse(v);
-                        if (n != null && n >= 1 && n <= 128) {
+                        if (n != null && n >= 1 && n <= 256) {
                           setState(() =>
                               _local![i] = _local![i].copyWith(zoneNumber: n));
                           _publishDraft();
@@ -12499,7 +12499,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
                   .map((o) => o.outputNumber)
                   .reduce((a, b) => a > b ? a : b)) +
           1;
-      if (next > 128) return;
+      if (next > 256) return;
       _local!.add(SatelOutputMapping(
         outputNumber: next,
         name: 'Uitgang $next',
@@ -12572,7 +12572,9 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
               const LuxeInfoIconButton(
                 title: 'Uitgangen',
                 body:
-                    'Uitgangsnummer zoals in DLOADX. Functie 101 (deur/poort) '
+                    'Uitgangsnummer zoals in DLOADX. Uitlezen neemt gebruikte '
+                    'uitgangen tot het paneelmaximum, Integra 128 tot 128. '
+                    'Functie 101 (deur/poort) '
                     'of een naam met “deur/poort/hek” wordt als deur '
                     'voorgesteld. Zet “Deur” aan en koppel een kamer. '
                     '“Alarm” = bij ingeschakeld alarm eerst uitzetten op het '
@@ -12583,7 +12585,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
                 TextButton.icon(
                   icon: const Icon(Icons.add, size: 16),
                   label: Text(tr(context, 'Toevoegen')),
-                  onPressed: list.length < 128 ? _add : null,
+                  onPressed: list.length < 256 ? _add : null,
                 ),
             ],
           ),
@@ -12632,7 +12634,7 @@ class _SatelOutputsCardState extends ConsumerState<_SatelOutputsCard> {
                       decoration: _satelCellDeco(),
                       onChanged: (v) {
                         final n = int.tryParse(v);
-                        if (n != null && n >= 1 && n <= 128) {
+                        if (n != null && n >= 1 && n <= 256) {
                           setState(() =>
                               _local![i] = o.copyWith(outputNumber: n));
                           _publishDraft();

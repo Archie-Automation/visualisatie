@@ -13,8 +13,8 @@ integration key is configured (see encryption.py). Encryption is optional: with
 no key the plain-text transport is used.
 
 Read commands (queried every poll cycle):
-  0x00  Zones violated            (128 bits / 16 bytes)
-  0x06  Zones bypassed            (128 bits / 16 bytes)
+  0x00  Zones violated            (128 bits / 16 bytes, 256 bits / 32 bytes)
+  0x06  Zones bypassed            (128 bits / 16 bytes, 256 bits / 32 bytes)
   0x0A  Partitions armed mode 0   (away / full)        32 bits / 4 bytes
   0x2A  Partitions armed mode 1
   0x0B  Partitions armed mode 2
@@ -29,11 +29,11 @@ Write commands:
   0x80-0x83  Arm partitions in mode 0-3   payload: usercode(8) + partitions(4)
   0x84       Disarm partitions            payload: usercode(8) + partitions(4)
   0x85       Clear alarm                  payload: usercode(8) + partitions(4)
-  0x86       Bypass zones                 payload: usercode(8) + zones(16)
-  0x87       Unbypass zones               payload: usercode(8) + zones(16)
-  0x88       Outputs on                   payload: usercode(8) + outputs(16)
-  0x89       Outputs off                  payload: usercode(8) + outputs(16)
-  0x8A       Open door (fn 101)           payload: usercode(8) + outputs(16) + expanders(8)
+  0x86       Bypass zones                 payload: usercode(8) + zones(16/32)
+  0x87       Unbypass zones               payload: usercode(8) + zones(16/32)
+  0x88       Outputs on                   payload: usercode(8) + outputs(16/32)
+  0x89       Outputs off                  payload: usercode(8) + outputs(16/32)
+  0x8A       Open door (fn 101)           payload: usercode(8) + outputs(16/32) + expanders(8)
   0xA0-0xA3  Force-arm partitions mode 0-3  (after 0xEF 0x11)
 
 Name dump (on demand, not polled):
@@ -139,6 +139,7 @@ CMD_PART_ALARM            = 0x13   # burglary / sabotage alarm active
 CMD_PART_FIRE_ALARM       = 0x14   # fire alarm active
 CMD_READ_NAME             = 0xEE   # read device name (partition / zone)
 CMD_NEW_DATA              = 0xEF   # RESULT / command response
+CMD_MODULE_VERSION        = 0x7C   # module version + 32-byte capability
 CMD_INTEGRA_VERSION       = 0x7E   # panel type + firmware date
 
 # 0xEE device types (ETHM-1 integration protocol).
@@ -164,8 +165,8 @@ CMD_OUTPUTS_OFF   = 0x89
 CMD_OPEN_DOOR     = 0x8A
 
 # 0x7E panel type → (onboard zones, max with expanders).
-# Zonder zone-expanders zijn alleen de onboard-zones fysiek aanwezig
-# (bijv. Integra 64: 16 onboard, slots 17–64 pas met uitbreidingen).
+# Discover leest tot het paneelmaximum. Ongebruikte slots vallen weg
+# via de partitie (0) of, bij uitgangen, functie 0 (niet gebruikt).
 _PANEL_ZONE_CAPACITY: dict[int, tuple[int, int]] = {
     0: (24, 24),      # INTEGRA 24
     1: (32, 32),      # INTEGRA 32
@@ -179,8 +180,6 @@ _PANEL_ZONE_CAPACITY: dict[int, tuple[int, int]] = {
 }
 
 # 0x7E panel type → (onboard outputs, max programmable outputs).
-# Integra 24/32 lopen in de zone-tabel al tot het paneelmaximum; de
-# uitgangscan doet dat daar ook, zodat virtuele uitgangen niet wegvallen.
 _PANEL_OUTPUT_CAPACITY: dict[int, tuple[int, int]] = {
     0: (4, 24),       # INTEGRA 24 (20 fysiek + 4 virtueel)
     1: (8, 32),       # INTEGRA 32
@@ -192,49 +191,6 @@ _PANEL_OUTPUT_CAPACITY: dict[int, tuple[int, int]] = {
     67: (16, 128),    # INTEGRA 128 Plus
     72: (16, 256),    # INTEGRA 256 Plus
 }
-
-# 0xEE type 3 → (zones, outputs). INT-ORSPS is alleen uitgangen.
-# ADR/ABAX: paneel reserveert tot 48, in stappen van 8; het type geeft
-# het werkelijke aantal niet terug.
-_EXPANDER_IO: dict[int, tuple[int, int]] = {
-    1: (8, 8),     # CA-64 PP / INT-PPPS (ook INT-IORS met schakelaar 10 aan)
-    2: (8, 0),     # CA-64 E / INT-E
-    3: (0, 8),     # CA-64 O / INT-O
-    4: (8, 0),     # CA-64 EPS
-    5: (0, 8),     # CA-64 OPS / INT-OPS
-    6: (48, 0),    # CA-64 ADR
-    7: (0, 8),     # INT-ORS
-    12: (48, 48),  # ACU-100 / ABAX
-    13: (8, 8),    # INT-IORS
-    14: (8, 0),    # CA-64 Ei
-    18: (8, 0),    # CA-64 EPSi
-    25: (8, 8),    # INT-PP
-    26: (0, 8),    # INT-ORSPS
-    27: (8, 8),    # INT-IORSPS
-    28: (48, 0),   # INT-ADR
-}
-
-# Hoogste zonenummer dat een LCD-manipulator kan krijgen. Die nummers
-# liggen boven het expanderblok (Integra 64: 49–64).
-_KEYPAD_ZONE_CEILING: dict[int, int] = {
-    0: 24,
-    1: 32,
-    2: 64,
-    3: 128,
-    4: 128,
-    132: 128,
-    66: 64,
-    67: 128,
-    72: 256,
-}
-
-# LCD-types met eigen zones. ETHM, INT-RS en INT-GSM horen hier niet bij.
-_KEYPAD_LCD_TYPES = frozenset({1, 2, 6, 8, 10, 12, 14})
-
-_EXPANDER_ADDR_FIRST = 129
-_EXPANDER_ADDR_LAST = 192
-_LCD_ADDR_FIRST = 193
-_LCD_ADDR_LAST = 210
 
 # Full query list we send after every successful connection / poll cycle.
 _QUERY_CMDS = [
@@ -329,7 +285,10 @@ def _bits_to_set(data: bytes, offset: int = 1) -> set[int]:
 def _le_bitmask(numbers: list[int], nbytes: int) -> bytes:
     """Encode 1-indexed numbers as a little-endian bitmask of nbytes."""
     value = 0
+    limit = nbytes * 8
     for n in numbers:
+        if n < 1 or n > limit:
+            raise ValueError(f"number {n} outside 1..{limit}")
         value |= 1 << (n - 1)
     return value.to_bytes(nbytes, "little")
 
@@ -364,8 +323,10 @@ _READ_TIMEOUT     = 10.0  # seconds before assuming connection is dead
 _ACTION_FOLLOWUP_TIMEOUT = 2.5
 _NAME_READ_TIMEOUT = 1.5  # seconds to wait for one 0xEE reply
 _MAX_PARTITIONS   = 32
-_MAX_ZONES        = 128
-_MAX_OUTPUTS      = 128
+_MAX_ZONES        = 256
+_MAX_OUTPUTS      = 256
+# Zonder 32-byte module blijven zones en uitgangen 1–128.
+_LEGACY_IO_MAX    = 128
 
 # Naamhints die een uitgang waarschijnlijk als deursturing markeren.
 _OUTPUT_DOOR_NAME_HINTS = (
@@ -398,37 +359,24 @@ _ARMED_CMD_TO_MODE = {
 _MODE_TO_ARMED_CMD = {m: c for c, m in _ARMED_CMD_TO_MODE.items()}
 
 
-def panel_zone_capacity(panel_type: int, expander_zone_slots: int = 0) -> int:
-    """Fysieke zone-capaciteit: onboard + expanders, begrensd door paneel-max."""
-    onboard, maximum = _PANEL_ZONE_CAPACITY.get(panel_type, (16, _MAX_ZONES))
-    return max(1, min(maximum, _MAX_ZONES, onboard + max(0, expander_zone_slots)))
+def panel_scan_limits(panel_type: int | None, wide_io: bool) -> tuple[int, int]:
+    """Hoogste zone- en uitgangnummer dat discover mag lezen.
+
+    Het paneelmaximum dekt onboard, expanders, manipulatorzones, virtuele
+    uitgangen en hernummering in DLOADX. Boven 128 alleen als de module
+    32-byte zone/uitganglijsten aankan.
+    """
+    cap = _MAX_ZONES if wide_io else _LEGACY_IO_MAX
+    if panel_type is None or panel_type not in _PANEL_ZONE_CAPACITY:
+        return cap, min(cap, _MAX_OUTPUTS)
+    zone_max = _PANEL_ZONE_CAPACITY[panel_type][1]
+    output_max = _PANEL_OUTPUT_CAPACITY.get(panel_type, (16, cap))[1]
+    return max(1, min(zone_max, cap)), max(1, min(output_max, cap, _MAX_OUTPUTS))
 
 
-def panel_output_capacity(panel_type: int, expander_output_slots: int = 0) -> int:
-    """Fysieke uitgang-capaciteit: onboard + uitgang-expanders, paneel-max."""
-    onboard, maximum = _PANEL_OUTPUT_CAPACITY.get(panel_type, (16, _MAX_OUTPUTS))
-    zone_onboard, zone_maximum = _PANEL_ZONE_CAPACITY.get(
-        panel_type, (16, _MAX_ZONES)
-    )
-    if zone_onboard >= zone_maximum:
-        return max(1, min(maximum, _MAX_OUTPUTS))
-    return max(
-        1,
-        min(maximum, _MAX_OUTPUTS, onboard + max(0, expander_output_slots)),
-    )
-
-
-def expander_io_slots(function: int) -> tuple[int, int]:
-    """Zones en uitgangen die dit expander-type toevoegt. Onbekend → (0, 0)."""
-    return _EXPANDER_IO.get(function, (0, 0))
-
-
-def keypad_zone_ceiling(panel_type: int) -> int:
-    """Hoogste manipulator-zonenummer, of 0 als het paneeltype onbekend is."""
-    ceiling = _KEYPAD_ZONE_CEILING.get(panel_type, 0)
-    if ceiling <= 0:
-        return 0
-    return min(ceiling, _MAX_ZONES)
+def output_is_programmed(function: int) -> bool:
+    """False voor DLOADX-functie 0 (niet gebruikt)."""
+    return function != 0
 
 
 def _decode_satel_name(raw: bytes) -> str:
@@ -632,6 +580,8 @@ class SatelClient:
         # Paneelbitmasks 0x0A/0x0B/0x0C flikkeren tijdens de poll (mode 2 vóór
         # mode 3) — sticky voorkomt kort “Aanwezig” na “Nacht”.
         self._armed_mode_sticky: dict[int, int] = {}
+        # 0x7C bit 0: module kan 32-byte zone/uitganglijsten (1–256).
+        self._wide_io = False
 
     # ------------------------------------------------------------------
     # Public API
@@ -718,17 +668,17 @@ class SatelClient:
     async def bypass(self, pin: str, zones: list[int], on: bool) -> int:
         """Bypass/unbypass zones. Returns 0xEF result code (0x00 = ok)."""
         cmd = CMD_ZONES_BYPASS if on else CMD_ZONES_UNBYP
-        payload = _encode_user_code(pin) + _le_bitmask(zones, 16)
+        payload = _encode_user_code(pin) + _le_bitmask(zones, self._io_mask_bytes())
         return await self._send_action(cmd, payload)
 
     async def outputs_on(self, pin: str, outputs: list[int]) -> int:
         """Switch outputs on (0x88). Returns 0xEF result code."""
-        payload = _encode_user_code(pin) + _le_bitmask(outputs, 16)
+        payload = _encode_user_code(pin) + _le_bitmask(outputs, self._io_mask_bytes())
         return await self._send_action(CMD_OUTPUTS_ON, payload)
 
     async def outputs_off(self, pin: str, outputs: list[int]) -> int:
         """Switch outputs off (0x89). Returns 0xEF result code."""
-        payload = _encode_user_code(pin) + _le_bitmask(outputs, 16)
+        payload = _encode_user_code(pin) + _le_bitmask(outputs, self._io_mask_bytes())
         return await self._send_action(CMD_OUTPUTS_OFF, payload)
 
     async def open_door(
@@ -739,7 +689,7 @@ class SatelClient:
     ) -> int:
         """Open door/gate outputs (0x8A, DLOADX fn 101) and/or expander doors.
 
-        ``outputs`` = panel output numbers (1–128). ``expanders`` = expander
+        ``outputs`` = panel output numbers (1–256). ``expanders`` = expander
         addresses whose onboard door contact should open (bitmask of 8 bytes).
         At least one of the two lists must be non-empty.
         """
@@ -749,7 +699,7 @@ class SatelClient:
             raise ValueError("open_door requires outputs and/or expanders")
         payload = (
             _encode_user_code(pin)
-            + _le_bitmask(outs, 16)
+            + _le_bitmask(outs, self._io_mask_bytes())
             + _le_bitmask(exps, 8)
         )
         return await self._send_action(CMD_OPEN_DOOR, payload)
@@ -795,8 +745,17 @@ class SatelClient:
                 return parsed
         return None
 
+    def _io_mask_bytes(self) -> int:
+        return 32 if self._wide_io else 16
+
+    def _status_payload(self, cmd: int) -> bytes:
+        """Extra byte vraagt 32-byte zonebitmasks. Andere status blijft 1 byte."""
+        if self._wide_io and cmd in (CMD_ZONES_VIOLATED, CMD_ZONES_BYPASSED):
+            return b"\x00"
+        return b""
+
     async def read_panel_layout(self) -> PanelLayout:
-        """Dump named partitions, zones and outputs within physical capacity.
+        """Dump named partitions, zones and outputs up to the panel maximum.
 
         Holds ``_io_lock`` for the whole dump so the status poller cannot
         inject query frames between 0xEE reads (that used to yield partitions
@@ -850,7 +809,7 @@ class SatelClient:
                     break
                 continue
             timeouts = 0
-            if not dn.name:
+            if not dn.name or not output_is_programmed(dn.function):
                 continue
             outputs.append(
                 PanelOutput(
@@ -863,35 +822,18 @@ class SatelClient:
         return outputs
 
     async def _layout_limits_locked(self) -> tuple[int, int]:
-        """Zone- en uitgangscan tot onboard + expanders. Caller holds lock."""
+        """Scan tot het paneelmaximum. Caller holds lock."""
         panel_type = await self._read_panel_type_locked()
-        if panel_type is None:
-            log.info(
-                "Satel: paneeltype onbekend – scan zones tot %s, uitgangen tot %s",
-                _MAX_ZONES,
-                _MAX_OUTPUTS,
+        zone_limit, output_limit = panel_scan_limits(panel_type, self._wide_io)
+        if panel_type == 72 and not self._wide_io:
+            log.warning(
+                "Satel: INTEGRA 256 Plus, maar de module levert geen "
+                "32-byte lijsten. Zones en uitgangen 129–256 blijven buiten bereik."
             )
-            return _MAX_ZONES, _MAX_OUTPUTS
-
-        zone_slots, output_slots, wide_zones, wide_outputs = (
-            await self._count_expander_slots_locked()
-        )
-        zone_limit = panel_zone_capacity(panel_type, zone_slots)
-        output_limit = panel_output_capacity(panel_type, output_slots)
-        # ADR/ABAX reserveren een wisselend aantal, tot boven de vaste 48
-        # op grotere panelen. Het paneelmaximum dekt die reservering.
-        if wide_zones:
-            zone_limit = panel_zone_capacity(panel_type, _MAX_ZONES)
-        if wide_outputs:
-            output_limit = panel_output_capacity(panel_type, _MAX_OUTPUTS)
-        if await self._has_zone_keypad_locked():
-            zone_limit = max(zone_limit, keypad_zone_ceiling(panel_type))
         log.info(
-            "Satel: paneeltype=%s expander_zones=%s expander_outputs=%s "
-            "→ zones=%s uitgangen=%s",
+            "Satel: paneeltype=%s wide_io=%s → zones=%s uitgangen=%s",
             panel_type,
-            zone_slots,
-            output_slots,
+            self._wide_io,
             zone_limit,
             output_limit,
         )
@@ -908,47 +850,19 @@ class SatelClient:
                 return frame[1]
         return None
 
-    async def _count_expander_slots_locked(self) -> tuple[int, int, bool, bool]:
-        """Zone- en uitgangslots van geïdentificeerde expanders (0xEE type 3).
-
-        Aanwezigheid volgt uit het type, niet uit de naam. Een leeg adres
-        komt terug als 0xEF of type 0 en telt niet mee.
-        ``wide_zones`` / ``wide_outputs``: ADR of ABAX, reservering wisselt.
-        """
-        zones = 0
-        outputs = 0
-        wide_zones = False
-        wide_outputs = False
-        for addr in range(_EXPANDER_ADDR_FIRST, _EXPANDER_ADDR_LAST + 1):
-            dn = await self._read_device_name_locked(NAME_TYPE_EXPANDER, addr)
-            if dn is None:
-                continue
-            added_zones, added_outputs = expander_io_slots(dn.function)
-            if not added_zones and not added_outputs:
-                continue
-            if dn.function in (6, 12, 28):
-                wide_zones = True
-            if dn.function == 12:
-                wide_outputs = True
-            zones += added_zones
-            outputs += added_outputs
-            log.info(
-                "Satel: expander %s type=%s naam=%r zones+%s outputs+%s",
-                addr,
-                dn.function,
-                dn.name,
-                added_zones,
-                added_outputs,
-            )
-        return zones, outputs, wide_zones, wide_outputs
-
-    async def _has_zone_keypad_locked(self) -> bool:
-        """True als een LCD-manipulator met zones op de keypadbus zit."""
-        for addr in range(_LCD_ADDR_FIRST, _LCD_ADDR_LAST + 1):
-            dn = await self._read_device_name_locked(NAME_TYPE_EXPANDER, addr)
-            if dn is not None and dn.function in _KEYPAD_LCD_TYPES:
-                return True
-        return False
+    async def _probe_wide_io_locked(self) -> None:
+        """0x7C: laatste byte bit 0 = 32-byte zone- en uitganglijsten."""
+        self._wide_io = False
+        if self._crypto is not None:
+            frames = await self._exchange_encrypted(CMD_MODULE_VERSION)
+        else:
+            frames = await self._exchange_plain(CMD_MODULE_VERSION)
+        for frame in frames:
+            if frame and frame[0] == CMD_MODULE_VERSION and len(frame) >= 13:
+                self._wide_io = bool(frame[12] & 0x01)
+                log.info("Satel: module 32-byte zone/uitgang = %s", self._wide_io)
+                return
+        log.info("Satel: modulecapaciteit onbekend, zone/uitgang 1–128")
 
     async def _read_zones_locked(self, zone_limit: int) -> list[PanelZone]:
         """Zones met naam binnen capaciteit; type 5 = alleen met partitie.
@@ -1092,6 +1006,12 @@ class SatelClient:
             EncryptedCommunicationHandler(self.integration_key)
             if self.integration_key else None
         )
+        try:
+            async with self._io_lock:
+                await self._probe_wide_io_locked()
+        except Exception as exc:
+            self._wide_io = False
+            log.info("Satel: modulecapaciteit niet gelezen: %s", exc)
         self._connected = True
         log.info("Satel connected.")
 
@@ -1120,7 +1040,7 @@ class SatelClient:
             # race the poller on the same StreamReader.
             async with self._io_lock:
                 for cmd in _QUERY_CMDS:
-                    writer.write(_build_frame(cmd))
+                    writer.write(_build_frame(cmd, self._status_payload(cmd)))
                 await writer.drain()
                 await self._collect_plain(_POLL_READ_WINDOW)
             delay = (
@@ -1175,7 +1095,7 @@ class SatelClient:
         while True:
             for cmd in _QUERY_CMDS:
                 async with self._io_lock:
-                    await self._exchange_encrypted(cmd)
+                    await self._exchange_encrypted(cmd, self._status_payload(cmd))
             delay = (
                 _POLL_INTERVAL_EXIT
                 if self.state.partitions_exit

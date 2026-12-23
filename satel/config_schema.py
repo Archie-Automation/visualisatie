@@ -21,7 +21,7 @@ class DeviceType(str, Enum):
 
 
 class ZoneMapping(BaseModel):
-    zone_number: Annotated[int, Field(ge=1, le=128, description="Satel zone number (1-128)")]
+    zone_number: Annotated[int, Field(ge=1, le=256, description="Satel zone number (1-256)")]
     name:        str        = Field(..., description="Human-readable sensor name")
     # Display label kept for the alarm-page grouping and backwards-compat.
     room:        str        = Field("", description="Room display name (label / grouping)")
@@ -46,7 +46,7 @@ class ZoneMapping(BaseModel):
 class OutputMapping(BaseModel):
     """Satel panel output — typically used as a door/gate release in the app."""
 
-    output_number: Annotated[int, Field(ge=1, le=128, description="Satel output number (1-128)")]
+    output_number: Annotated[int, Field(ge=1, le=256, description="Satel output number (1-256)")]
     name: str = Field(..., description="Human-readable output name")
     room: str = Field("", description="Room display name (label / grouping)")
     room_id: str | None = Field(None, description="App room id used for matching")

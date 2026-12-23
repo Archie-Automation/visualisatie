@@ -218,7 +218,7 @@ export function satelOpLevel(method: string, op: string): "alarm" | "installer" 
 }
 
 export async function proxySatel(req: Request, res: Response, op: string): Promise<void> {
-  const timeoutMs = op === "discover" ? 95_000 : 10_000;
+  const timeoutMs = op === "discover" ? 185_000 : 10_000;
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   let upstream: globalThis.Response;
   try {

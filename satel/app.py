@@ -652,7 +652,7 @@ async def post_clear_alarm(body: _ActionBody) -> None:
 
 
 class _BypassBody(BaseModel):
-    zones:  list[Annotated[int, Field(ge=1, le=128)]] = Field(
+    zones:  list[Annotated[int, Field(ge=1, le=256)]] = Field(
         ..., description="Zone numbers to (un)bypass.")
     bypass: bool = Field(True, description="True = bypass, False = unbypass.")
     pin: str | None = Field(
@@ -682,7 +682,7 @@ async def post_bypass(body: _BypassBody) -> None:
 
 
 class _OpenDoorBody(BaseModel):
-    output: Annotated[int, Field(ge=1, le=128)] = Field(
+    output: Annotated[int, Field(ge=1, le=256)] = Field(
         ..., description="Mapped Satel output number to open."
     )
     pin: str | None = Field(

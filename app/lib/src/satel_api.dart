@@ -2073,7 +2073,7 @@ Future<({bool ok, String? error, SatelDiscoverResult? data})>
           Uri.parse('$satelBase/satel/discover'),
           headers: _satelHeaders(token: token),
         )
-        .timeout(const Duration(seconds: 90));
+        .timeout(const Duration(seconds: 180));
     if (res.statusCode == 200) {
       return (
         ok: true,
