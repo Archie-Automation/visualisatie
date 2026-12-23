@@ -2729,7 +2729,7 @@ class _SystemChipState extends ConsumerState<_SystemChip>
       SatelPartitionState.exitDelay => const Color(0xFFE07A3F),
       _ => LuxeColors.brass,
     };
-    // Satel: partitienaam i.p.v. generiek "Aan". KNX heeft geen partities.
+    // Satel: knopnaam van de ingeschakelde modus, niet de partitienaam.
     final satelEnabled = isAlarm && (ref.watch(satelEnabledProvider).value ?? false);
     final satelStatus = satelEnabled ? ref.watch(satelStatusProvider) : null;
     final house = isAlarm ? ref.watch(configProvider).value : null;
@@ -2739,24 +2739,39 @@ class _SystemChipState extends ConsumerState<_SystemChip>
             ref.watch(satelMainConfigProvider).value?.partitions ??
             const <SatelPartitionConfig>[])
         : const <SatelPartitionConfig>[];
-    String? satelPartLabel(SatelPartitionState s) {
+    final lastArms = isAlarm
+        ? ref.watch(satelLastArmModeProvider)
+        : const <int, SatelLastArm>{};
+    String? satelArmedButtonLabel() {
       if (satelStatus == null) return null;
       final parts = satelConfigs.isEmpty
           ? satelStatus.partitions
           : satelPartitionsForBuilding(satelStatus, satelConfigs, alarmScope);
-      final names = parts
-          .where((p) => p.state == s)
-          .map((p) => p.name.trim())
-          .where((n) => n.isNotEmpty)
-          .toList();
-      if (names.isEmpty) return null;
-      return names.join(', ');
+      final labels = <String>[];
+      for (final p in parts) {
+        if (p.state != SatelPartitionState.armed) continue;
+        // Gekozen knop wint: het paneel meldt de modus soms later of kort fout.
+        final mode = lastArms[p.number]?.mode ?? p.armedMode;
+        if (mode == null) continue;
+        var label = satelArmModeDefaultName(mode);
+        for (final cfg in satelConfigs) {
+          if (cfg.number != p.number) continue;
+          for (final m in cfg.armModes) {
+            if (m.mode != mode) continue;
+            final named = satelArmModeMigratedName(mode, m.name);
+            if (named.isNotEmpty) label = named;
+          }
+        }
+        if (!labels.contains(label)) labels.add(label);
+      }
+      if (labels.isEmpty) return null;
+      return labels.join(', ');
     }
     final alarmLabel = switch (alarmState) {
       SatelPartitionState.fireAlarm => tr(context, 'Brand!'),
       SatelPartitionState.alarm => tr(context, 'Inbraak!'),
       SatelPartitionState.armed =>
-        satelPartLabel(SatelPartitionState.armed) ?? context.l10n.commonOn,
+        satelArmedButtonLabel() ?? tr(context, 'Ingeschakeld'),
       SatelPartitionState.entryDelay => tr(context, 'Inloop!'),
       SatelPartitionState.exitDelay => tr(context, 'Uitloop'),
       _ => null, // no sub-label when disarmed

@@ -1,5 +1,7 @@
 """Quick checks for DLOADX name → device type inference + zone capacity."""
 
+import time
+
 from satel.protocol import (
     CMD_READ_NAME,
     NAME_TYPE_OUTPUT,
@@ -123,7 +125,15 @@ def test_arm_stays_exit_until_panel_exit_ends() -> None:
     assert client.state.partition_state(1) == "Exit_Delay"
     client._update_armed(0x0A, {1})
     client._update_exit(0x0F, set())
+    # 0x0F leeg, 0x10 nog niet gelezen: nog steeds uitloop, geen Armed.
+    assert client.state.partition_state(1) == "Exit_Delay"
+    client._update_exit(0x10, {1})
+    assert client.state.partition_state(1) == "Exit_Delay"
     client._update_exit(0x10, set())
+    # Eén lege poll is nog uitloop. Pas na de stabiele tijd Armed.
+    assert client.state.partition_state(1) == "Exit_Delay"
+    client._exit_clear_since[1] = time.monotonic() - 3
+    client._reconcile_exit()
     assert client.state.partition_state(1) == "Armed"
 
 

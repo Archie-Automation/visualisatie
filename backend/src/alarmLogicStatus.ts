@@ -213,9 +213,20 @@ export function alarmEdge(
   }
 
   // Één partitie die de doelstatus nieuw bereikt.
+  // "Ingeschakeld" niet afvuren zolang een andere partitie nog in uitloop staat:
+  // die uitloop is de inschakeling die nog niet klaar is.
   for (const [num, st] of next.satelPartitions) {
     if (st !== tr.state) continue;
-    if (prev.satelPartitions.get(num) !== tr.state) return true;
+    if (prev.satelPartitions.get(num) !== tr.state) {
+      if (tr.state === "armed") {
+        let anyExit = false;
+        for (const other of next.satelPartitions.values()) {
+          if (other === "exit") anyExit = true;
+        }
+        if (anyExit) return false;
+      }
+      return true;
+    }
   }
 
   if (source === "any") {

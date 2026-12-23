@@ -61,4 +61,35 @@ test("alarmEdge: Satel uitloop and inloop are rising edges", () => {
     alarmEdge({ kind: "alarm", source: "satel", state: "exit" }, exit, exit, true),
     false
   );
+  // Andere partitie nog in uitloop: nog niet "ingeschakeld".
+  const oneArmedOneExit = snap([
+    [1, "armed"],
+    [2, "exit"]
+  ]);
+  const bothExit = snap([
+    [1, "exit"],
+    [2, "exit"]
+  ]);
+  assert.equal(
+    alarmEdge(
+      { kind: "alarm", source: "satel", state: "armed" },
+      bothExit,
+      oneArmedOneExit,
+      true
+    ),
+    false
+  );
+  const bothArmed = snap([
+    [1, "armed"],
+    [2, "armed"]
+  ]);
+  assert.equal(
+    alarmEdge(
+      { kind: "alarm", source: "satel", state: "armed" },
+      oneArmedOneExit,
+      bothArmed,
+      true
+    ),
+    true
+  );
 });

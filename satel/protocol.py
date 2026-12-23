@@ -212,7 +212,9 @@ _QUERY_CMDS = [
 
 # Paneel kan armed melden voordat de uitloopbits er zijn. Tot die bits
 # binnen zijn (of deze tijd om is bij uitlooptijd 0) blijft de status uitloop.
-_EXIT_HOLD_S = 3.0
+_EXIT_HOLD_S = 8.0
+# Eén lege uitloop-poll tijdens de uitloop mag de status niet op Armed zetten.
+_EXIT_CLEAR_STABLE_S = 2.0
 
 
 # ---------------------------------------------------------------------------
@@ -643,6 +645,7 @@ class SatelClient:
         self._panel_exit: set[int] = set()
         self._exit_hold_until: dict[int, float] = {}
         self._exit_confirmed: set[int] = set()
+        self._exit_clear_since: dict[int, float] = {}
         self._armed_last_seen: set[int] = set()
         self._poll_primed = False
 
@@ -725,6 +728,7 @@ class SatelClient:
         self._panel_exit.discard(partition)
         self._exit_hold_until.pop(partition, None)
         self._exit_confirmed.discard(partition)
+        self._exit_clear_since.pop(partition, None)
         for c in list(self._exit_by_cmd):
             self._exit_by_cmd[c].discard(partition)
         self.state.partitions_armed_mode.pop(partition, None)
@@ -1072,6 +1076,7 @@ class SatelClient:
         self._panel_exit.clear()
         self._exit_hold_until.clear()
         self._exit_confirmed.clear()
+        self._exit_clear_since.clear()
         self._armed_last_seen.clear()
         self._poll_primed = False
         # Stale Exit_Delay / Armed across reconnect kept the app beeping.
@@ -1374,12 +1379,23 @@ class SatelClient:
         """
         now = time.monotonic()
         published = set(self._panel_exit)
+        for partition in self._panel_exit:
+            self._exit_confirmed.add(partition)
+            self._exit_clear_since.pop(partition, None)
+            self._exit_hold_until.pop(partition, None)
+        # Uitloopbits kunnen één poll wegvallen terwijl de uitloop nog loopt.
+        # Pas Armed als ze lang genoeg weg zijn.
         for partition in list(self._exit_confirmed):
-            if partition not in self._panel_exit:
-                self._exit_confirmed.discard(partition)
-        for partition, until in list(self._exit_hold_until.items()):
             if partition in self._panel_exit:
-                self._exit_confirmed.add(partition)
+                continue
+            since = self._exit_clear_since.setdefault(partition, now)
+            if now - since < _EXIT_CLEAR_STABLE_S:
+                published.add(partition)
+            else:
+                self._exit_confirmed.discard(partition)
+                self._exit_clear_since.pop(partition, None)
+        for partition, until in list(self._exit_hold_until.items()):
+            if partition in self._panel_exit or partition in published:
                 self._exit_hold_until.pop(partition, None)
             elif now < until:
                 published.add(partition)
@@ -1416,5 +1432,11 @@ class SatelClient:
         # Mutual exclusion: under-10 wins if a bit somehow appears in both.
         over -= under
         self._exit_by_cmd[CMD_PART_EXIT_OVER_10] = over
-        self._panel_exit = over | under
+        panel = over | under
+        if cmd == CMD_PART_EXIT_OVER_10:
+            # 0x0F wordt vóór 0x10 gelezen. Tussen >10 s en <10 s is 0x0F
+            # al leeg en 0x10 nog de vorige (lege) poll. Die partitie blijft
+            # in uitloop tot 0x10 deze ronde is bijgewerkt.
+            panel |= self._panel_exit - under
+        self._panel_exit = panel
         self._reconcile_exit()
