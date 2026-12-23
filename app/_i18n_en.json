@@ -1594,5 +1594,10 @@
   "Server is opnieuw gestart.": "Server has restarted.",
   "Geen nieuwere versie. Server opnieuw gestart.": "No newer version. Server restarted.",
   "Server is bijgewerkt en opnieuw gestart.": "Server is updated and restarted.",
-  "De server haalt de software van GitHub en start opnieuw. Staat dezelfde versie er al, dan is dat in enkele seconden klaar. Een nieuwe versie duurt meestal 1–3 minuten. Huisconfiguratie en wachtwoorden blijven bewaard.": "The server fetches the software from GitHub and restarts. If the same version is already installed, that finishes in a few seconds. A new version usually takes 1–3 minutes. Home configuration and passwords are kept."
+  "De server haalt de software van GitHub en start opnieuw. Staat dezelfde versie er al, dan is dat in enkele seconden klaar. Een nieuwe versie duurt meestal 1–3 minuten. Huisconfiguratie en wachtwoorden blijven bewaard.": "The server fetches the software from GitHub and restarts. If the same version is already installed, that finishes in a few seconds. A new version usually takes 1–3 minutes. Home configuration and passwords are kept.",
+  "Van": "From",
+  "Tot": "To",
+  "Schrijfwaarde": "Write value",
+  "Van en Tot zijn de KNX-status. Bijvoorbeeld 0 tot 33 is stand 1. Schrijfwaarde is wat de app stuurt als je die stand kiest. Lege Van en Tot: alleen de exacte schrijfwaarde telt.": "From and To are the KNX status. For example 0 to 33 is speed 1. Write value is what the app sends when you choose that speed. Empty From and To: only the exact write value counts.",
+  "Stapgrootte": "Step size"
 }

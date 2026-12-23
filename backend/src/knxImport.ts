@@ -680,17 +680,16 @@ const TYPE_DEFAULT_NAME: Record<string, string> = {
 /** Default airco mode options + visibility, mirroring app/lib/src/ac_mode_config.dart
  *  (default-visible: Koelen/snow + Verwarmen/flame).
  *
- *  `value`s are raw DPT 20.105 enum bytes sent/decoded as-is. The exact enum is
- *  UNIT-SPECIFIC: many KNX-AC gateways use Auto=0/Cool=1/Heat=2/Fan=3/Dry=4,
- *  while the official KNX DPT 20.105 uses Heat=1/Cool=3. We keep the widely-used
- *  gateway convention below and flag every imported airco via `review.acDevices`
- *  so the installer verifies these against the unit's ETS enum before use. */
+ *  `value`s are raw DPT 20.105 enum bytes sent/decoded as-is:
+ *  Auto=0, Heat=1, Cool=3, Fan only=9, Dry=14.
+ *  A gateway with another enum is corrected by the programmer on the imported
+ *  airco; import still flags those devices via `review.acDevices`. */
 const AC_MODE_OPTIONS: ReadonlyArray<Record<string, unknown>> = [
   { label: "Auto", value: 0, icon: "auto" },
-  { label: "Koelen", value: 1, icon: "snow" },
-  { label: "Verwarmen", value: 2, icon: "flame" },
-  { label: "Ventileren", value: 3, icon: "fan" },
-  { label: "Drogen", value: 4, icon: "drop" },
+  { label: "Koelen", value: 3, icon: "snow" },
+  { label: "Verwarmen", value: 1, icon: "flame" },
+  { label: "Ventileren", value: 9, icon: "fan" },
+  { label: "Drogen", value: 14, icon: "drop" },
 ];
 const AC_MODE_VISIBILITY: Readonly<Record<string, boolean>> = {
   auto: false,
@@ -701,10 +700,10 @@ const AC_MODE_VISIBILITY: Readonly<Record<string, boolean>> = {
 };
 /** Default fan-speed options as PERCENTAGES (DPT 5.001, 0..100 % on the wire). */
 const AC_FAN_OPTIONS: ReadonlyArray<Record<string, unknown>> = [
-  { label: "Uit", value: 0 },
-  { label: "Laag", value: 33 },
-  { label: "Middel", value: 66 },
-  { label: "Hoog", value: 100 },
+  { label: "Uit", value: 0, min: 0, max: 0 },
+  { label: "Laag", value: 33, min: 1, max: 33 },
+  { label: "Middel", value: 66, min: 34, max: 66 },
+  { label: "Hoog", value: 100, min: 67, max: 100 },
 ];
 
 function deviceTypeFromCats(cats: Set<RoleCategory>): string | null {

@@ -3,7 +3,9 @@ import '../tr.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
+import '../ac_fan_speed.dart';
 import '../ac_mode_config.dart';
+import '../device_control_specs.dart';
 import '../door_release.dart';
 import '../fireplace_step_ranges.dart';
 import '../room_control_category.dart';
@@ -2642,7 +2644,7 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
         .toSet();
     var v = 0;
     while (used.contains(v)) v++;
-    options.add({'label': 'Stand $v', 'value': v});
+    options.add({'label': 'Stand $v', 'value': v, 'min': v, 'max': v});
     _notify();
   }
 
@@ -2754,6 +2756,25 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
               ),
             ),
           ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
+          child: DropdownButtonFormField<double>(
+            value: acSetpointStep(setpoint['step'] as num?),
+            decoration: InputDecoration(
+              labelText: tr(context, 'Stapgrootte'),
+              isDense: true,
+            ),
+            items: const [
+              DropdownMenuItem(value: 0.1, child: Text('0.1 °C')),
+              DropdownMenuItem(value: 0.5, child: Text('0.5 °C')),
+              DropdownMenuItem(value: 1.0, child: Text('1 °C')),
+            ],
+            onChanged: (v) {
+              if (v != null) setpoint['step'] = v;
+              _notify();
+            },
+          ),
         ),
         const SizedBox(height: 12),
 
@@ -2876,12 +2897,7 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
             if (v) {
               ac['fanSpeed'] = {
                 'ga': '1/1/5',
-                'options': [
-                  {'label': 'Auto', 'value': 0},
-                  {'label': '1', 'value': 1},
-                  {'label': '2', 'value': 2},
-                  {'label': '3', 'value': 3},
-                ],
+                'options': defaultAcFanOptions(),
               };
             } else {
               ac.remove('fanSpeed');
@@ -2919,12 +2935,7 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
               final fanOptions =
                   _ensureList(_ensureMap(ac, 'fanSpeed'), 'options');
               if (fanOptions.isEmpty) {
-                fanOptions.addAll([
-                  {'label': 'Auto', 'value': 0},
-                  {'label': '1', 'value': 1},
-                  {'label': '2', 'value': 2},
-                  {'label': '3', 'value': 3},
-                ]);
+                fanOptions.addAll(defaultAcFanOptions());
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2944,7 +2955,12 @@ class _AcInstallerSectionState extends State<AcInstallerSection> {
                     ],
                   ),
                   Text(
-                    'Label en KNX-waarde per stand (bijv. Auto=0, laag=1, hoog=3).',
+                    tr(
+                      context,
+                      'Van en Tot zijn de KNX-status. Bijvoorbeeld 0 tot 33 is stand 1. '
+                      'Schrijfwaarde is wat de app stuurt als je die stand kiest. '
+                      'Lege Van en Tot: alleen de exacte schrijfwaarde telt.',
+                    ),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 8),
@@ -6536,16 +6552,61 @@ class _AcFanOptionEditor extends StatelessWidget {
                 onChanged();
               },
             ),
-            _InstallerStrField(
-              key: ValueKey('ac-fan-$index-value'),
-              label: 'KNX-waarde (geheel getal)',
-              value: (option['value'] as num?)?.toString() ?? '0',
-              onChanged: (v) {
-                final n = int.tryParse(v.trim());
-                if (n != null) option['value'] = n;
-                onChanged();
-              },
-              number: true,
+            Row(
+              children: [
+                Expanded(
+                  child: _InstallerStrField(
+                    key: ValueKey('ac-fan-$index-min'),
+                    label: 'Van',
+                    value: (option['min'] as num?)?.toString() ?? '',
+                    onChanged: (v) {
+                      final n = int.tryParse(v.trim());
+                      if (v.trim().isEmpty) {
+                        option.remove('min');
+                      } else if (n != null) {
+                        option['min'] = n;
+                      }
+                      onChanged();
+                    },
+                    number: true,
+                    integer: true,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _InstallerStrField(
+                    key: ValueKey('ac-fan-$index-max'),
+                    label: 'Tot',
+                    value: (option['max'] as num?)?.toString() ?? '',
+                    onChanged: (v) {
+                      final n = int.tryParse(v.trim());
+                      if (v.trim().isEmpty) {
+                        option.remove('max');
+                      } else if (n != null) {
+                        option['max'] = n;
+                      }
+                      onChanged();
+                    },
+                    number: true,
+                    integer: true,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _InstallerStrField(
+                    key: ValueKey('ac-fan-$index-value'),
+                    label: 'Schrijfwaarde',
+                    value: (option['value'] as num?)?.toString() ?? '0',
+                    onChanged: (v) {
+                      final n = int.tryParse(v.trim());
+                      if (n != null) option['value'] = n;
+                      onChanged();
+                    },
+                    number: true,
+                    integer: true,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

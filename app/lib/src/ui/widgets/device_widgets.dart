@@ -6,6 +6,7 @@ import '../../tr.dart';
 import '../../l10n_ext.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../ac_fan_speed.dart';
 import '../../ac_mode_config.dart';
 import '../../device_control_specs.dart';
 import '../../api.dart';
@@ -3510,6 +3511,13 @@ class AcTile extends ConsumerStatefulWidget {
 
 class _AcTileState extends ConsumerState<AcTile> {
   double? _pendingSp;
+  Timer? _pendingSpTimer;
+
+  @override
+  void dispose() {
+    _pendingSpTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -3526,10 +3534,9 @@ class _AcTileState extends ConsumerState<AcTile> {
     final sp = (cfg['setpoint'] as Map).cast<String, dynamic>();
     final spStatusGa = sp['statusGa'] as String? ?? sp['ga'] as String;
     final spVal = bus.values[spStatusGa];
+    final spec = acSetpointSpec(widget.device);
     final setpoint =
-        _pendingSp ?? (spVal is num ? spVal.toDouble() : 21.0);
-    final spMin = (sp['min'] as num?)?.toDouble() ?? 16.0;
-    final spMax = (sp['max'] as num?)?.toDouble() ?? 30.0;
+        _pendingSp ?? (spVal is num ? spVal.toDouble() : spec.fallback);
 
     final actualGa = (cfg['actualTemp'] as Map?)?['ga'] as String?;
     final actualV = actualGa == null ? null : bus.values[actualGa];
@@ -3558,15 +3565,20 @@ class _AcTileState extends ConsumerState<AcTile> {
     final fanStatusGa =
         fanSpeed?['statusGa'] as String? ?? fanSpeed?['ga'] as String?;
     final fanVal = fanStatusGa == null ? null : bus.values[fanStatusGa];
-    final activeFan = fanVal is num ? fanVal.toInt() : null;
+    final activeFan = fanVal is num ? fanVal : null;
 
     void commitSp(double v) {
+      final rounded = double.parse(v.toStringAsFixed(spec.decimals));
+      _pendingSpTimer?.cancel();
+      setState(() => _pendingSp = rounded);
       ref.read(busProvider.notifier).send({
         'kind': 'ac.setpoint',
         'deviceId': widget.device.id,
-        'celsius': double.parse(v.toStringAsFixed(1)),
+        'celsius': rounded,
       });
-      setState(() => _pendingSp = null);
+      _pendingSpTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _pendingSp = null);
+      });
     }
 
     final showDemandIcon = on && inHvacMode;
@@ -3647,16 +3659,9 @@ class _AcTileState extends ConsumerState<AcTile> {
           SizedBox(height: DeviceControlBar.sectionSpacing(context)),
           DeviceControlSetpointRow(
             value: setpoint,
-            onDecrease: () {
-              final v = (setpoint - 0.5).clamp(spMin, spMax).toDouble();
-              setState(() => _pendingSp = v);
-              commitSp(v);
-            },
-            onIncrease: () {
-              final v = (setpoint + 0.5).clamp(spMin, spMax).toDouble();
-              setState(() => _pendingSp = v);
-              commitSp(v);
-            },
+            decimals: spec.decimals,
+            onDecrease: () => commitSp(spec.snap(setpoint - spec.step)),
+            onIncrease: () => commitSp(spec.snap(setpoint + spec.step)),
           ),
           if (visibleModeOptions.isNotEmpty || fanSpeed != null) ...[
             SizedBox(height: DeviceControlBar.sectionSpacing(context)),
@@ -3711,7 +3716,7 @@ class _AcTileState extends ConsumerState<AcTile> {
                                 labelMode: numeric != null
                                     ? DeviceControlLabelMode.numeric
                                     : DeviceControlLabelMode.iconOnly,
-                                active: (o['value'] as num).toInt() == activeFan,
+                                active: acFanOptionMatches(o, activeFan),
                                 onTap: () {
                                   ref.read(busProvider.notifier).send({
                                     'kind': 'ac.fanSpeed',

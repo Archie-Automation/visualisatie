@@ -808,11 +808,15 @@ export interface AcModeOption {
   label: string;
   value: number;
   icon?: string;
+  /** Ventilatorstatus: inclusief ondergrens. Samen met [max]. */
+  min?: number;
+  /** Ventilatorstatus: inclusief bovengrens. Samen met [min]. */
+  max?: number;
 }
 
 export interface AcConfig {
   onOff: { ga: GA; statusGa?: GA };
-  setpoint: { ga: GA; statusGa?: GA; min?: number; max?: number };
+  setpoint: { ga: GA; statusGa?: GA; min?: number; max?: number; step?: 0.1 | 0.5 | 1 };
   actualTemp?: { ga: GA };
   mode?: {
     ga: GA;

@@ -10,6 +10,7 @@ import 'device_control_specs.dart';
 import 'fireplace_status.dart';
 import 'media_api.dart';
 import 'models.dart';
+import 'ac_fan_speed.dart';
 import 'fireplace_step_ranges.dart';
 
 const _rgbwSceneChannelOrder = ['r', 'g', 'b', 'w', 'ww', 'cw'];
@@ -724,7 +725,12 @@ class AcEntry extends SceneEntry {
       on: onV == true || onV == 1,
       setpoint: spV is num ? spV.toDouble() : setpoint,
       mode: modeV is num ? modeV.toInt() : mode,
-      fanSpeed: fanV is num ? fanV.toInt() : fanSpeed,
+      fanSpeed: fanV is num
+          ? acFanSceneValue(
+              (_cfg['fanSpeed'] as Map?)?['options'] as List?,
+              fanV,
+            )
+          : fanSpeed,
       delayMs: delayMs,
     );
   }
@@ -1575,7 +1581,12 @@ SceneEntry? tryParseEntry(Device device, List<SceneAction> actions) {
         on: asBool(onA) ?? true,
         setpoint: asNum(spA) ?? 22.0,
         mode: mdA == null ? null : asNum(mdA)?.toInt(),
-        fanSpeed: fnA == null ? null : asNum(fnA)?.toInt(),
+        fanSpeed: fnA == null
+            ? null
+            : acFanSceneValue(
+                (cfg?['fanSpeed'] as Map?)?['options'] as List?,
+                asNum(fnA),
+              ),
       );
     case DeviceType.fan:
       final cfg = (device.raw['fan'] as Map?)?.cast<String, dynamic>();

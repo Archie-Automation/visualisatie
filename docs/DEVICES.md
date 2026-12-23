@@ -96,25 +96,30 @@ Split-unit air conditioning with setpoint, mode and fan speed.
   "name": "Airco",
   "ac": {
     "onOff":     { "ga": "8/1/1", "statusGa": "8/1/2" },
-    "setpoint":  { "ga": "8/2/1", "statusGa": "8/2/2", "min": 16, "max": 30 },
+    "setpoint":  { "ga": "8/2/1", "statusGa": "8/2/2", "min": 16, "max": 30, "step": 0.5 },
     "actualTemp":{ "ga": "8/3/1" },
     "mode": {
       "ga": "8/4/1", "statusGa": "8/4/2",
       "options": [
         { "label": "Auto",       "value": 0 },
-        { "label": "Koelen",     "value": 1 },
-        { "label": "Verwarmen",  "value": 2 },
-        { "label": "Ventileren", "value": 3 },
-        { "label": "Drogen",     "value": 4 }
+        { "label": "Koelen",     "value": 3 },
+        { "label": "Verwarmen",  "value": 1 },
+        { "label": "Ventileren", "value": 9 },
+        { "label": "Drogen",     "value": 14 }
       ]
     },
     "fanSpeed": {
       "ga": "8/5/1", "statusGa": "8/5/2",
-      "options": [ { "label": "Auto", "value": 0 }, { "label": "1", "value": 1 } ]
+      "options": [
+        { "label": "Auto", "value": 0, "min": 0, "max": 0 },
+        { "label": "1", "value": 33, "min": 1, "max": 33 }
+      ]
     }
   }
 }
 ```
+
+`setpoint.step` is `0.1`, `0.5` of `1`. Ontbreekt de stap, dan gebruikt de app `0.5`.
 
 Commands: `ac.on`, `ac.setpoint`, `ac.mode`, `ac.fanSpeed`.
 

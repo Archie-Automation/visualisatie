@@ -96,13 +96,19 @@ SetpointSpec climateSetpointSpecFromConfig(Map<String, dynamic>? cfg) {
   return SetpointSpec(min: min, max: max, step: step, relative: true);
 }
 
+double acSetpointStep(num? raw) {
+  final step = raw?.toDouble();
+  if (step == 0.1 || step == 0.5 || step == 1) return step!;
+  return 0.5;
+}
+
 SetpointSpec acSetpointSpec(Device device) {
   final sp = ((device.raw['ac'] as Map?)?['setpoint'] as Map?)
       ?.cast<String, dynamic>();
   return SetpointSpec(
     min: (sp?['min'] as num?)?.toDouble() ?? 16.0,
     max: (sp?['max'] as num?)?.toDouble() ?? 30.0,
-    step: (sp?['step'] as num?)?.toDouble() ?? 0.5,
+    step: acSetpointStep(sp?['step'] as num?),
   );
 }
 

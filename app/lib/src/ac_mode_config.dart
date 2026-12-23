@@ -3,10 +3,10 @@
 /// Standaard modusopties voor nieuwe airco-apparaten.
 const defaultAcModeOptions = <Map<String, dynamic>>[
   {'label': 'Auto', 'value': 0, 'icon': 'auto'},
-  {'label': 'Koelen', 'value': 1, 'icon': 'snow'},
-  {'label': 'Verwarmen', 'value': 2, 'icon': 'flame'},
-  {'label': 'Ventileren', 'value': 3, 'icon': 'fan'},
-  {'label': 'Drogen', 'value': 4, 'icon': 'drop'},
+  {'label': 'Koelen', 'value': 3, 'icon': 'snow'},
+  {'label': 'Verwarmen', 'value': 1, 'icon': 'flame'},
+  {'label': 'Ventileren', 'value': 9, 'icon': 'fan'},
+  {'label': 'Drogen', 'value': 14, 'icon': 'drop'},
 ];
 
 /// Standaard zichtbaar: alleen koelen en verwarmen.

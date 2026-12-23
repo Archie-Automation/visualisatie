@@ -1020,7 +1020,12 @@
                 "ga": { "$ref": "#/definitions/gaPattern" },
                 "statusGa": { "$ref": "#/definitions/gaPattern" },
                 "min": { "type": "number" },
-                "max": { "type": "number" }
+                "max": { "type": "number" },
+                "step": {
+                  "type": "number",
+                  "enum": [0.1, 0.5, 1],
+                  "description": "Stap van de plus/min-knoppen in °C."
+                }
               }
             },
             "actualTemp": {
@@ -1265,7 +1270,19 @@
       "properties": {
         "label": { "type": "string" },
         "value": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "icon": { "type": "string" }
+        "icon": { "type": "string" },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Ventilator: status hoort bij deze stand vanaf deze KNX-waarde."
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Ventilator: status hoort bij deze stand tot en met deze KNX-waarde."
+        }
       }
     },
     "universalButton": {
