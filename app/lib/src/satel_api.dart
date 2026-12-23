@@ -1809,9 +1809,20 @@ Future<SatelServiceConfig?> _loadCachedConfig() async {
 Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
     List<SatelPartitionConfig> partitions, {String? token}) async {
   // Never persist knoptekst (Aanwezig/Afwezig) as a partition title.
+  // Knopnamen migreren zodat house.json dezelfde tekst heeft als de editor.
   final clean = [
     for (final p in partitions)
-      p.copyWith(name: satelSanitizedPartitionName(p.name, p.number)),
+      p.copyWith(
+        name: satelSanitizedPartitionName(p.name, p.number),
+        armModes: [
+          for (final m in p.armModes)
+            SatelArmMode(
+              mode: m.mode,
+              name: satelArmModeMigratedName(m.mode, m.name),
+              quietExit: m.quietExit,
+            ),
+        ],
+      ),
   ];
   final hiddenError = satelHiddenPartitionError(clean);
   if (hiddenError != null) {
@@ -1839,11 +1850,29 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
         .timeout(const Duration(seconds: 5));
     if (check.statusCode == 200) {
       final body = jsonDecode(check.body) as Map<String, dynamic>;
-      final saved = _SatelMainConfig.fromJson(body).partitions;
-      final byNum = {for (final p in saved) p.number: p};
+      // Ruwe arm_modes: fromJson vult defaults als de knoppen ontbreken,
+      // en dan lijkt een ongewijzigde standaardknop wél opgeslagen.
+      final rawParts = (body['partitions'] as List?) ?? const [];
+      final rawByNum = <int, Map<String, dynamic>>{};
+      for (final item in rawParts) {
+        if (item is! Map) continue;
+        final row = item.cast<String, dynamic>();
+        final n = (row['number'] as num?)?.toInt();
+        if (n != null) rawByNum[n] = row;
+      }
       for (final want in clean) {
-        final got = byNum[want.number];
-        if (got == null || !_armModesEqual(got.armModes, want.armModes)) {
+        final raw = rawByNum[want.number];
+        final rawModes = raw?['arm_modes'];
+        final gotModes = <SatelArmMode>[
+          if (rawModes is List)
+            for (final item in rawModes)
+              if (item is Map)
+                SatelArmMode.fromJson(item.cast<String, dynamic>()),
+        ];
+        if (raw == null ||
+            rawModes is! List ||
+            rawModes.isEmpty ||
+            !_armModesEqual(gotModes, want.armModes)) {
           return (
             ok: false,
             error:
@@ -1852,8 +1881,14 @@ Future<({bool ok, String? error, String? warning})> saveSatelPartitions(
             warning: null,
           );
         }
-        if (got.visible != want.visible ||
-            got.followPartition != want.followPartition) {
+        final visible = raw['visible'] != false;
+        final followRaw = raw['follow_partition'] ?? raw['followPartition'];
+        final follow = followRaw is num
+            ? followRaw.toInt()
+            : int.tryParse('$followRaw');
+        final followPartition =
+            follow != null && follow >= 1 && follow <= 32 ? follow : null;
+        if (visible != want.visible || followPartition != want.followPartition) {
           return (
             ok: false,
             error:

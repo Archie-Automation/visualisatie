@@ -25,6 +25,10 @@ import { filterStatesForUser } from "./stateAcl";
 import { isInstallerRole, isStaffRole, normalizeRole } from "./roles";
 import { proxySatel, resetSatelFactoryConfig, satelOpLevel } from "./satelBridge";
 import {
+  preserveSatelPartitionButtons,
+  sanitizeSatelPartitions
+} from "./satelHouseConfig";
+import {
   assertUsersMutation,
   canonicalizeStoredUser,
   filterConfigForUser,
@@ -825,81 +829,7 @@ export function buildRouter(
       if (enabled !== undefined) draft.satel.enabled = Boolean(enabled);
       if (enabled === true && draft.knxAlarm) draft.knxAlarm.enabled = false;
       if (Array.isArray(partitions)) {
-        draft.satel.partitions = (
-          partitions as Array<{
-            number: unknown;
-            name: unknown;
-            arm_modes?: unknown;
-          }>
-        )
-          .filter((p) => typeof p.number === "number" && typeof p.name === "string")
-          .map((p) => {
-            const row = p as {
-              number: unknown;
-              name: unknown;
-              arm_modes?: unknown;
-              building_ids?: unknown;
-              visible?: unknown;
-              follow_partition?: unknown;
-              followPartition?: unknown;
-            };
-            const out: {
-              number: number;
-              name: string;
-              arm_modes?: Array<{
-                mode: number;
-                name: string;
-                quiet_exit?: boolean;
-              }>;
-              building_ids?: string[];
-              visible?: boolean;
-              follow_partition?: number;
-            } = {
-              number: row.number as number,
-              name: row.name as string
-            };
-            if (Array.isArray(row.arm_modes)) {
-              const modes = (
-                row.arm_modes as Array<{
-                  mode?: unknown;
-                  name?: unknown;
-                  quiet_exit?: unknown;
-                }>
-              )
-                .filter(
-                  (m) =>
-                    typeof m.mode === "number" &&
-                    m.mode >= 0 &&
-                    m.mode <= 3 &&
-                    typeof m.name === "string" &&
-                    (m.name as string).trim().length > 0
-                )
-                .map((m) => ({
-                  mode: m.mode as number,
-                  name: (m.name as string).trim(),
-                  quiet_exit: m.quiet_exit === true
-                }));
-              if (modes.length > 0) out.arm_modes = modes;
-            }
-            if (Array.isArray(row.building_ids)) {
-              const ids = row.building_ids
-                .map((id) => String(id ?? "").trim())
-                .filter((id) => id.length > 0);
-              if (ids.length > 0) out.building_ids = ids;
-            }
-            if (row.visible === false) out.visible = false;
-            const followRaw = row.follow_partition ?? row.followPartition;
-            const follow =
-              typeof followRaw === "number"
-                ? followRaw
-                : typeof followRaw === "string"
-                  ? Number(followRaw)
-                  : NaN;
-            if (Number.isInteger(follow) && follow >= 1 && follow <= 32) {
-              out.follow_partition = follow;
-            }
-            return out;
-          });
+        draft.satel.partitions = sanitizeSatelPartitions(partitions);
       }
     });
     // Tablets/Android horen de AAN-tegel pas na config_changed.
@@ -1890,6 +1820,7 @@ export function buildRouter(
     mergePasswordHashes(next, previous);
     mergeKnxAlarmPin(next, previous);
     exclusiveAlarm(next, previous);
+    preserveSatelPartitionButtons(next, previous);
     mergeLutronTelnetPasswords(next, previous);
     mergeVoipSecrets(next, previous);
     normalizeVoip(next);

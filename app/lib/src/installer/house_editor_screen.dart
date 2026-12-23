@@ -1008,6 +1008,12 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
         }
       }
 
+      // Nogmaals uit de draft: een eerdere sync mag de knoppen niet kwijt
+      // zijn voordat de volledige house-PUT house.json terugschrijft.
+      final satelPartsBeforePut = ref.read(satelPartitionsDraftProvider);
+      if (satelPartsBeforePut != null) {
+        _syncHouseSatelPartitions(satelPartsBeforePut);
+      }
       final payload = Map<String, dynamic>.from(house);
       payload['users'] = usersPayloadForSave(_users());
       final version = await putInstallerHouse(token, payload);

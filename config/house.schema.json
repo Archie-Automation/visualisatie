@@ -281,6 +281,42 @@
           }
         }
       }
+    },
+    "satel": {
+      "type": "object",
+      "description": "Satel INTEGRA. arm_modes zijn de knoppen van het bedienpaneel.",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "partitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["number", "name"],
+            "properties": {
+              "number": { "type": "integer", "minimum": 1, "maximum": 32 },
+              "name": { "type": "string" },
+              "arm_modes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["mode", "name"],
+                  "properties": {
+                    "mode": { "type": "integer", "minimum": 0, "maximum": 3 },
+                    "name": { "type": "string", "minLength": 1 },
+                    "quiet_exit": { "type": "boolean" }
+                  }
+                }
+              },
+              "building_ids": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "visible": { "type": "boolean" },
+              "follow_partition": { "type": "integer", "minimum": 1, "maximum": 32 }
+            }
+          }
+        }
+      }
     }
   },
   "definitions": {
