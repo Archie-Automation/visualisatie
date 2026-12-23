@@ -6255,6 +6255,15 @@ class _DptDropdown extends StatelessWidget {
                   ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
                   : null,
             ),
+            selectedItemBuilder: compact
+                ? (context) => [
+                      for (final o in options)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(o, overflow: TextOverflow.ellipsis),
+                        ),
+                    ]
+                : null,
             items: [
               for (final o in options)
                 DropdownMenuItem(
@@ -6551,6 +6560,21 @@ class _AcFanOptionEditor extends StatelessWidget {
 /// Groepsadres en urgentie — kort, zelfde kolombreedte.
 const double _kMeldingNarrowCol = 140;
 
+/// Soort moet "Melding" en "Waarde" heel tonen.
+const double _kMeldingKindCol = 156;
+
+/// Dichtgeklapt toont de DPT-code, bijvoorbeeld 9.001.
+const double _kMeldingDptCol = 132;
+
+/// Icoonkeuze moet de gekozen naam heel tonen.
+const double _kMeldingIconCol = 128;
+
+/// Urgentie moet "Belangrijk" heel tonen.
+const double _kMeldingUrgencyCol = 168;
+
+/// Onder deze breedte blijft de regel leesbaar en schuift hij horizontaal.
+const double _kMeldingTableMinWidth = 1280;
+
 class MeldingInstallerSection extends StatefulWidget {
   const MeldingInstallerSection({
     super.key,
@@ -6645,22 +6669,47 @@ class _MeldingInstallerSectionState extends State<MeldingInstallerSection> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           )
-        else ...[
-          const _OverviewColHeader([
-            (label: 'Soort', flex: 0, width: 156.0),
-            (label: 'Onderwerp', flex: 3, width: null),
-            (label: 'Groepsadres', flex: 2, width: null),
-            (label: 'DPT', flex: 2, width: null),
-            (label: '', flex: 0, width: 40.0),
-          ]),
-          for (int i = 0; i < _items.length; i++)
-            _MeldingItemEditor(
-              key: ValueKey(_items[i]['id']),
-              item: _items[i],
-              onChanged: (updated) => _updateItem(i, updated),
-              onDelete: () => _removeItem(i),
-            ),
-        ],
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final available = constraints.maxWidth.isFinite
+                  ? constraints.maxWidth
+                  : _kMeldingTableMinWidth;
+              final tableWidth = available < _kMeldingTableMinWidth
+                  ? _kMeldingTableMinWidth
+                  : available;
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: tableWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _OverviewColHeader([
+                        (label: 'Soort', flex: 0, width: _kMeldingKindCol),
+                        (label: 'Onderwerp', flex: 3, width: null),
+                        (label: 'Groepsadres', flex: 0, width: _kMeldingNarrowCol),
+                        (label: 'DPT', flex: 0, width: _kMeldingDptCol),
+                        (label: 'Urgentie', flex: 0, width: _kMeldingUrgencyCol),
+                        (label: 'Actief bij', flex: 2, width: null),
+                        (label: 'Tekst aan', flex: 1, width: null),
+                        (label: 'Tekst uit', flex: 1, width: null),
+                        (label: 'Icoon', flex: 0, width: _kMeldingIconCol),
+                        (label: '', flex: 0, width: 40.0),
+                      ]),
+                      for (int i = 0; i < _items.length; i++)
+                        _MeldingItemEditor(
+                          key: ValueKey(_items[i]['id']),
+                          item: _items[i],
+                          onChanged: (updated) => _updateItem(i, updated),
+                          onDelete: () => _removeItem(i),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         if (_items.length < 24) ...[
           LuxeAddRow(
             label: 'Melding toevoegen',
@@ -6723,7 +6772,7 @@ class _MeldingItemEditor extends StatelessWidget {
         : 'none';
 
     final kindField = SizedBox(
-      width: 156,
+      width: _kMeldingKindCol,
       child: DropdownButtonFormField<String>(
         key: ValueKey('kind-${isValue ? 'waarde' : 'melding'}'),
         initialValue: isValue ? 'waarde' : 'melding',
@@ -6752,73 +6801,179 @@ class _MeldingItemEditor extends StatelessWidget {
       ),
     );
 
+    final configRow = Row(
+      children: [
+        kindField,
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 3,
+          child: _StrField(
+            label: 'Onderwerp',
+            value: item['label'] as String? ?? '',
+            compact: true,
+            onChanged: (v) => _set(
+              'label',
+              v.isEmpty ? (isValue ? 'Waarde' : 'Melding') : v,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: _kMeldingNarrowCol,
+          child: _StrField(
+            label: 'Groepsadres',
+            value: item['ga'] as String? ?? '',
+            compact: true,
+            gaSearch: true,
+            gaDptHint: 'DPT$dpt',
+            onChanged: (v) => _set('ga', v),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: _kMeldingDptCol,
+          child: _DptDropdown(
+            label: 'DPT',
+            value: dpt,
+            options: const [
+              '1.001', '1.002', '1.008', '1.009', '1.011',
+              '5.001', '5.010', '6.001',
+              '7.001', '8.001',
+              '9.001', '9.002', '9.004', '9.005', '9.006',
+              '9.007', '9.008', '9.009', '9.020', '9.021',
+              '12.001', '13.001', '14.019', '14.068', 'hex',
+            ],
+            compact: true,
+            onChanged: (v) => _set('dpt', v),
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: _kMeldingUrgencyCol,
+          child: isValue
+              ? const SizedBox.shrink()
+              : DropdownButtonFormField<String>(
+                  initialValue: urgency,
+                  isExpanded: true,
+                  decoration: luxeFilledDecoration().copyWith(
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'urgent',
+                      child: Text('Urgent'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'belangrijk',
+                      child: Text('Belangrijk'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'minder_belangrijk',
+                      child: Text('Info'),
+                    ),
+                  ],
+                  onChanged: (v) => _set('urgency', v ?? 'minder_belangrijk'),
+                ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: isValue || is1bit
+              ? const SizedBox.shrink()
+              : Row(
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: const {'eq', 'gt', 'lt', 'gte', 'lte'}
+                                .contains(item['activeCompare'])
+                            ? item['activeCompare'] as String
+                            : 'eq',
+                        isExpanded: true,
+                        decoration: luxeFilledDecoration().copyWith(
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 10),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'eq', child: Text('=')),
+                          DropdownMenuItem(value: 'gt', child: Text('>')),
+                          DropdownMenuItem(value: 'lt', child: Text('<')),
+                          DropdownMenuItem(value: 'gte', child: Text('≥')),
+                          DropdownMenuItem(value: 'lte', child: Text('≤')),
+                        ],
+                        onChanged: (v) => _set(
+                          'activeCompare',
+                          v == null || v == 'eq' ? null : v,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _StrField(
+                        label: 'Actief bij',
+                        value: item['activeValue']?.toString() ?? '',
+                        compact: true,
+                        onChanged: (v) {
+                          final n = double.tryParse(v.replaceAll(',', '.'));
+                          _set('activeValue', n);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 1,
+          child: isValue
+              ? const SizedBox.shrink()
+              : _StrField(
+                  label: 'Tekst aan',
+                  value: item['activeLabel'] as String? ?? '',
+                  compact: true,
+                  onChanged: (v) => _set('activeLabel', v.isEmpty ? null : v),
+                ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 1,
+          child: isValue
+              ? const SizedBox.shrink()
+              : _StrField(
+                  label: 'Tekst uit',
+                  value: item['inactiveLabel'] as String? ?? '',
+                  compact: true,
+                  onChanged: (v) =>
+                      _set('inactiveLabel', v.isEmpty ? null : v),
+                ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: _kMeldingIconCol,
+          child: _IconPickerField(
+            label: 'Icoon',
+            value: item['icon'] as String?,
+            compact: true,
+            onChanged: (v) => _set('icon', v),
+          ),
+        ),
+        SizedBox(
+          width: 40,
+          child: IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            color: LuxeColors.inkSoft,
+            tooltip: tr(context, 'Verwijder regel'),
+            onPressed: onDelete,
+          ),
+        ),
+      ],
+    );
+
     if (isValue) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Row(
-          children: [
-            kindField,
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 3,
-              child: _StrField(
-                label: 'Onderwerp',
-                value: item['label'] as String? ?? '',
-                compact: true,
-                onChanged: (v) => _set('label', v.isEmpty ? 'Waarde' : v),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: _StrField(
-                label: 'Groepsadres',
-                value: item['ga'] as String? ?? '',
-                compact: true,
-                gaSearch: true,
-                gaDptHint: 'DPT$dpt',
-                onChanged: (v) => _set('ga', v),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 3,
-              child: _DptDropdown(
-                label: 'DPT',
-                value: dpt,
-                options: const [
-                  '1.001', '1.002', '1.008', '1.009', '1.011',
-                  '5.001', '5.010', '6.001',
-                  '7.001', '8.001',
-                  '9.001', '9.002', '9.004', '9.005', '9.006',
-                  '9.007', '9.008', '9.009', '9.020', '9.021',
-                  '12.001', '13.001', '14.019', '14.068', 'hex',
-                ],
-                compact: true,
-                onChanged: (v) => _set('dpt', v),
-              ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 140,
-              child: _IconPickerField(
-                label: 'Icoon',
-                value: item['icon'] as String?,
-                compact: true,
-                onChanged: (v) => _set('icon', v),
-              ),
-            ),
-            SizedBox(
-              width: 40,
-              child: IconButton(
-                icon: const Icon(Icons.delete_outline, size: 18),
-                color: LuxeColors.inkSoft,
-                tooltip: tr(context, 'Verwijder regel'),
-                onPressed: onDelete,
-              ),
-            ),
-          ],
-        ),
+        child: configRow,
       );
     }
 
@@ -6826,169 +6981,7 @@ class _MeldingItemEditor extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         children: [
-          Row(
-        children: [
-          kindField,
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 3,
-            child: _StrField(
-              label: 'Onderwerp',
-              value: item['label'] as String? ?? '',
-              compact: true,
-              onChanged: (v) => _set('label', v.isEmpty ? 'Melding' : v),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 2,
-            child: _StrField(
-              label: 'Groepsadres',
-              value: item['ga'] as String? ?? '',
-              compact: true,
-              gaSearch: true,
-              gaDptHint: 'DPT$dpt',
-              onChanged: (v) => _set('ga', v),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 2,
-            child: _DptDropdown(
-              label: 'DPT',
-              value: dpt,
-              options: const [
-                '1.001', '1.002', '1.008', '1.009', '1.011',
-                '5.001', '5.010', '6.001',
-                '7.001', '8.001',
-                '9.001', '9.002', '9.004', '9.005', '9.006',
-                '9.007', '9.008', '9.009', '9.020', '9.021',
-                '12.001', '13.001', '14.019', '14.068', 'hex',
-              ],
-              compact: true,
-              onChanged: (v) => _set('dpt', v),
-            ),
-          ),
-          SizedBox(
-            width: 40,
-            child: IconButton(
-              icon: const Icon(Icons.delete_outline, size: 18),
-              color: LuxeColors.inkSoft,
-              tooltip: tr(context, 'Verwijder melding'),
-              onPressed: onDelete,
-            ),
-          ),
-        ],
-      ),
-          const SizedBox(height: 6),
-          Row(
-        children: [
-          SizedBox(
-            width: _kMeldingNarrowCol,
-            child: DropdownButtonFormField<String>(
-              initialValue: urgency,
-              isExpanded: true,
-              decoration: luxeFilledDecoration().copyWith(
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              items: const [
-                DropdownMenuItem(
-                  value: 'urgent',
-                  child: Text('Urgent'),
-                ),
-                DropdownMenuItem(
-                  value: 'belangrijk',
-                  child: Text('Belangrijk'),
-                ),
-                DropdownMenuItem(
-                  value: 'minder_belangrijk',
-                  child: Text('Info'),
-                ),
-              ],
-              onChanged: (v) => _set('urgency', v ?? 'minder_belangrijk'),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 2,
-            child: is1bit
-                ? const SizedBox.shrink()
-                : Row(
-                    children: [
-                      SizedBox(
-                        width: 64,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: const {'eq', 'gt', 'lt', 'gte', 'lte'}
-                                  .contains(item['activeCompare'])
-                              ? item['activeCompare'] as String
-                              : 'eq',
-                          isExpanded: true,
-                          decoration: luxeFilledDecoration().copyWith(
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 10),
-                          ),
-                          items: const [
-                            DropdownMenuItem(value: 'eq', child: Text('=')),
-                            DropdownMenuItem(value: 'gt', child: Text('>')),
-                            DropdownMenuItem(value: 'lt', child: Text('<')),
-                            DropdownMenuItem(value: 'gte', child: Text('≥')),
-                            DropdownMenuItem(value: 'lte', child: Text('≤')),
-                          ],
-                          onChanged: (v) => _set(
-                            'activeCompare',
-                            v == null || v == 'eq' ? null : v,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: _StrField(
-                          label: 'Actief bij',
-                          value: item['activeValue']?.toString() ?? '',
-                          compact: true,
-                          onChanged: (v) {
-                            final n =
-                                double.tryParse(v.replaceAll(',', '.'));
-                            _set('activeValue', n);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 1,
-            child: _StrField(
-              label: 'Tekst aan',
-              value: item['activeLabel'] as String? ?? '',
-              compact: true,
-              onChanged: (v) => _set('activeLabel', v.isEmpty ? null : v),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 1,
-            child: _StrField(
-              label: 'Tekst uit',
-              value: item['inactiveLabel'] as String? ?? '',
-              compact: true,
-              onChanged: (v) => _set('inactiveLabel', v.isEmpty ? null : v),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 1,
-            child: _IconPickerField(
-              label: 'Icoon',
-              value: item['icon'] as String?,
-              compact: true,
-              onChanged: (v) => _set('icon', v),
-            ),
-          ),
-        ],
-      ),
+          configRow,
           const SizedBox(height: 6),
           Row(
             children: [

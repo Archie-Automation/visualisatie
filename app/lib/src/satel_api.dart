@@ -385,18 +385,11 @@ String satelArmModeDefaultName(int mode) => switch (mode) {
       _ => 'Modus $mode',
     };
 
-/// Oude standaardlabels worden de nieuwe knopnamen. Eigen tekst blijft.
+/// Lege knoptekst krijgt de standaardnaam. Elke ingevulde tekst blijft staan,
+/// ook een oude standaard zoals Afwezig.
 String satelArmModeMigratedName(int mode, String name) {
   final text = name.trim();
-  const legacy = {
-    0: 'afwezig',
-    1: 'deel 1',
-    2: 'aanwezig',
-    3: 'nacht',
-  };
-  if (text.isEmpty || text.toLowerCase() == legacy[mode]) {
-    return satelArmModeDefaultName(mode);
-  }
+  if (text.isEmpty) return satelArmModeDefaultName(mode);
   return text;
 }
 

@@ -22,13 +22,6 @@ const DEFAULT_ARM_MODE_NAMES: Record<number, string> = {
   3: "inschakelen zonder vertraging"
 };
 
-const LEGACY_ARM_MODE_NAMES: Record<number, string> = {
-  0: "afwezig",
-  1: "deel 1",
-  2: "aanwezig",
-  3: "nacht"
-};
-
 function asInt(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value);
   if (typeof value === "string" && value.trim() !== "") {
@@ -38,12 +31,10 @@ function asInt(value: unknown): number | null {
   return null;
 }
 
-/** Oude standaardlabels worden de nieuwe knopnamen. Eigen tekst blijft. */
+/** Lege knoptekst krijgt de standaardnaam. Ingevulde tekst blijft staan. */
 export function migrateArmModeName(mode: number, name: string): string {
   const text = name.trim();
-  if (!text || text.toLowerCase() === LEGACY_ARM_MODE_NAMES[mode]) {
-    return DEFAULT_ARM_MODE_NAMES[mode] ?? `modus ${mode}`;
-  }
+  if (!text) return DEFAULT_ARM_MODE_NAMES[mode] ?? `modus ${mode}`;
   return text;
 }
 

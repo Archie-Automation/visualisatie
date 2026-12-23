@@ -95,7 +95,7 @@ class ArmModeConfig(BaseModel):
     )
 
     @model_validator(mode="after")
-    def _rename_legacy_default(self) -> "ArmModeConfig":
+    def _fill_empty_name(self) -> "ArmModeConfig":
         self.name = migrate_arm_mode_name(self.mode, self.name)
         return self
 
@@ -107,22 +107,13 @@ _DEFAULT_ARM_MODE_NAMES = {
     3: "inschakelen zonder vertraging",
 }
 
-# Oude standaardlabels. Een eigen knoptekst blijft staan.
-_LEGACY_ARM_MODE_NAMES = {
-    0: "afwezig",
-    1: "deel 1",
-    2: "aanwezig",
-    3: "nacht",
-}
-
-
 def default_arm_mode_name(mode: int) -> str:
     return _DEFAULT_ARM_MODE_NAMES.get(mode, f"modus {mode}")
 
 
 def migrate_arm_mode_name(mode: int, name: str) -> str:
     text = (name or "").strip()
-    if not text or text.casefold() == _LEGACY_ARM_MODE_NAMES.get(mode):
+    if not text:
         return default_arm_mode_name(mode)
     return text
 

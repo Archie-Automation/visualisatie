@@ -32,7 +32,20 @@ test("sanitizeSatelPartitions bewaart knopnamen, ook bij verborgen partitie", ()
   assert.equal(parts[1]?.visible, false);
   assert.equal(parts[1]?.follow_partition, 1);
   assert.deepEqual(parts[1]?.arm_modes, [
-    { mode: 2, name: "nachtmodus", quiet_exit: true }
+    { mode: 2, name: "Aanwezig", quiet_exit: true }
+  ]);
+});
+
+test("sanitizeSatelPartitions houdt Afwezig als knoptekst", () => {
+  const parts = sanitizeSatelPartitions([
+    {
+      number: 1,
+      name: "Woning",
+      arm_modes: [{ mode: 0, name: "Afwezig", quiet_exit: false }]
+    }
+  ]);
+  assert.deepEqual(parts[0]?.arm_modes, [
+    { mode: 0, name: "Afwezig", quiet_exit: false }
   ]);
 });
 

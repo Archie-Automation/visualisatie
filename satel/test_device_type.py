@@ -101,15 +101,16 @@ def test_unused_zone_keeps_factory_name() -> None:
     assert zone_used_in_dloadx("Voordeur", 1, 0, require_partition=True) is False
 
 
-def test_legacy_arm_mode_names_migrate() -> None:
+def test_arm_mode_names_keep_installer_text() -> None:
     from satel.config_schema import ArmModeConfig, migrate_arm_mode_name
 
-    assert migrate_arm_mode_name(0, "Afwezig") == "volledig inschakelen"
-    assert migrate_arm_mode_name(1, "Deel 1") == "gedeeltelijk inschakelen"
-    assert migrate_arm_mode_name(2, "Aanwezig") == "nachtmodus"
-    assert migrate_arm_mode_name(3, "Nacht") == "inschakelen zonder vertraging"
+    assert migrate_arm_mode_name(0, "Afwezig") == "Afwezig"
+    assert migrate_arm_mode_name(1, "Deel 1") == "Deel 1"
+    assert migrate_arm_mode_name(2, "Aanwezig") == "Aanwezig"
+    assert migrate_arm_mode_name(3, "Nacht") == "Nacht"
     assert migrate_arm_mode_name(2, "Avond") == "Avond"
-    assert ArmModeConfig(mode=0, name="Afwezig").name == "volledig inschakelen"
+    assert migrate_arm_mode_name(0, "  ") == "volledig inschakelen"
+    assert ArmModeConfig(mode=0, name="Afwezig").name == "Afwezig"
 
 
 def test_arm_stays_exit_until_panel_exit_ends() -> None:

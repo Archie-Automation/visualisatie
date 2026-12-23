@@ -36,4 +36,10 @@ void main() {
     expect(satelArmModeNameIsFactory('Afwezig'), isTrue);
     expect(satelArmModeNameIsFactory('Avondstand'), isFalse);
   });
+
+  test('knoptekst Afwezig blijft staan', () {
+    expect(satelArmModeMigratedName(0, 'Afwezig'), 'Afwezig');
+    expect(satelArmModeMigratedName(2, 'Aanwezig'), 'Aanwezig');
+    expect(satelArmModeMigratedName(0, '  '), 'volledig inschakelen');
+  });
 }
