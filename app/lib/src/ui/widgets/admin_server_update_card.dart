@@ -66,9 +66,10 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
       _progress = tr(context, 'Update starten…');
     });
     try {
-      await postServerUpdate(token);
+      final started = await postServerUpdate(token);
       final result = await waitForServerUpdate(
         token: token,
+        previousFinishedAt: started.finishedAt,
         onMessage: (m) {
           if (mounted) setState(() => _progress = m);
         },

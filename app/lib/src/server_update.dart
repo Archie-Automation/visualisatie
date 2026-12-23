@@ -12,6 +12,8 @@ class ServerUpdateStatus {
     required this.agentReady,
     this.step,
     this.error,
+    this.startedAt,
+    this.finishedAt,
   });
 
   final String state;
@@ -19,6 +21,8 @@ class ServerUpdateStatus {
   final bool agentReady;
   final String? step;
   final String? error;
+  final String? startedAt;
+  final String? finishedAt;
 
   bool get isBusy => state == 'queued' || state == 'running';
   bool get isSuccess => state == 'success';
@@ -32,6 +36,8 @@ class ServerUpdateStatus {
       agentReady: j['agentReady'] == true,
       step: (j['step'] as String?)?.trim(),
       error: (j['error'] as String?)?.trim(),
+      startedAt: (j['startedAt'] as String?)?.trim(),
+      finishedAt: (j['finishedAt'] as String?)?.trim(),
     );
   }
 }
@@ -78,21 +84,38 @@ Future<ServerUpdateStatus> postServerUpdate(String token) async {
 /// How the tablet should treat one poll while waiting for a Archie OS server update.
 enum ServerUpdateWaitDecision { wait, success, error }
 
+bool _finishedAfter(String? finishedAt, String? previousFinishedAt) {
+  final finished = finishedAt == null ? null : DateTime.tryParse(finishedAt);
+  if (finished == null) return false;
+  if (previousFinishedAt == null || previousFinishedAt.isEmpty) return true;
+  final previous = DateTime.tryParse(previousFinishedAt);
+  if (previous == null) return true;
+  return finished.isAfter(previous);
+}
+
 /// The agent resets to idle ("Wacht op update-opdracht") immediately after
 /// success. Missing that brief success used to leave the tablet waiting 25 min.
+/// A leftover success from the previous run is not this update.
 ServerUpdateWaitDecision decideServerUpdateWait({
   required ServerUpdateStatus status,
   required bool sawBusy,
   required bool sawOutage,
-  required Duration elapsed,
+  String? previousFinishedAt,
 }) {
   if (status.isError) return ServerUpdateWaitDecision.error;
-  if (status.isSuccess) return ServerUpdateWaitDecision.success;
   if (status.isBusy) return ServerUpdateWaitDecision.wait;
-  if (sawBusy || sawOutage) return ServerUpdateWaitDecision.success;
-  if (elapsed >= const Duration(seconds: 15)) {
-    return ServerUpdateWaitDecision.success;
+  if (status.isSuccess) {
+    if (_finishedAfter(status.finishedAt, previousFinishedAt)) {
+      return ServerUpdateWaitDecision.success;
+    }
+    if (sawBusy &&
+        (previousFinishedAt == null || previousFinishedAt.isEmpty) &&
+        (status.finishedAt == null || status.finishedAt!.isEmpty)) {
+      return ServerUpdateWaitDecision.success;
+    }
+    return ServerUpdateWaitDecision.wait;
   }
+  if (sawBusy || sawOutage) return ServerUpdateWaitDecision.success;
   return ServerUpdateWaitDecision.wait;
 }
 
@@ -111,9 +134,9 @@ Future<ServerUpdateStatus> waitForServerUpdate({
   required String token,
   void Function(String message)? onMessage,
   Duration timeout = const Duration(minutes: 25),
+  String? previousFinishedAt,
 }) async {
   final deadline = DateTime.now().add(timeout);
-  final started = DateTime.now();
   var last = const ServerUpdateStatus(
     state: 'queued',
     message: 'Update aangevraagd…',
@@ -130,7 +153,7 @@ Future<ServerUpdateStatus> waitForServerUpdate({
         status: last,
         sawBusy: sawBusy,
         sawOutage: sawOutage,
-        elapsed: DateTime.now().difference(started),
+        previousFinishedAt: previousFinishedAt,
       )) {
         case ServerUpdateWaitDecision.success:
           return ServerUpdateStatus(
@@ -139,6 +162,8 @@ Future<ServerUpdateStatus> waitForServerUpdate({
             agentReady: last.agentReady,
             step: last.step,
             error: last.error,
+            startedAt: last.startedAt,
+            finishedAt: last.finishedAt,
           );
         case ServerUpdateWaitDecision.error:
           return last;

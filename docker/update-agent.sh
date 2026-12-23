@@ -59,8 +59,10 @@ elif env("ST_ERROR") is not None:
 if env("ST_STARTED") == "1" or (state == "running" and not out.get("startedAt")):
     now = out["agentHeartbeatAt"]
     out["startedAt"] = now
-    if not out.get("requestedAt"):
-        out["requestedAt"] = now
+    out["requestedAt"] = now
+    # Oude success-tijd mag niet blijven staan: de tablet zou die
+    # anders als "deze update is klaar" lezen voordat de build begint.
+    out["finishedAt"] = None
 if env("ST_FINISHED") == "1":
     out["finishedAt"] = out["agentHeartbeatAt"]
 if env("ST_CLEAR_TIMES") == "1":
@@ -85,6 +87,33 @@ detect_docker() {
     return
   fi
   echo ""
+}
+
+container_started_at() {
+  $DOCKER inspect -f '{{.State.StartedAt}}' archie-os-stack 2>/dev/null || true
+}
+
+container_running() {
+  [ "$($DOCKER inspect -f '{{.State.Running}}' archie-os-stack 2>/dev/null || true)" = "true" ]
+}
+
+api_responds() {
+  python3 - <<'PY'
+import urllib.request
+urllib.request.urlopen("http://127.0.0.1:4000/api/version", timeout=3).read(64)
+PY
+}
+
+wait_stack_up() {
+  i=0
+  while [ "$i" -lt 60 ]; do
+    if container_running && api_responds >/dev/null 2>&1; then
+      return 0
+    fi
+    i=$((i + 1))
+    sleep 2
+  done
+  return 1
 }
 
 github_token() {
@@ -460,10 +489,30 @@ run_update() {
 
   ST_STATE=running ST_STEP=build ST_MESSAGE="Software bouwen. Meestal 1–3 minuten. Het huis blijft werken tot de herstart aan het eind." write_status
 
-  # Asterisk zit in knx-stack; --remove-orphans haalt de oude losse container weg.
-  if ! ( cd "$DOCKER_DIR" && $DOCKER compose --env-file .env up -d --build --remove-orphans knx-stack >>"$LOG" 2>&1 ); then
+  started_before="$(container_started_at)"
+  log "container startedAt before=$started_before"
+
+  # --build alleen is niet genoeg: bij een ongewijzigde image laat compose
+  # de oude container draaien en is `up` in een paar seconden klaar.
+  # --force-recreate start het proces opnieuw. Asterisk zit in knx-stack;
+  # --remove-orphans haalt de oude losse container weg.
+  if ! ( cd "$DOCKER_DIR" && $DOCKER compose --env-file .env up -d --build --force-recreate --remove-orphans knx-stack >>"$LOG" 2>&1 ); then
     ST_STATE=error ST_STEP=build ST_MESSAGE="App bouwen/starten mislukt. Zie docker/data/update-agent.log op de NUC." ST_ERROR="compose_failed" ST_FINISHED=1 write_status
     log "fail compose_failed knx-stack"
+    return 1
+  fi
+
+  started_after="$(container_started_at)"
+  log "container startedAt after=$started_after"
+  if [ -z "$started_after" ] || [ "$started_after" = "$started_before" ]; then
+    ST_STATE=error ST_STEP=build ST_MESSAGE="De server is niet opnieuw gestart. Zie docker/data/update-agent.log op de NUC." ST_ERROR="container_not_restarted" ST_FINISHED=1 write_status
+    log "fail container_not_restarted before=$started_before after=$started_after"
+    return 1
+  fi
+
+  if ! wait_stack_up; then
+    ST_STATE=error ST_STEP=build ST_MESSAGE="De server kwam na de herstart niet terug. Zie docker/data/update-agent.log op de NUC." ST_ERROR="stack_not_up" ST_FINISHED=1 write_status
+    log "fail stack_not_up"
     return 1
   fi
 

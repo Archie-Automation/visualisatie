@@ -7,7 +7,7 @@ import fs from "node:fs";
 import express from "express";
 import cors from "cors";
 import { logger } from "./logger";
-import { collectAllGAs, loadConfig } from "./config";
+import { collectAllGAs, getConfig, loadConfig } from "./config";
 import { KnxBus } from "./knxBus";
 import { buildRouter } from "./routes";
 import { LogStore } from "./logStore";
@@ -239,9 +239,11 @@ function main() {
   const listenPort = Number(process.env.PORT ?? 4000);
   const mediaBase = () =>
     (process.env.MEDIA_BASE_URL ?? "http://localhost:1984").replace(/\/+$/, "");
-  const stopSnapshotWarmer = startCameraSnapshotWarmer(loadConfig, mediaBase);
+  // getConfig, niet loadConfig: opnieuw van schijf lezen hoogt configVersion
+  // elke seconde op en laat installer-Opslaan daarna op 409 stuklopen.
+  const stopSnapshotWarmer = startCameraSnapshotWarmer(getConfig, mediaBase);
   const stopHlsWarmKeeper = startHlsWarmKeeper(mediaBase, () => {
-    const cfg = loadConfig();
+    const cfg = getConfig();
     return [
       ...collectCameras(cfg).map((d) => cameraPath(d)),
       ...collectIntercoms(cfg).map((d) => cameraPath(d))

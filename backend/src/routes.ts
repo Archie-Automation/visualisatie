@@ -1766,7 +1766,7 @@ export function buildRouter(
 
   r.put("/installer/house", requireAuth, requireInstaller, async (req, res) => {
     keepUpdateChannel(req.body);
-    const previous = getConfig();
+    let previous = getConfig();
     const bodyRec = req.body as Record<string, unknown>;
     // Optimistic concurrency: If-Match / body.configVersion.
     const ifMatchRaw =
@@ -1817,6 +1817,9 @@ export function buildRouter(
         .json({ error: "validation failed", issues: parsed.errors });
     }
     const next = parsed.data;
+    // Na de await kan POST /satel-config de knopnamen al hebben bijgewerkt.
+    // De eerdere `previous` zou die nieuwe namen dan weer terugzetten.
+    previous = getConfig();
     mergePasswordHashes(next, previous);
     mergeKnxAlarmPin(next, previous);
     exclusiveAlarm(next, previous);

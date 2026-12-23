@@ -109,11 +109,11 @@ Future<void> factoryResetInstallerHouse(String token) async {
 }
 
 Future<int> putInstallerHouse(String token, Map<String, dynamic> house) async {
-  // Meestal faalt dit op een stale configVersion (andere save / Gebruikers /
-  // logica heeft de teller al opgehoogd). Eén rebase+retry voorkomt
-  // "Bad state: version conflict" zonder de editor te verliezen.
+  // Een stale configVersion (andere save, of de server die de teller
+  // ophoogt) mag Opslaan niet laten mislukken. Opnieuw proberen met de
+  // versie uit de 409, zonder de editor te verliezen.
   final payload = Map<String, dynamic>.from(house);
-  for (var attempt = 0; attempt < 2; attempt++) {
+  for (var attempt = 0; attempt < 5; attempt++) {
     final res = await http.put(
       Uri.parse('$apiBase/api/installer/house'),
       headers: {
@@ -139,7 +139,7 @@ Future<int> putInstallerHouse(String token, Map<String, dynamic> house) async {
     if (issues is List) {
       throw StateError('Validatiefout:\n${issues.join('\n')}');
     }
-    if (res.statusCode == 409 && attempt == 0) {
+    if (res.statusCode == 409 && attempt < 4) {
       final serverVersion = body['version'];
       if (serverVersion is num) {
         payload['configVersion'] = serverVersion.toInt();

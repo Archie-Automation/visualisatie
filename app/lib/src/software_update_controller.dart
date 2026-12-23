@@ -135,9 +135,10 @@ class SoftwareUpdateController extends Notifier<SoftwareUpdateState> {
       error: null,
     );
     try {
-      await postServerUpdate(token);
+      final started = await postServerUpdate(token);
       final result = await waitForServerUpdate(
         token: token,
+        previousFinishedAt: started.finishedAt,
         onMessage: (m) => state = state.copyWith(serverProgress: m),
       );
       if (result.isError) {

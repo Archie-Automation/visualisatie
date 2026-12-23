@@ -15,7 +15,6 @@ void main() {
         status: _s('idle', message: 'Wacht op update-opdracht.'),
         sawBusy: true,
         sawOutage: false,
-        elapsed: Duration.zero,
       ),
       ServerUpdateWaitDecision.success,
     );
@@ -27,7 +26,6 @@ void main() {
         status: _s('idle', message: 'Wacht op update-opdracht.'),
         sawBusy: false,
         sawOutage: true,
-        elapsed: Duration.zero,
       ),
       ServerUpdateWaitDecision.success,
     );
@@ -39,7 +37,6 @@ void main() {
         status: _s('running', message: 'Software bouwen.'),
         sawBusy: true,
         sawOutage: false,
-        elapsed: const Duration(minutes: 5),
       ),
       ServerUpdateWaitDecision.wait,
     );
@@ -51,9 +48,53 @@ void main() {
         status: _s('error', message: 'mislukt'),
         sawBusy: true,
         sawOutage: false,
-        elapsed: Duration.zero,
       ),
       ServerUpdateWaitDecision.error,
+    );
+  });
+
+  test('leftover success from the previous run keeps waiting', () {
+    expect(
+      decideServerUpdateWait(
+        status: const ServerUpdateStatus(
+          state: 'success',
+          message: 'Server wordt bijgewerkt.',
+          agentReady: true,
+          finishedAt: '2026-12-23T21:46:44Z',
+        ),
+        sawBusy: false,
+        sawOutage: false,
+        previousFinishedAt: '2026-12-23T21:46:44Z',
+      ),
+      ServerUpdateWaitDecision.wait,
+    );
+  });
+
+  test('success with a newer finishedAt is this update', () {
+    expect(
+      decideServerUpdateWait(
+        status: const ServerUpdateStatus(
+          state: 'success',
+          message: 'Server wordt bijgewerkt.',
+          agentReady: true,
+          finishedAt: '2026-12-23T22:10:01Z',
+        ),
+        sawBusy: false,
+        sawOutage: false,
+        previousFinishedAt: '2026-12-23T21:46:44Z',
+      ),
+      ServerUpdateWaitDecision.success,
+    );
+  });
+
+  test('idle without a running update is not success', () {
+    expect(
+      decideServerUpdateWait(
+        status: _s('idle', message: 'Wacht op update-opdracht.'),
+        sawBusy: false,
+        sawOutage: false,
+      ),
+      ServerUpdateWaitDecision.wait,
     );
   });
 
