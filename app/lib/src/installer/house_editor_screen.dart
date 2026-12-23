@@ -61,6 +61,8 @@ import '../satel_api.dart'
         satelZonesSaveRequestProvider,
         satelFullSaveRequestProvider,
         satelPartitionsDraftProvider,
+        SatelPartitionsFlush,
+        satelPartitionsFlushProvider,
         satelZonesDraftProvider,
         satelZoneIsMeldingTarget,
         pickSatelArmModes,
@@ -952,7 +954,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
           return;
         }
       }
-      final satelParts = ref.read(satelPartitionsDraftProvider);
+      final flushedParts = ref.read(satelPartitionsFlushProvider).flush?.call();
+      final satelParts =
+          flushedParts ?? ref.read(satelPartitionsDraftProvider);
       String? satelWarn;
       if (satelParts != null) {
         _syncHouseSatelPartitions(satelParts);
@@ -1010,7 +1014,9 @@ class _HouseEditorScreenState extends ConsumerState<HouseEditorScreen> {
 
       // Nogmaals uit de draft: een eerdere sync mag de knoppen niet kwijt
       // zijn voordat de volledige house-PUT house.json terugschrijft.
-      final satelPartsBeforePut = ref.read(satelPartitionsDraftProvider);
+      final satelPartsBeforePut =
+          ref.read(satelPartitionsFlushProvider).flush?.call() ??
+              ref.read(satelPartitionsDraftProvider);
       if (satelPartsBeforePut != null) {
         _syncHouseSatelPartitions(satelPartsBeforePut);
       }
@@ -11112,11 +11118,27 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   int _loadGen = 0;
   final Map<int, GlobalKey<_PartitionEditorCardState>> _editorKeys = {};
 
+  late final SatelPartitionsFlush _flushSlot;
+
   @override
   void initState() {
     super.initState();
+    _flushSlot = ref.read(satelPartitionsFlushProvider);
     // Load after first frame so providers are ready.
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    if (_flushSlot.flush == _flushAndPublish) _flushSlot.flush = null;
+    super.dispose();
+  }
+
+  List<SatelPartitionConfig>? _flushAndPublish() {
+    if (_local == null) return null;
+    final snap = _flushEditors();
+    _publishDraft(snap);
+    return snap;
   }
 
   List<SatelPartitionConfig> _flushEditors() {
@@ -11331,6 +11353,7 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
   @override
   Widget build(BuildContext context) {
     final list = _local;
+    ref.read(satelPartitionsFlushProvider).flush = _flushAndPublish;
 
     ref.listen<int>(satelInstallerReloadProvider, (prev, next) {
       if (prev == null || prev == next) return;

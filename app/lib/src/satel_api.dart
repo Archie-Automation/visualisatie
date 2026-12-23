@@ -944,6 +944,15 @@ final satelPartitionsDraftProvider =
     NotifierProvider<SatelPartitionsDraftNotifier, List<SatelPartitionConfig>?>(
         SatelPartitionsDraftNotifier.new);
 
+/// Header-Opslaan leest de knoptekst uit de editors, niet uit een oude draft.
+class SatelPartitionsFlush {
+  List<SatelPartitionConfig>? Function()? flush;
+}
+
+final satelPartitionsFlushProvider = Provider<SatelPartitionsFlush>(
+  (ref) => SatelPartitionsFlush(),
+);
+
 /// Live draft from the Outputs/deuren editors for header Opslaan.
 class SatelOutputsDraftNotifier extends Notifier<List<SatelOutputMapping>?> {
   @override

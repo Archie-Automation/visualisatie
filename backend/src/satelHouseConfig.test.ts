@@ -60,3 +60,35 @@ test("preserveSatelPartitionButtons houdt knoppen als de PUT ze weglaat", () => 
     { mode: 2, name: "Avond", quiet_exit: true }
   ]);
 });
+
+test("preserveSatelPartitionButtons houdt zojuist opgeslagen knopnamen bij stale PUT", () => {
+  const previous = {
+    satel: {
+      enabled: true,
+      partitions: [
+        {
+          number: 1,
+          name: "Woning",
+          arm_modes: [{ mode: 2, name: "Avond", quiet_exit: true }]
+        }
+      ]
+    }
+  } as HouseConfig;
+  const incoming = {
+    satel: {
+      enabled: false,
+      partitions: [
+        {
+          number: 1,
+          name: "Woning",
+          arm_modes: [{ mode: 2, name: "nachtmodus", quiet_exit: true }]
+        }
+      ]
+    }
+  } as HouseConfig;
+  preserveSatelPartitionButtons(incoming, previous);
+  assert.equal(incoming.satel?.enabled, false);
+  assert.deepEqual(incoming.satel?.partitions?.[0]?.arm_modes, [
+    { mode: 2, name: "Avond", quiet_exit: true }
+  ]);
+});

@@ -99,30 +99,24 @@ export function sanitizeSatelPartitions(raw: unknown): SatelPartitionStored[] {
 }
 
 /**
- * Een house-PUT mag knoppen niet wissen.
- * De partitie-editor schrijft arm_modes via POST /satel-config.
- * Een stale _house zonder arm_modes zou die knoppen anders weer weggooien.
+ * Een house-PUT mag partities en knoppen niet terugzetten.
+ * De partitie-editor schrijft ze via POST /satel-config, vlak vóór de PUT.
+ * Die POST verhoogt configVersion. De PUT komt daarna vaak binnen met een
+ * stale _house: oude arm_modes, of helemaal geen knoppen. Alleen ontbrekende
+ * knoppen terugzetten is niet genoeg — oude namen overschrijven de nieuwe.
  */
 export function preserveSatelPartitionButtons(
   incoming: HouseConfig,
   previous: HouseConfig
 ): void {
-  const prevParts = previous.satel?.partitions;
-  if (!prevParts || prevParts.length === 0) return;
-  if (!incoming.satel) {
-    incoming.satel = structuredClone(previous.satel);
-    return;
-  }
-  if (!Array.isArray(incoming.satel.partitions) || incoming.satel.partitions.length === 0) {
-    incoming.satel.partitions = structuredClone(prevParts);
-    return;
-  }
-  const prevByNum = new Map(prevParts.map((p) => [p.number, p]));
-  for (const part of incoming.satel.partitions) {
-    const prev = prevByNum.get(part.number);
-    if (!prev?.arm_modes || prev.arm_modes.length === 0) continue;
-    if (!Array.isArray(part.arm_modes) || part.arm_modes.length === 0) {
-      part.arm_modes = structuredClone(prev.arm_modes);
-    }
-  }
+  const prevSatel = previous.satel;
+  const prevParts = prevSatel?.partitions;
+  if (!prevSatel || !prevParts || prevParts.length === 0) return;
+  const enabled = incoming.satel?.enabled ?? prevSatel.enabled;
+  incoming.satel = {
+    ...structuredClone(prevSatel),
+    ...(incoming.satel ?? {}),
+    enabled,
+    partitions: structuredClone(prevParts)
+  };
 }
