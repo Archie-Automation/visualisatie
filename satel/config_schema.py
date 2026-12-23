@@ -93,12 +93,44 @@ class ArmModeConfig(BaseModel):
         description="App: no exit-delay beeps for this button",
     )
 
+    @model_validator(mode="after")
+    def _rename_legacy_default(self) -> "ArmModeConfig":
+        self.name = migrate_arm_mode_name(self.mode, self.name)
+        return self
+
+
+_DEFAULT_ARM_MODE_NAMES = {
+    0: "volledig inschakelen",
+    1: "gedeeltelijk inschakelen",
+    2: "nachtmodus",
+    3: "inschakelen zonder vertraging",
+}
+
+# Oude standaardlabels. Een eigen knoptekst blijft staan.
+_LEGACY_ARM_MODE_NAMES = {
+    0: "afwezig",
+    1: "deel 1",
+    2: "aanwezig",
+    3: "nacht",
+}
+
+
+def default_arm_mode_name(mode: int) -> str:
+    return _DEFAULT_ARM_MODE_NAMES.get(mode, f"modus {mode}")
+
+
+def migrate_arm_mode_name(mode: int, name: str) -> str:
+    text = (name or "").strip()
+    if not text or text.casefold() == _LEGACY_ARM_MODE_NAMES.get(mode):
+        return default_arm_mode_name(mode)
+    return text
+
 
 def _default_arm_modes() -> list["ArmModeConfig"]:
     return [
-        ArmModeConfig(mode=2, name="Aanwezig", quiet_exit=True),
-        ArmModeConfig(mode=3, name="Nacht", quiet_exit=True),
-        ArmModeConfig(mode=0, name="Afwezig", quiet_exit=False),
+        ArmModeConfig(mode=2, name=default_arm_mode_name(2), quiet_exit=True),
+        ArmModeConfig(mode=3, name=default_arm_mode_name(3), quiet_exit=True),
+        ArmModeConfig(mode=0, name=default_arm_mode_name(0), quiet_exit=False),
     ]
 
 

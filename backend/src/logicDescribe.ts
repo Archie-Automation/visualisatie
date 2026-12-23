@@ -327,13 +327,13 @@ function partitionName(cfg: HouseConfig, n: number): string {
 function satelArmModeNl(mode: number): string {
   switch (mode) {
     case 0:
-      return "Afwezig";
+      return "volledig inschakelen";
     case 1:
-      return "Deel 1";
+      return "gedeeltelijk inschakelen";
     case 2:
-      return "Aanwezig";
+      return "nachtmodus";
     case 3:
-      return "Nacht";
+      return "inschakelen zonder vertraging";
     default:
       return `modus ${mode}`;
   }

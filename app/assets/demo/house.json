@@ -2318,17 +2318,17 @@
         "arm_modes": [
           {
             "mode": 0,
-            "name": "Afwezig",
+            "name": "volledig inschakelen",
             "quiet_exit": false
           },
           {
             "mode": 2,
-            "name": "Aanwezig",
+            "name": "nachtmodus",
             "quiet_exit": true
           },
           {
             "mode": 3,
-            "name": "Nacht",
+            "name": "inschakelen zonder vertraging",
             "quiet_exit": true
           }
         ],
@@ -2342,17 +2342,17 @@
         "arm_modes": [
           {
             "mode": 0,
-            "name": "Afwezig",
+            "name": "volledig inschakelen",
             "quiet_exit": false
           },
           {
             "mode": 2,
-            "name": "Aanwezig",
+            "name": "nachtmodus",
             "quiet_exit": true
           },
           {
             "mode": 3,
-            "name": "Nacht",
+            "name": "inschakelen zonder vertraging",
             "quiet_exit": true
           }
         ],

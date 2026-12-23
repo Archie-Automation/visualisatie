@@ -1662,10 +1662,10 @@ class _ConditionCard extends StatelessWidget {
                       : '${condition['armMode']}',
                   options: const {
                     '': 'Elke modus',
-                    '0': 'Afwezig',
-                    '1': 'Deel 1',
-                    '2': 'Aanwezig',
-                    '3': 'Nacht',
+                    '0': 'volledig inschakelen',
+                    '1': 'gedeeltelijk inschakelen',
+                    '2': 'nachtmodus',
+                    '3': 'inschakelen zonder vertraging',
                   },
                   onChanged: (v) {
                     if (v.isEmpty) {
@@ -2725,10 +2725,10 @@ String _describeCondition(Map<String, dynamic> c) {
 }
 
 String _satelArmModeNl(int mode) => switch (mode) {
-      0 => 'Afwezig',
-      1 => 'Deel 1',
-      2 => 'Aanwezig',
-      3 => 'Nacht',
+      0 => 'volledig inschakelen',
+      1 => 'gedeeltelijk inschakelen',
+      2 => 'nachtmodus',
+      3 => 'inschakelen zonder vertraging',
       _ => 'modus $mode',
     };
 

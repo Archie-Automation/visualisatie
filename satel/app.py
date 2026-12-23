@@ -41,7 +41,7 @@ from .config_schema import (
     ZoneMapping,
     _default_arm_modes,
 )
-from .protocol import OUTPUT_FUNCTION_DOOR, SatelClient
+from .protocol import OUTPUT_FUNCTION_DOOR, SatelClient, zone_name_is_factory
 
 logging.basicConfig(
     level=logging.INFO,
@@ -91,6 +91,17 @@ def _connection_unchanged(old: SatelConfig | None, new: SatelConfig) -> bool:
         and old.password == new.password
         and old.integration_key == new.integration_key
     )
+
+
+def _visible_zone_mappings() -> list[ZoneMapping]:
+    """Sla zones over die in DLOADX nog de fabrieksnaam hebben."""
+    if _config is None:
+        return []
+    return [
+        zm
+        for zm in _config.zone_mapping
+        if not zone_name_is_factory(zm.name, zm.zone_number)
+    ]
 
 
 def _apply_config(cfg: SatelConfig, *, reconnect: bool = True) -> None:
@@ -185,7 +196,7 @@ async def get_config() -> ConfigOut:
             visible=p.visible,
             follow_partition=p.follow_partition,
         ) for p in _config.partitions],
-        zone_mapping=list(_config.zone_mapping),
+        zone_mapping=_visible_zone_mappings(),
         output_mapping=list(_config.output_mapping),
         has_pin=bool(_config.pin),
         has_encryption=bool(_config.integration_key),
@@ -386,7 +397,7 @@ async def get_status() -> StatusResponse:
             partition=zm.partition,
             visible=zm.visible,
         )
-        for zm in _config.zone_mapping
+        for zm in _visible_zone_mappings()
     ]
 
     # Group by room

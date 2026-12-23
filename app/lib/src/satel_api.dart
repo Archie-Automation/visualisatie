@@ -343,7 +343,10 @@ class SatelArmMode {
     final mode = (j['mode'] as num?)?.toInt() ?? 0;
     return SatelArmMode(
       mode: mode,
-      name: j['name'] as String? ?? satelArmModeDefaultName(mode),
+      name: satelArmModeMigratedName(
+        mode,
+        j['name'] as String? ?? satelArmModeDefaultName(mode),
+      ),
       quietExit: j.containsKey('quiet_exit')
           ? j['quiet_exit'] == true
           : satelArmModeDefaultQuietExit(mode),
@@ -366,34 +369,46 @@ class SatelArmMode {
 
 /// Standaard knoppen op het bedienpaneel (per partitie).
 const kDefaultSatelArmModes = <SatelArmMode>[
-  SatelArmMode(mode: 2, name: 'Aanwezig', quietExit: true),
-  SatelArmMode(mode: 3, name: 'Nacht', quietExit: true),
-  SatelArmMode(mode: 0, name: 'Afwezig', quietExit: false),
+  SatelArmMode(mode: 2, name: 'nachtmodus', quietExit: true),
+  SatelArmMode(mode: 3, name: 'inschakelen zonder vertraging', quietExit: true),
+  SatelArmMode(mode: 0, name: 'volledig inschakelen', quietExit: false),
 ];
 
 /// Korte knopnaam voor Satel-modus 0–3.
 String satelArmModeDefaultName(int mode) => switch (mode) {
-      0 => 'Afwezig',
-      1 => 'Deel 1',
-      2 => 'Aanwezig',
-      3 => 'Nacht',
+      0 => 'volledig inschakelen',
+      1 => 'gedeeltelijk inschakelen',
+      2 => 'nachtmodus',
+      3 => 'inschakelen zonder vertraging',
       _ => 'Modus $mode',
     };
 
-/// Aanwezig (2) / Nacht (3): standaard geen uitloop-piep in de app.
+/// Oude standaardlabels worden de nieuwe knopnamen. Eigen tekst blijft.
+String satelArmModeMigratedName(int mode, String name) {
+  final text = name.trim();
+  const legacy = {
+    0: 'afwezig',
+    1: 'deel 1',
+    2: 'aanwezig',
+    3: 'nacht',
+  };
+  if (text.isEmpty || text.toLowerCase() == legacy[mode]) {
+    return satelArmModeDefaultName(mode);
+  }
+  return text;
+}
+
+/// Nachtmodus (2) / zonder vertraging (3): standaard geen uitloop-piep.
 bool satelArmModeDefaultQuietExit(int mode) => mode == 2 || mode == 3;
 
 /// Uitleg voor de installateur (DLOADX-gedrag).
 String satelArmModeDescription(int mode) => switch (mode) {
-      0 => 'Mode 0 — volledig inschakelen (afwezig / weg)',
-      1 =>
-        'Mode 1 — volledig + auto-overbrug zones met '
-        'BYPASSED IF NO EXIT (DLOADX); géén “open zones overslaan”',
-      2 =>
-        'Mode 2 — aanwezig: interior-zones uit (DLOADX), géén bypass',
+      0 => 'Mode 0 — volledig inschakelen',
+      1 => 'Mode 1 — gedeeltelijk inschakelen',
+      2 => 'Mode 2 — nachtmodus',
       3 =>
-        'Mode 3 — als mode 2 (nacht), zonder inlooptijd '
-        '(uitlooptijd blijft; app kan piep dempen)',
+        'Mode 3 — inschakelen zonder vertraging '
+        '(geen inlooptijd; uitlooptijd blijft)',
       _ => 'Mode $mode',
     };
 
@@ -1027,6 +1042,10 @@ bool satelPartitionNameIsGeneric(String name, int number) {
     'deel 1',
     'deel 2',
     'volledig',
+    'volledig inschakelen',
+    'gedeeltelijk inschakelen',
+    'nachtmodus',
+    'inschakelen zonder vertraging',
     'modus 0',
     'modus 1',
     'modus 2',
@@ -1691,12 +1710,8 @@ final satelServiceConfigProvider =
         SatelPartitionConfig(
           number: 1,
           name: 'Woning',
-          // Zelfde knoppen/quiet-defaults als live (Aanwezig stil, Afwezig piept).
-          armModes: [
-            SatelArmMode(mode: 2, name: 'Aanwezig', quietExit: true),
-            SatelArmMode(mode: 3, name: 'Nacht', quietExit: true),
-            SatelArmMode(mode: 0, name: 'Afwezig', quietExit: false),
-          ],
+          // Zelfde knoppen/quiet-defaults als live.
+          armModes: kDefaultSatelArmModes,
         ),
       ],
       hasPin: true,

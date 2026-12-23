@@ -11040,9 +11040,9 @@ class _SatelDiscoverCardState extends ConsumerState<_SatelDiscoverCard> {
             body:
                 'Haalt partities, zones en uitgangen tot het maximum van het '
                 'paneel. Integra 64 tot 64, Integra 128 tot 128. Alleen wat in '
-                'de Satel-configuratie echt is ingesteld: een zone met '
-                'partitie, een uitgang met een functie. Niet-gebruikte slots '
-                'blijven weg. Type volgt uit de programmeernaam '
+                'DLOADX echt in gebruik is: een zone met een eigen naam en '
+                'een partitie, een uitgang met een functie. Fabrieksnamen '
+                'zoals Zone 17 blijven weg. Type volgt uit de programmeernaam '
                 '(PIR, MC, deur, …). Kamers koppel je zelf. Opnieuw uitlezen '
                 'ruimt ghost-zones op; daarna één keer Opslaan '
                 '(knoppen + zones + uitgangen).',
@@ -12166,7 +12166,8 @@ class _SatelZonesCardState extends ConsumerState<_SatelZonesCard> {
                 title: 'Zones',
                 body:
                     'Zonenummer zoals in DLOADX. Uitlezen neemt alleen zones '
-                    'die aan een partitie hangen, tot het paneelmaximum. '
+                    'die in DLOADX in gebruik zijn: eigen naam en een partitie. '
+                    'Fabrieksnamen zoals Zone 17 blijven weg, tot het paneelmaximum. '
                     'Integra 64 tot 64, Integra 128 tot 128. '
                     'Namen én type uit de programmeernaam (PIR, MC, deur, …). '
                     'Kamer koppel je zelf; kies Meldingen voor brand, water, '

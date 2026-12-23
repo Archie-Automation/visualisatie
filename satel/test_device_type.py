@@ -12,7 +12,10 @@ from satel.protocol import (
     panel_scan_limits,
     parse_device_name,
     suggest_output_is_door,
+    zone_name_is_factory,
+    zone_used_in_dloadx,
 )
+from satel.protocol import SatelClient
 
 
 def test_name_hints() -> None:
@@ -86,6 +89,43 @@ def test_output_is_programmed() -> None:
     assert output_is_programmed(101) is True
 
 
+def test_unused_zone_keeps_factory_name() -> None:
+    assert zone_name_is_factory("Zone 17", 17) is True
+    assert zone_name_is_factory("Wejście 64", 64) is True
+    assert zone_name_is_factory("PIR zolder", 17) is False
+    assert zone_used_in_dloadx("Zone 17", 17, 1, require_partition=True) is False
+    assert zone_used_in_dloadx("Voordeur", 1, 1, require_partition=True) is True
+    assert zone_used_in_dloadx("Voordeur", 1, 0, require_partition=True) is False
+
+
+def test_legacy_arm_mode_names_migrate() -> None:
+    from satel.config_schema import ArmModeConfig, migrate_arm_mode_name
+
+    assert migrate_arm_mode_name(0, "Afwezig") == "volledig inschakelen"
+    assert migrate_arm_mode_name(1, "Deel 1") == "gedeeltelijk inschakelen"
+    assert migrate_arm_mode_name(2, "Aanwezig") == "nachtmodus"
+    assert migrate_arm_mode_name(3, "Nacht") == "inschakelen zonder vertraging"
+    assert migrate_arm_mode_name(2, "Avond") == "Avond"
+    assert ArmModeConfig(mode=0, name="Afwezig").name == "volledig inschakelen"
+
+
+def test_arm_stays_exit_until_panel_exit_ends() -> None:
+    client = SatelClient("127.0.0.1", 7094)
+    client._poll_primed = True
+    client._apply_arm_local(1, 0)
+    assert client.state.partition_state(1) == "Exit_Delay"
+    # Lege uitloop-poll mag de hold niet wissen.
+    client._update_exit(0x0F, set())
+    client._update_exit(0x10, set())
+    assert client.state.partition_state(1) == "Exit_Delay"
+    client._update_exit(0x0F, {1})
+    assert client.state.partition_state(1) == "Exit_Delay"
+    client._update_armed(0x0A, {1})
+    client._update_exit(0x0F, set())
+    client._update_exit(0x10, set())
+    assert client.state.partition_state(1) == "Armed"
+
+
 def test_wide_bitmask_covers_integra_128_and_256() -> None:
     legacy = _le_bitmask([1, 128], 16)
     assert legacy[0] & 0x01
@@ -127,6 +167,12 @@ if __name__ == "__main__":
     test_parse_zone_unused_partition_zero()
     test_panel_scan_limits()
     test_output_is_programmed()
+    test_unused_zone_keeps_factory_name()
+    try:
+        test_legacy_arm_mode_names_migrate()
+    except ModuleNotFoundError:
+        print("skip arm-mode migrate: pydantic ontbreekt")
+    test_arm_stays_exit_until_panel_exit_ends()
     test_wide_bitmask_covers_integra_128_and_256()
     test_suggest_output_is_door()
     test_parse_output_name()

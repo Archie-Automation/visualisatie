@@ -49,6 +49,7 @@ import asyncio
 import logging
 import re
 import struct
+import time
 from dataclasses import dataclass
 
 from .encryption import EncryptedCommunicationHandler
@@ -193,19 +194,25 @@ _PANEL_OUTPUT_CAPACITY: dict[int, tuple[int, int]] = {
 }
 
 # Full query list we send after every successful connection / poll cycle.
+# Uitloop vóór de armed-bitmasks: het paneel zet armed vaak al tijdens de
+# uitloop. Eerst 0x0F/0x10 lezen houdt de partitie op Exit_Delay.
 _QUERY_CMDS = [
     CMD_ZONES_VIOLATED,
     CMD_ZONES_BYPASSED,
+    CMD_PART_EXIT_OVER_10,
+    CMD_PART_EXIT_UNDER_10,
+    CMD_PART_ENTRY_TIME,
     CMD_PART_ARMED_MODE0,
     CMD_PART_ARMED_MODE1,
     CMD_PART_ARMED_MODE2,
     CMD_PART_ARMED_MODE3,
-    CMD_PART_ENTRY_TIME,
-    CMD_PART_EXIT_OVER_10,
-    CMD_PART_EXIT_UNDER_10,
     CMD_PART_ALARM,
     CMD_PART_FIRE_ALARM,
 ]
+
+# Paneel kan armed melden voordat de uitloopbits er zijn. Tot die bits
+# binnen zijn (of deze tijd om is bij uitlooptijd 0) blijft de status uitloop.
+_EXIT_HOLD_S = 3.0
 
 
 # ---------------------------------------------------------------------------
@@ -377,6 +384,52 @@ def panel_scan_limits(panel_type: int | None, wide_io: bool) -> tuple[int, int]:
 def output_is_programmed(function: int) -> bool:
     """False voor DLOADX-functie 0 (niet gebruikt)."""
     return function != 0
+
+
+_FACTORY_ZONE_PREFIXES = (
+    "zone",
+    "wejscie",
+    "wejście",
+    "ingang",
+    "input",
+    "linie",
+    "linea",
+    "zona",
+    "zon",
+)
+
+
+def zone_name_is_factory(name: str, number: int) -> bool:
+    """True als de DLOADX-naam nog de fabrieksnaam van dit zonenummer is."""
+    text = " ".join((name or "").casefold().split())
+    if not text:
+        return False
+    for prefix in _FACTORY_ZONE_PREFIXES:
+        if text == f"{prefix} {number}" or text == f"{prefix}{number}":
+            return True
+    return False
+
+
+def zone_used_in_dloadx(
+    name: str,
+    number: int,
+    partition: int | None,
+    *,
+    require_partition: bool,
+) -> bool:
+    """Zone hoort in de app als DLOADX hem echt gebruikt.
+
+    Ongebruikte slots houden de fabrieksnaam (Zone 17) en zijn in DLOADX
+    'geen detector'. Die naam leest 0xEE wel, het aansluittype niet.
+    Met type 5 moet de zone ook aan een partitie 1–32 hangen.
+    """
+    if not (name or "").strip():
+        return False
+    if zone_name_is_factory(name, number):
+        return False
+    if require_partition and (partition is None or partition < 1 or partition > 32):
+        return False
+    return True
 
 
 def _decode_satel_name(raw: bytes) -> str:
@@ -582,6 +635,12 @@ class SatelClient:
         self._armed_mode_sticky: dict[int, int] = {}
         # 0x7C bit 0: module kan 32-byte zone/uitganglijsten (1–256).
         self._wide_io = False
+        # Uitloop zoals het paneel die meldt, los van de gepubliceerde status.
+        self._panel_exit: set[int] = set()
+        self._exit_hold_until: dict[int, float] = {}
+        self._exit_confirmed: set[int] = set()
+        self._armed_last_seen: set[int] = set()
+        self._poll_primed = False
 
     # ------------------------------------------------------------------
     # Public API
@@ -645,10 +704,10 @@ class SatelClient:
             self._armed_by_cmd[c].discard(partition)
         self._armed_by_cmd.setdefault(cmd, set()).add(partition)
         self._armed_mode_sticky[partition] = mode
-        self._rebuild_armed()
         self.state.partitions_entry.discard(partition)
-        # Optimistic exit until 0x0F/0x10 poll confirms (or clears).
-        self.state.partitions_exit.add(partition)
+        # Uitloop vasthouden tot het paneel 0x0F/0x10 zet en daarna weer wist.
+        # Een lege uitloop-poll mag de status niet al op Armed zetten.
+        self._start_exit_hold(partition)
         self.state.partitions_armed_mode[partition] = mode
 
     def _apply_disarm_local(self, partition: int) -> None:
@@ -659,6 +718,9 @@ class SatelClient:
         self.state.partitions_entry.discard(partition)
         self.state.partitions_exit.discard(partition)
         self.state.partitions_exit_under_10.discard(partition)
+        self._panel_exit.discard(partition)
+        self._exit_hold_until.pop(partition, None)
+        self._exit_confirmed.discard(partition)
         for c in list(self._exit_by_cmd):
             self._exit_by_cmd[c].discard(partition)
         self.state.partitions_armed_mode.pop(partition, None)
@@ -905,13 +967,15 @@ class SatelClient:
             # 0xEF-leegtes echoën device_type=5 zonder partitie → telt niet mee.
             if dn.partition is not None:
                 type5_supported = True
-            if not dn.name:
+            # Fabrieksnaam (Zone 17) = in DLOADX niet in gebruik.
+            # Type 5: partitie 0 of buiten 1–32 = niet toegewezen.
+            if not zone_used_in_dloadx(
+                dn.name,
+                dn.number,
+                dn.partition,
+                require_partition=require_partition,
+            ):
                 continue
-            # Type 5: partitie 0 of buiten 1–32 = niet toegewezen / niet gebruikt.
-            if require_partition:
-                part = dn.partition
-                if part is None or part < 1 or part > 32:
-                    continue
             part = dn.partition
             if part is not None and (part < 1 or part > 32):
                 part = None
@@ -1001,6 +1065,11 @@ class SatelClient:
         self._armed_by_cmd.clear()
         self._exit_by_cmd.clear()
         self._armed_mode_sticky.clear()
+        self._panel_exit.clear()
+        self._exit_hold_until.clear()
+        self._exit_confirmed.clear()
+        self._armed_last_seen.clear()
+        self._poll_primed = False
         # Stale Exit_Delay / Armed across reconnect kept the app beeping.
         self.state.clear()
         # A fresh encryption handler per connection (rolling counter resets).
@@ -1045,6 +1114,7 @@ class SatelClient:
                     writer.write(_build_frame(cmd, self._status_payload(cmd)))
                 await writer.drain()
                 await self._collect_plain(_POLL_READ_WINDOW)
+                self._finish_poll_cycle()
             delay = (
                 _POLL_INTERVAL_EXIT
                 if self.state.partitions_exit
@@ -1098,6 +1168,7 @@ class SatelClient:
             for cmd in _QUERY_CMDS:
                 async with self._io_lock:
                     await self._exchange_encrypted(cmd, self._status_payload(cmd))
+            self._finish_poll_cycle()
             delay = (
                 _POLL_INTERVAL_EXIT
                 if self.state.partitions_exit
@@ -1265,9 +1336,69 @@ class SatelClient:
         self.state.partitions_armed = set(modes)
         self.state.partitions_armed_mode = modes
 
-    def _update_armed(self, cmd: int, value: set[int]) -> None:
-        self._armed_by_cmd[cmd] = value
+    def _panel_armed_now(self) -> set[int]:
+        armed: set[int] = set()
+        for parts in self._armed_by_cmd.values():
+            armed |= parts
+        return armed
+
+    def _start_exit_hold(self, partition: int) -> None:
+        if partition not in self._panel_exit:
+            self._exit_hold_until[partition] = time.monotonic() + _EXIT_HOLD_S
+            self._exit_confirmed.discard(partition)
+        self._reconcile_exit()
+
+    def _finish_poll_cycle(self) -> None:
+        """Na een volledige statusronde: nieuwe inschakeling nog als uitloop tonen."""
+        armed = self._panel_armed_now()
+        if self._poll_primed:
+            for partition in armed - self._armed_last_seen:
+                if partition not in self._panel_exit:
+                    self._exit_hold_until.setdefault(
+                        partition, time.monotonic() + _EXIT_HOLD_S
+                    )
+        self._armed_last_seen = armed
+        self._poll_primed = True
+        self._reconcile_exit()
+
+    def _reconcile_exit(self) -> None:
+        """Publiceer uitloop zolang het paneel die meldt, of de hold nog loopt.
+
+        Armed tijdens de uitloop is nog geen ingeschakeld. Pas als de
+        uitloopbits weg zijn, of de hold verstrijkt zonder uitloop, wordt
+        de partitie Armed.
+        """
+        now = time.monotonic()
+        published = set(self._panel_exit)
+        for partition in list(self._exit_confirmed):
+            if partition not in self._panel_exit:
+                self._exit_confirmed.discard(partition)
+        for partition, until in list(self._exit_hold_until.items()):
+            if partition in self._panel_exit:
+                self._exit_confirmed.add(partition)
+                self._exit_hold_until.pop(partition, None)
+            elif now < until:
+                published.add(partition)
+            else:
+                self._exit_hold_until.pop(partition, None)
+        under = set(self._exit_by_cmd.get(CMD_PART_EXIT_UNDER_10, set()))
+        self.state.partitions_exit = published
+        self.state.partitions_exit_under_10 = under & published
         self._rebuild_armed()
+
+    def _update_armed(self, cmd: int, value: set[int]) -> None:
+        previous = self._panel_armed_now()
+        self._armed_by_cmd[cmd] = value
+        if self._poll_primed:
+            for partition in self._panel_armed_now() - previous:
+                if (
+                    partition not in self._armed_last_seen
+                    and partition not in self._panel_exit
+                ):
+                    self._exit_hold_until.setdefault(
+                        partition, time.monotonic() + _EXIT_HOLD_S
+                    )
+        self._reconcile_exit()
 
     def _update_exit(self, cmd: int, value: set[int]) -> None:
         """Merge 0x0F (>10 s) and 0x10 (<10 s) exit bitmasks.
@@ -1281,5 +1412,5 @@ class SatelClient:
         # Mutual exclusion: under-10 wins if a bit somehow appears in both.
         over -= under
         self._exit_by_cmd[CMD_PART_EXIT_OVER_10] = over
-        self.state.partitions_exit = over | under
-        self.state.partitions_exit_under_10 = under
+        self._panel_exit = over | under
+        self._reconcile_exit()
