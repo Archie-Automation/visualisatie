@@ -1653,6 +1653,11 @@
       "required": ["id", "label", "ga", "dpt", "urgency"],
       "properties": {
         "id": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["melding", "waarde"],
+          "description": "waarde = live meetwaarde tonen. Weglaten of melding = alarmregel."
+        },
         "label": { "type": "string", "description": "Onderwerp / omschrijving, bijv. 'Filter vuil'." },
         "ga": { "$ref": "#/definitions/gaPattern" },
         "dpt": {

@@ -1318,6 +1318,11 @@ export type MeldingUrgency =
 
 export interface MeldingItem {
   id: string;
+  /**
+   * `waarde` toont de live buswaarde (temperatuur, CO₂, …).
+   * Ontbreekt of `melding`: alarmregel.
+   */
+  kind?: "melding" | "waarde";
   /** Door de installateur opgegeven onderwerp, bijv. "Filter vuil". */
   label: string;
   /** KNX groepsadres (leesadres). */

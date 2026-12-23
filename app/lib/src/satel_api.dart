@@ -403,6 +403,21 @@ String satelArmModeMigratedName(int mode, String name) {
 /// Nachtmodus (2) / zonder vertraging (3): standaard geen uitloop-piep.
 bool satelArmModeDefaultQuietExit(int mode) => mode == 2 || mode == 3;
 
+/// Standaard- of oude modusnaam. Eigen knoptekst hoort niet vertaald te worden.
+bool satelArmModeNameIsFactory(String name) {
+  const names = {
+    'volledig inschakelen',
+    'gedeeltelijk inschakelen',
+    'nachtmodus',
+    'inschakelen zonder vertraging',
+    'afwezig',
+    'deel 1',
+    'aanwezig',
+    'nacht',
+  };
+  return names.contains(name.trim().toLowerCase());
+}
+
 /// Uitleg voor de installateur (DLOADX-gedrag).
 String satelArmModeDescription(int mode) => switch (mode) {
       0 => 'Mode 0 — volledig inschakelen',

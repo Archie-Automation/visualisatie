@@ -6594,14 +6594,17 @@ class _MeldingInstallerSectionState extends State<MeldingInstallerSection> {
     widget.onChanged();
   }
 
-  void _addItem() {
+  void _addItem({required bool value}) {
+    if (_items.length >= 24) return;
     setState(() {
       _items.add({
         'id': 'melding_${DateTime.now().millisecondsSinceEpoch}',
-        'label': 'Nieuwe melding',
+        'label': value ? 'Nieuwe waarde' : 'Nieuwe melding',
         'ga': '',
-        'dpt': '1.001',
+        'dpt': value ? '9.001' : '1.001',
         'urgency': 'minder_belangrijk',
+        if (value) 'kind': 'waarde',
+        if (value) 'notify': false,
       });
     });
     _commit();
@@ -6625,37 +6628,29 @@ class _MeldingInstallerSectionState extends State<MeldingInstallerSection> {
         _InstallerInfoTitle(
           title: 'Meldingen',
           body:
-              'Elke regel is één KNX-punt. Urgentie bepaalt de kleur in de app. '
-              'Bij 1-bit is actief = 1. Bij andere DPT’s: gelijk, hoger dan of lager dan een waarde. '
+              'Elke regel is één KNX-punt. Melding is een alarm: urgentie bepaalt de kleur. '
+              'Waarde toont de live meting, bijvoorbeeld temperatuur of CO₂. '
+              'Bij 1-bit is een melding actief bij 1. Bij andere DPT’s: gelijk, hoger dan of lager dan een waarde. '
               'Reset (optioneel): 0 op hetzelfde groepsadres, of 1 op een eigen reset-adres. '
               'Zet in ETS cyclisch zenden op het meldingsadres, anders blijft een cruciale storing na reset weg zolang de oorzaak bestaat. '
               'Notificatie stuurt een bericht naar de apps zodra het punt actief wordt. '
               'Bij urgent (rook, gas, water) staat dat aan tot je het uitvinkt: het tablet wordt wakker en de telefoon krijgt een melding, ook als de app dicht is. '
               'Optionele teksten en icoon voor actief/inactief.',
-          trailing: TextButton.icon(
-            onPressed: _items.length < 24 ? _addItem : null,
-            icon: const Icon(Icons.add, size: 16),
-            label: Text(tr(context, 'Toevoegen')),
-          ),
         ),
         if (_items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
-              'Nog geen meldingen.',
+              'Nog geen regels. Voeg hieronder een melding of een waarde toe.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           )
         else ...[
           const _OverviewColHeader([
+            (label: 'Soort', flex: 0, width: 156.0),
             (label: 'Onderwerp', flex: 3, width: null),
-            (label: 'Groepsadres', flex: 0, width: _kMeldingNarrowCol),
+            (label: 'Groepsadres', flex: 2, width: null),
             (label: 'DPT', flex: 2, width: null),
-            (label: 'Urgentie', flex: 0, width: _kMeldingNarrowCol),
-            (label: 'Actief bij', flex: 2, width: null),
-            (label: 'Tekst aan', flex: 1, width: null),
-            (label: 'Tekst uit', flex: 1, width: null),
-            (label: 'Icoon', flex: 1, width: null),
             (label: '', flex: 0, width: 40.0),
           ]),
           for (int i = 0; i < _items.length; i++)
@@ -6665,6 +6660,16 @@ class _MeldingInstallerSectionState extends State<MeldingInstallerSection> {
               onChanged: (updated) => _updateItem(i, updated),
               onDelete: () => _removeItem(i),
             ),
+        ],
+        if (_items.length < 24) ...[
+          LuxeAddRow(
+            label: 'Melding toevoegen',
+            onTap: () => _addItem(value: false),
+          ),
+          LuxeAddRow(
+            label: 'Waarde toevoegen',
+            onTap: () => _addItem(value: true),
+          ),
         ],
       ],
     );
@@ -6712,9 +6717,110 @@ class _MeldingItemEditor extends StatelessWidget {
         : urgency == 'urgent';
     final dpt = item['dpt'] as String? ?? '1.001';
     final is1bit = dpt.startsWith('1.');
+    final isValue = (item['kind'] as String? ?? '') == 'waarde';
     final resetMode = const {'same_ga', 'reset_ga'}.contains(item['resetMode'])
         ? item['resetMode'] as String
         : 'none';
+
+    final kindField = SizedBox(
+      width: 156,
+      child: DropdownButtonFormField<String>(
+        key: ValueKey('kind-${isValue ? 'waarde' : 'melding'}'),
+        initialValue: isValue ? 'waarde' : 'melding',
+        isExpanded: true,
+        decoration: luxeFilledDecoration().copyWith(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        ),
+        items: const [
+          DropdownMenuItem(value: 'melding', child: Text('Melding')),
+          DropdownMenuItem(value: 'waarde', child: Text('Waarde')),
+        ],
+        onChanged: (v) {
+          if (v == 'waarde') {
+            _setAll({
+              'kind': 'waarde',
+              'notify': false,
+              'resetMode': null,
+              'resetGa': null,
+              if (dpt.startsWith('1.')) 'dpt': '9.001',
+            });
+          } else {
+            _setAll({'kind': null});
+          }
+        },
+      ),
+    );
+
+    if (isValue) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            kindField,
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 3,
+              child: _StrField(
+                label: 'Onderwerp',
+                value: item['label'] as String? ?? '',
+                compact: true,
+                onChanged: (v) => _set('label', v.isEmpty ? 'Waarde' : v),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: _StrField(
+                label: 'Groepsadres',
+                value: item['ga'] as String? ?? '',
+                compact: true,
+                gaSearch: true,
+                gaDptHint: 'DPT$dpt',
+                onChanged: (v) => _set('ga', v),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 3,
+              child: _DptDropdown(
+                label: 'DPT',
+                value: dpt,
+                options: const [
+                  '1.001', '1.002', '1.008', '1.009', '1.011',
+                  '5.001', '5.010', '6.001',
+                  '7.001', '8.001',
+                  '9.001', '9.002', '9.004', '9.005', '9.006',
+                  '9.007', '9.008', '9.009', '9.020', '9.021',
+                  '12.001', '13.001', '14.019', '14.068', 'hex',
+                ],
+                compact: true,
+                onChanged: (v) => _set('dpt', v),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 140,
+              child: _IconPickerField(
+                label: 'Icoon',
+                value: item['icon'] as String?,
+                compact: true,
+                onChanged: (v) => _set('icon', v),
+              ),
+            ),
+            SizedBox(
+              width: 40,
+              child: IconButton(
+                icon: const Icon(Icons.delete_outline, size: 18),
+                color: LuxeColors.inkSoft,
+                tooltip: tr(context, 'Verwijder regel'),
+                onPressed: onDelete,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -6722,6 +6828,8 @@ class _MeldingItemEditor extends StatelessWidget {
         children: [
           Row(
         children: [
+          kindField,
+          const SizedBox(width: 10),
           Expanded(
             flex: 3,
             child: _StrField(
@@ -6732,8 +6840,8 @@ class _MeldingItemEditor extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          SizedBox(
-            width: _kMeldingNarrowCol,
+          Expanded(
+            flex: 2,
             child: _StrField(
               label: 'Groepsadres',
               value: item['ga'] as String? ?? '',
@@ -6761,7 +6869,20 @@ class _MeldingItemEditor extends StatelessWidget {
               onChanged: (v) => _set('dpt', v),
             ),
           ),
-          const SizedBox(width: 10),
+          SizedBox(
+            width: 40,
+            child: IconButton(
+              icon: const Icon(Icons.delete_outline, size: 18),
+              color: LuxeColors.inkSoft,
+              tooltip: tr(context, 'Verwijder melding'),
+              onPressed: onDelete,
+            ),
+          ),
+        ],
+      ),
+          const SizedBox(height: 6),
+          Row(
+        children: [
           SizedBox(
             width: _kMeldingNarrowCol,
             child: DropdownButtonFormField<String>(
@@ -6864,15 +6985,6 @@ class _MeldingItemEditor extends StatelessWidget {
               value: item['icon'] as String?,
               compact: true,
               onChanged: (v) => _set('icon', v),
-            ),
-          ),
-          SizedBox(
-            width: 40,
-            child: IconButton(
-              icon: const Icon(Icons.delete_outline, size: 18),
-              color: LuxeColors.inkSoft,
-              tooltip: tr(context, 'Verwijder melding'),
-              onPressed: onDelete,
             ),
           ),
         ],

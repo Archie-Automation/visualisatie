@@ -1580,5 +1580,19 @@
   "{n} voorwaarden": "{n} conditions",
   "{power} afname": "{power} import",
   "{power} terug": "{power} export",
-  "Één bit-GA: als deze aan staat, kan de app de haard niet starten.": "One bit GA: when this is on, the app cannot start the fireplace."
+  "Één bit-GA: als deze aan staat, kan de app de haard niet starten.": "One bit GA: when this is on, the app cannot start the fireplace.",
+  "Knoptekst": "Button text",
+  "Satel-modus": "Satel mode",
+  "Melding toevoegen": "Add notification",
+  "Waarde toevoegen": "Add value",
+  "Nog geen regels. Voeg hieronder een melding of een waarde toe.": "No rows yet. Add a notification or a value below.",
+  "Geen regels geconfigureerd.": "No rows configured.",
+  "Verwijder regel": "Remove row",
+  "Waarde": "Value",
+  "Opgeslagen. Koppeling en knoptekst zijn bewaard.": "Saved. Connection and button text are stored.",
+  "Knoppen opslaan mislukt.": "Saving buttons failed.",
+  "Server is opnieuw gestart.": "Server has restarted.",
+  "Geen nieuwere versie. Server opnieuw gestart.": "No newer version. Server restarted.",
+  "Server is bijgewerkt en opnieuw gestart.": "Server is updated and restarted.",
+  "De server haalt de software van GitHub en start opnieuw. Staat dezelfde versie er al, dan is dat in enkele seconden klaar. Een nieuwe versie duurt meestal 1–3 minuten. Huisconfiguratie en wachtwoorden blijven bewaard.": "The server fetches the software from GitHub and restarts. If the same version is already installed, that finishes in a few seconds. A new version usually takes 1–3 minutes. Home configuration and passwords are kept."
 }

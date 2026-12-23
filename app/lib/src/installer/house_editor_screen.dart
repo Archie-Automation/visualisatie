@@ -43,6 +43,7 @@ import '../satel_api.dart'
         mergeImportedSatelZones,
         satelArmModeDefaultName,
         satelArmModeDefaultQuietExit,
+        satelArmModeDescription,
         SatelConnectionDraft,
         satelConnectionDraftProvider,
         satelDeviceTypes,
@@ -9311,9 +9312,10 @@ String _deviceConfigInfoBody(String type) => switch (type) {
             'met eigen status-GA. Boost-tijd: set-GA en status-set-GA '
             '(minuten in de app, seconden op de bus). De afteller loopt in de app.',
       'melding' =>
-        'Eén regel per KNX-punt. Urgentie kleurt de app. Reset: 0 op hetzelfde '
-            'groepsadres of 1 op een eigen adres. Zet in ETS cyclisch zenden op '
-            'het meldingsadres. Extra: actief bij, teksten aan/uit, icoon.',
+        'Melding is een alarmregel. Waarde toont een live meting, bijvoorbeeld '
+            'temperatuur of CO₂. Regel toevoegen staat onder de lijst. '
+            'Reset: 0 op hetzelfde groepsadres of 1 op een eigen adres. '
+            'Zet in ETS cyclisch zenden op het meldingsadres.',
       'climate' || 'ac' || 'fan' || 'fireplace' =>
         'Vul per functie het groepadres in. Status-GA\'s zijn optioneel.',
       'universal' =>
@@ -10897,18 +10899,39 @@ class _SatelConnectionCardState extends ConsumerState<_SatelConnectionCard> {
       _success = null;
     });
     _publishDraft();
+    final token = ref.read(satelSessionTokenProvider);
+    // Deze knop heet ook Opslaan en staat boven de knoptekst. Alleen het
+    // ETHM-adres bewaren liet een gewijzigde paneelknop ongeschreven.
+    final flushedParts = ref.read(satelPartitionsFlushProvider).flush?.call();
+    final satelParts =
+        flushedParts ?? ref.read(satelPartitionsDraftProvider);
+    if (satelParts != null) {
+      final partResult = await saveSatelPartitions(satelParts, token: token);
+      if (!mounted) return;
+      if (!partResult.ok) {
+        setState(() {
+          _saving = false;
+          _error = partResult.error ?? 'Knoppen opslaan mislukt.';
+          _success = null;
+        });
+        return;
+      }
+    }
     final result = await saveSatelConnection(
       host: host,
       port: port,
-      token: ref.read(satelSessionTokenProvider),
+      token: token,
     );
     if (!mounted) return;
     setState(() {
       _saving = false;
       if (result.ok) {
-        _success = 'Opgeslagen. De koppeling wordt opnieuw opgezet.';
+        _success = satelParts == null
+            ? 'Opgeslagen. De koppeling wordt opnieuw opgezet.'
+            : 'Opgeslagen. Koppeling en knoptekst zijn bewaard.';
         ref.invalidate(satelServiceConfigProvider);
         ref.invalidate(satelStatusProvider);
+        ref.invalidate(satelMainConfigProvider);
       } else {
         _error = result.error ?? 'Opslaan mislukt.';
       }
@@ -11314,10 +11337,17 @@ class _SatelPartitionsCardState extends ConsumerState<_SatelPartitionsCard> {
     ref.read(satelOutputsSaveRequestProvider.notifier).bump();
     setState(() {
       _saving = false;
+      final knoppen = [
+        for (final p in snapshot)
+          for (final m in p.armModes)
+            if (m.name.trim().isNotEmpty) m.name.trim(),
+      ].join(', ');
       _info = result.warning ??
-          (snapshot.length == 1
-              ? 'Opgeslagen (1 partitie + zones/uitgangen).'
-              : 'Opgeslagen (${snapshot.length} partities + zones/uitgangen).');
+          (knoppen.isEmpty
+              ? (snapshot.length == 1
+                  ? 'Opgeslagen (1 partitie + zones/uitgangen).'
+                  : 'Opgeslagen (${snapshot.length} partities + zones/uitgangen).')
+              : 'Opgeslagen. Knoptekst: $knoppen');
       _error = null;
     });
   }
@@ -11891,7 +11921,7 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                     controller: _btnCtrls[j],
                     enabled: widget.enabled,
                     decoration: _satelCellDeco().copyWith(
-                      labelText: 'Knop',
+                      labelText: tr(context, 'Knoptekst'),
                     ),
                     onChanged: (_) => _emit(),
                   ),
@@ -11906,14 +11936,14 @@ class _PartitionEditorCardState extends State<_PartitionEditorCard> {
                     initialValue: _btnModes[j],
                     isExpanded: true,
                     decoration: _satelCellDeco().copyWith(
-                      labelText: 'Mode',
+                      labelText: tr(context, 'Satel-modus'),
                     ),
                     items: [
                       for (final n in [0, 1, 2, 3])
                         DropdownMenuItem(
                           value: n,
                           child: Text(
-                            '$n · ${satelArmModeDefaultName(n)}',
+                            satelArmModeDescription(n),
                             overflow: TextOverflow.ellipsis,
                             maxLines: 1,
                           ),

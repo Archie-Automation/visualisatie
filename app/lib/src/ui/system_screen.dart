@@ -11,6 +11,7 @@ import '../log_api.dart';
 import '../media_api.dart';
 import '../models.dart';
 import '../room_control_category.dart';
+import '../melding_active.dart';
 import '../satel_api.dart';
 import '../system_category.dart';
 import '../theme.dart';
@@ -196,7 +197,8 @@ class _SystemDevicesBody extends ConsumerWidget {
       var active = 0;
       final busValues = ref.watch(busProvider).values;
       for (final d in visible) {
-        final configured = MeldingTile.configuredItems(d);
+        final configured = MeldingTile.configuredItems(d)
+            .where((item) => !meldingItemIsValue(item));
         items += configured.length;
         active += MeldingTile.activeItemCount(d, busValues);
       }

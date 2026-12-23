@@ -345,7 +345,8 @@ git_with_token() {
 
 run_update() {
   requested_by="$1"
-  log "update start requestedBy=$requested_by"
+  version_before="$(read_pubspec_version "$ROOT/app/pubspec.yaml")"
+  log "update start requestedBy=$requested_by version=$version_before"
   ST_STATE=running ST_STEP=git ST_MESSAGE="Server wordt bijgewerkt." ST_REQUESTED_BY="$requested_by" ST_STARTED=1 ST_CLEAR_ERROR=1 write_status
 
   DOCKER="$(detect_docker)"
@@ -516,8 +517,16 @@ run_update() {
     return 1
   fi
 
-  ST_STATE=success ST_STEP= ST_MESSAGE="Server wordt bijgewerkt." ST_CLEAR_ERROR=1 ST_FINISHED=1 write_status
-  log "update success"
+  installed_ver="$(read_pubspec_version "$ROOT/app/pubspec.yaml")"
+  if [ -n "$installed_ver" ] && [ -n "${version_before:-}" ] && [ "$installed_ver" = "$version_before" ]; then
+    done_msg="Geen nieuwere versie. Server opnieuw gestart."
+  elif [ -n "$installed_ver" ]; then
+    done_msg="Server is bijgewerkt en opnieuw gestart."
+  else
+    done_msg="Server is opnieuw gestart."
+  fi
+  ST_STATE=success ST_STEP= ST_MESSAGE="$done_msg" ST_CLEAR_ERROR=1 ST_FINISHED=1 write_status
+  log "update success version=${installed_ver:-?} before=${version_before:-?}"
   NEED_REEXEC=1
   return 0
 }

@@ -23,11 +23,13 @@ interface Point {
 const known = new Map<string, boolean>();
 
 function notifies(item: MeldingItem): boolean {
+  if (item.kind === "waarde") return false;
   if (typeof item.notify === "boolean") return item.notify;
   return item.urgency === "urgent";
 }
 
 function itemActive(item: MeldingItem, busVal: unknown): boolean {
+  if (item.kind === "waarde") return false;
   if (busVal == null) return false;
   const dpt = item.dpt || "1.001";
   if (dpt.startsWith("1.")) {

@@ -156,9 +156,12 @@ Future<ServerUpdateStatus> waitForServerUpdate({
         previousFinishedAt: previousFinishedAt,
       )) {
         case ServerUpdateWaitDecision.success:
+          final done = last.message.trim();
           return ServerUpdateStatus(
             state: 'success',
-            message: 'Server wordt bijgewerkt.',
+            message: done.isEmpty || done == 'Server wordt bijgewerkt.'
+                ? 'Server is opnieuw gestart.'
+                : done,
             agentReady: last.agentReady,
             step: last.step,
             error: last.error,

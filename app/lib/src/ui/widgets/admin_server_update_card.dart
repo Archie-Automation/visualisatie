@@ -40,8 +40,9 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
         content: Text(
           tr(
             context,
-            'De server haalt de nieuwste software op en installeert die opnieuw. '
-            'Meestal 1–3 minuten. Het huis blijft werken tot een korte herstart aan het eind. '
+            'De server haalt de software van GitHub en start opnieuw. '
+            'Staat dezelfde versie er al, dan is dat in enkele seconden klaar. '
+            'Een nieuwe versie duurt meestal 1–3 minuten. '
             'Huisconfiguratie en wachtwoorden blijven bewaard.',
           ),
         ),
@@ -65,9 +66,10 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
       _error = null;
       _progress = tr(context, 'Update starten…');
     });
+    late final ServerUpdateStatus result;
     try {
       final started = await postServerUpdate(token);
-      final result = await waitForServerUpdate(
+      result = await waitForServerUpdate(
         token: token,
         previousFinishedAt: started.finishedAt,
         onMessage: (m) {
@@ -98,7 +100,10 @@ class _AdminServerUpdateCardState extends ConsumerState<AdminServerUpdateCard> {
     if (mounted) {
       setState(() {
         _busy = false;
-        _progress = tr(context, 'Klaar.');
+        _progress = tr(
+          context,
+          result.message.trim().isEmpty ? 'Klaar.' : result.message,
+        );
       });
     }
   }

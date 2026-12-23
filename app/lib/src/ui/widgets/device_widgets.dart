@@ -5805,7 +5805,7 @@ class MeldingTile extends ConsumerWidget {
           if (rawItems.isEmpty) ...[
             SizedBox(height: DeviceControlBar.sectionSpacing(context)),
             Text(
-              'Geen meldingen geconfigureerd.',
+              'Geen regels geconfigureerd.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: LuxeColors.inkSoft,
                   ),
@@ -5831,16 +5831,100 @@ class MeldingTile extends ConsumerWidget {
             ],
             SizedBox(height: DeviceControlBar.sectionSpacing(context)),
             for (final item in rawItems)
-              _MeldingAlertRow(
-                deviceId: device.id,
-                item: item,
-                active: isItemActive(
-                  item,
-                  bus.values[item['ga'] as String? ?? ''],
+              if (meldingItemIsValue(item))
+                _MeldingValueRow(
+                  item: item,
+                  raw: bus.values[item['ga'] as String? ?? ''],
+                )
+              else
+                _MeldingAlertRow(
+                  deviceId: device.id,
+                  item: item,
+                  active: isItemActive(
+                    item,
+                    bus.values[item['ga'] as String? ?? ''],
+                  ),
                 ),
-              ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Live meetwaarde op een meldingenmonitor: temperatuur, CO₂, enz.
+class _MeldingValueRow extends StatelessWidget {
+  const _MeldingValueRow({required this.item, required this.raw});
+
+  final Map<String, dynamic> item;
+  final dynamic raw;
+
+  @override
+  Widget build(BuildContext context) {
+    final dpt = item['dpt'] as String? ?? '9.001';
+    final iconKey = item['icon'] as String?;
+    final label = tr(context, item['label'] as String? ?? 'Waarde');
+    final value = formatMeldingValue(
+      dpt,
+      raw,
+      onLabel: tr(context, 'Aan'),
+      offLabel: tr(context, 'Uit'),
+    );
+    final iconData = (iconKey != null ? kUniversalIconMap[iconKey] : null) ??
+        Icons.speed_outlined;
+    final btn = DeviceControlBar.buttonSizeFor(context);
+    final glyph = DeviceControlBar.glyphSizeFor(context);
+    final ink = LuxeColors.ink;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: DeviceControlBar.gap),
+      child: SizedBox(
+        height: btn,
+        width: double.infinity,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(DeviceControlBar.buttonRadius),
+            color: LuxeColors.ink.withValues(alpha: 0.04),
+            border: Border.all(
+              color: LuxeColors.ink.withValues(alpha: 0.07),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                const SizedBox(width: 4),
+                iconWidgetForData(iconData, size: glyph, color: ink) ??
+                    Icon(iconData, size: glyph, color: ink),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontSize: 14,
+                          color: ink,
+                          fontWeight: FontWeight.w400,
+                          height: 1.2,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  value,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 14,
+                        color: ink,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                      ),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
