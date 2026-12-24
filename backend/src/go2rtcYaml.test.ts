@@ -13,6 +13,19 @@ function cam(id: string, rtsp: string): CameraDevice {
 }
 
 describe("go2rtc yaml", () => {
+  it("bindt RTSP standaard alleen op localhost", () => {
+    const prev = process.env.GO2RTC_RTSP_LISTEN;
+    try {
+      delete process.env.GO2RTC_RTSP_LISTEN;
+      assert.match(buildGo2rtcYaml([], [], null), /rtsp:\n {2}listen: "127\.0\.0\.1:8554"/);
+      process.env.GO2RTC_RTSP_LISTEN = ":8554";
+      assert.match(buildGo2rtcYaml([], [], null), /rtsp:\n {2}listen: ":8554"/);
+    } finally {
+      if (prev === undefined) delete process.env.GO2RTC_RTSP_LISTEN;
+      else process.env.GO2RTC_RTSP_LISTEN = prev;
+    }
+  });
+
   it("houdt elke stream open via preload", () => {
     const yaml = buildGo2rtcYaml(
       [cam("tuin", "rtsp://user:pw@192.168.1.40:554/stream1")],

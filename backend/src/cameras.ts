@@ -326,6 +326,10 @@ export function resolveWebRtcCandidates(): string[] {
   return [...out];
 }
 
+export function go2rtcRtspListen(): string {
+  return process.env.GO2RTC_RTSP_LISTEN?.trim() || "127.0.0.1:8554";
+}
+
 export function buildGo2rtcYaml(
   cams: CameraDevice[],
   intercoms: IntercomDevice[],
@@ -342,9 +346,10 @@ export function buildGo2rtcYaml(
     "  listen: 127.0.0.1:1984",
     "  origin: ''",
     "",
-    // RTSP/WebRTC blijven host-breed; install.sh firewallt ze naar LAN.
+    // RTSP zonder auth: alleen localhost (ffmpeg-bronnen van go2rtc zelf).
+    // Een NVR of Home Assistant op het LAN: GO2RTC_RTSP_LISTEN=:8554.
     "rtsp:",
-    "  listen: :8554",
+    `  listen: ${yamlString(go2rtcRtspListen())}`,
     "",
     "webrtc:",
     "  listen: :8555",
