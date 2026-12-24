@@ -133,7 +133,12 @@ import {
 import { syncGo2rtcProcessAfterConfigWritten } from "./go2rtcSpawn";
 import { rewriteHlsPlaylist } from "./hlsRewrite";
 import { isMediaPlaylist, primeHlsPlaylist } from "./hlsKeyframe";
-import { openWarmHls } from "./hlsWarm";
+import {
+  ensureHlsKeeper,
+  openHlsSession,
+  stashHlsSegment,
+  takeHlsSegment
+} from "./hlsWarm";
 import { hlsUpstreamPathAllowed } from "./hlsPathGuard";
 import { doorbirdMakeCall } from "./doorbirdRelease";
 import {
@@ -2183,7 +2188,7 @@ export function buildRouter(
       retries: 2,
       timeoutMs: 8_000
     });
-    void openWarmHls(mediaBase(), cameraPath(cam)).catch(() => undefined);
+    ensureHlsKeeper(mediaBase(), cameraPath(cam));
     return res.json({ warmed: true });
   });
 
@@ -2196,7 +2201,7 @@ export function buildRouter(
     const p = cameraPath(cam);
     const playback = hlsPlaybackKey(req, "cameras", cam.id);
     try {
-      const opened = await openWarmHls(mediaBase(), p);
+      const opened = await openHlsSession(mediaBase(), p);
       const url = opened.url;
       noteHlsMasterOpened(playback);
       const primed = await primeServedPlaylist(url, opened.body, playback);
@@ -2352,7 +2357,7 @@ export function buildRouter(
       retries: 2,
       timeoutMs: 8_000
     });
-    void openWarmHls(mediaBase(), cameraPath(ic)).catch(() => undefined);
+    ensureHlsKeeper(mediaBase(), cameraPath(ic));
     return res.json({ warmed: true });
   });
 
@@ -2374,7 +2379,7 @@ export function buildRouter(
     const p = cameraPath(ic);
     const playback = hlsPlaybackKey(req, "intercoms", ic.id);
     try {
-      const opened = await openWarmHls(mediaBase(), p);
+      const opened = await openHlsSession(mediaBase(), p);
       const url = opened.url;
       noteHlsMasterOpened(playback);
       const primed = await primeServedPlaylist(url, opened.body, playback);
@@ -3594,24 +3599,18 @@ async function forwardSignalling(
   }
 }
 
-/** SPS en IDR zitten aan het begin van een startbaar segment. */
-const HLS_START_PROBE_BYTES = 512 * 1024;
-
+/**
+ * Leest het hele segment: go2rtc geeft het maar één keer. Het laatst gelezen
+ * segment gaat als eerste naar de speler, zodat hij met het keyframe begint.
+ */
 async function fetchHlsStartProbe(url: string): Promise<Buffer | null> {
   try {
-    const seg = await fetch(url, { signal: AbortSignal.timeout(3_000) });
-    if (!seg.ok || !seg.body) return null;
-    const reader = seg.body.getReader();
-    const chunks: Buffer[] = [];
-    let total = 0;
-    while (total < HLS_START_PROBE_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(Buffer.from(value));
-      total += value.byteLength;
-    }
-    await reader.cancel().catch(() => undefined);
-    return chunks.length ? Buffer.concat(chunks) : null;
+    const seg = await fetch(url, { signal: AbortSignal.timeout(4_000) });
+    if (!seg.ok) return null;
+    const buf = Buffer.from(await seg.arrayBuffer());
+    if (!buf.length) return null;
+    stashHlsSegment(url, buf);
+    return buf;
   } catch {
     return null;
   }
@@ -3665,6 +3664,13 @@ async function proxyHlsBody(
   apiKind: "cameras" | "intercoms" = "cameras",
   playback?: string
 ) {
+  const stashed = takeHlsSegment(upstreamUrl);
+  if (stashed) {
+    res.setHeader("content-type", "video/mp2t");
+    res.setHeader("cache-control", "no-store");
+    res.end(stashed);
+    return;
+  }
   const upstream = await fetch(upstreamUrl, {
     signal: AbortSignal.timeout(15_000)
   });

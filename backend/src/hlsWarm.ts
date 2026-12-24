@@ -1,7 +1,12 @@
 /**
- * Houdt per stream één HLS-sessie open. Opnieuw openen, ook via remote,
- * krijgt dan meteen een playlist met segmenten in plaats van een nieuwe
- * sessie die weer op het eerste keyframe wacht.
+ * go2rtc-HLS heeft per sessie één buffer: elk segment-verzoek leegt hem,
+ * ongeacht `n`. Een sessie mag dus maar één lezer hebben. Hij blijft ook
+ * alleen leven zolang er segmenten worden opgehaald (keepalive 5 s); alleen
+ * de playlist verversen houdt hem niet open.
+ *
+ * Daarom houdt een keeper per stream een eigen sessie open door segmenten te
+ * legen. Zo blijft go2rtc met de camera verbonden en start een kijker zonder
+ * RTSP-opbouw. Elke kijker krijgt een eigen, nieuwe sessie.
  */
 
 import { isMediaPlaylist, playlistSegmentUrls } from "./hlsKeyframe";
@@ -12,56 +17,63 @@ export type WarmHls = {
   mediaUrl: string | null;
 };
 
-type Entry = WarmHls & { at: number };
-
-const warm = new Map<string, Entry>();
-const FRESH_MS = 2_500;
-
 export function mediaPlaylistUrl(masterBody: string, masterUrl: string): string | null {
   if (isMediaPlaylist(masterBody)) return masterUrl;
   const refs = playlistSegmentUrls(masterBody, masterUrl);
   return refs[0] ?? null;
 }
 
-export async function openWarmHls(mediaBase: string, src: string): Promise<WarmHls> {
-  const hit = warm.get(src);
-  if (hit && Date.now() - hit.at < FRESH_MS) {
-    return { url: hit.url, body: hit.body, mediaUrl: hit.mediaUrl };
-  }
-  return refreshWarmHls(mediaBase, src);
+/** Nieuwe go2rtc-sessie voor precies één lezer. */
+export async function openHlsSession(mediaBase: string, src: string): Promise<WarmHls> {
+  const base = mediaBase.replace(/\/+$/, "");
+  const masterUrl = `${base}/api/stream.m3u8?src=${encodeURIComponent(src)}`;
+  const res = await fetch(masterUrl, { signal: AbortSignal.timeout(8_000) });
+  if (!res.ok) throw new Error(`hls open ${res.status}`);
+  const body = await res.text();
+  if (!body.includes("#EXTM3U")) throw new Error("hls open empty");
+  return { url: masterUrl, body, mediaUrl: mediaPlaylistUrl(body, masterUrl) };
 }
 
-export async function refreshWarmHls(mediaBase: string, src: string): Promise<WarmHls> {
-  const base = mediaBase.replace(/\/+$/, "");
-  const existing = warm.get(src);
-  if (existing?.mediaUrl) {
+/** Bron -> segment-url van de keeper-sessie. */
+const keepers = new Map<string, string>();
+const opening = new Set<string>();
+
+async function openKeeper(base: string, src: string): Promise<void> {
+  if (opening.has(src)) return;
+  opening.add(src);
+  try {
+    const s = await openHlsSession(base, src);
+    if (!s.mediaUrl) return;
+    const res = await fetch(s.mediaUrl, { signal: AbortSignal.timeout(4_000) });
+    if (!res.ok) return;
+    const seg = playlistSegmentUrls(await res.text(), s.mediaUrl)[0];
+    if (seg) keepers.set(src, seg);
+  } finally {
+    opening.delete(src);
+  }
+}
+
+async function keepAlive(base: string, src: string): Promise<void> {
+  const seg = keepers.get(src);
+  if (seg) {
     try {
-      const res = await fetch(existing.mediaUrl, { signal: AbortSignal.timeout(4_000) });
+      const res = await fetch(seg, { signal: AbortSignal.timeout(4_000) });
       if (res.ok) {
-        const media = await res.text();
-        if (isMediaPlaylist(media)) {
-          existing.at = Date.now();
-          return { url: existing.url, body: existing.body, mediaUrl: existing.mediaUrl };
-        }
+        await res.arrayBuffer();
+        return;
       }
     } catch {
       /* sessie is weg; hieronder opnieuw openen */
     }
+    keepers.delete(src);
   }
+  await openKeeper(base, src);
+}
 
-  const masterUrl = `${base}/api/stream.m3u8?src=${encodeURIComponent(src)}`;
-  const res = await fetch(masterUrl, { signal: AbortSignal.timeout(8_000) });
-  if (!res.ok) throw new Error(`hls warm ${res.status}`);
-  const body = await res.text();
-  if (!body.includes("#EXTM3U")) throw new Error("hls warm empty");
-  const entry: Entry = {
-    url: masterUrl,
-    body,
-    mediaUrl: mediaPlaylistUrl(body, masterUrl),
-    at: Date.now()
-  };
-  warm.set(src, entry);
-  return { url: entry.url, body: entry.body, mediaUrl: entry.mediaUrl };
+/** Kijker opent een stream: start de keeper meteen als die er nog niet is. */
+export function ensureHlsKeeper(mediaBase: string, src: string): void {
+  if (keepers.has(src)) return;
+  void openKeeper(mediaBase.replace(/\/+$/, ""), src).catch(() => undefined);
 }
 
 export function startHlsWarmKeeper(
@@ -73,11 +85,16 @@ export function startHlsWarmKeeper(
 
   const tick = async () => {
     if (stopped) return;
-    const base = mediaBase();
-    for (const src of listSrc()) {
-      if (stopped) break;
-      await refreshWarmHls(base, src).catch(() => undefined);
+    const base = mediaBase().replace(/\/+$/, "");
+    const wanted = new Set(listSrc());
+    for (const src of keepers.keys()) {
+      if (!wanted.has(src)) keepers.delete(src);
     }
+    // Parallel: een offline camera blokkeert een segment-verzoek tot 3 s en
+    // mag de keepalive van de andere niet laten verlopen.
+    await Promise.all(
+      [...wanted].map((src) => keepAlive(base, src).catch(() => undefined))
+    );
     if (!stopped) timer = setTimeout(() => void tick(), 1_000);
   };
 
@@ -86,4 +103,41 @@ export function startHlsWarmKeeper(
     stopped = true;
     if (timer) clearTimeout(timer);
   };
+}
+
+/**
+ * Segment dat bij het primen al uit de go2rtc-buffer is gehaald. De speler
+ * krijgt het als eerste, anders mist hij het keyframe en wacht een hele GOP.
+ */
+const stash = new Map<string, { buf: Buffer; at: number }>();
+const STASH_MS = 15_000;
+
+/** Alleen MPEG-TS-segmenten; de playlist draagt hetzelfde sessie-id. */
+function segmentSessionId(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (!u.pathname.endsWith("/segment.ts")) return null;
+    return u.searchParams.get("id");
+  } catch {
+    return null;
+  }
+}
+
+export function stashHlsSegment(segmentUrl: string, buf: Buffer): void {
+  const id = segmentSessionId(segmentUrl);
+  if (!id) return;
+  const now = Date.now();
+  for (const [k, v] of stash) {
+    if (now - v.at > STASH_MS) stash.delete(k);
+  }
+  stash.set(id, { buf, at: now });
+}
+
+export function takeHlsSegment(segmentUrl: string): Buffer | null {
+  const id = segmentSessionId(segmentUrl);
+  if (!id) return null;
+  const hit = stash.get(id);
+  if (!hit) return null;
+  stash.delete(id);
+  return Date.now() - hit.at > STASH_MS ? null : hit.buf;
 }
