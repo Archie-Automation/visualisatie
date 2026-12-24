@@ -71,6 +71,21 @@ List<Map<String, dynamic>> iceServersNow({required String? token}) {
   return cached ?? _fallbackIceServers;
 }
 
+/// Bevat de lijst een TURN-relay? Zonder TURN haalt WebRTC buitenshuis de
+/// NUC niet (UDP 8555 is dicht), dan is HLS de enige route.
+bool hasTurnRelay(List<Map<String, dynamic>> servers) {
+  for (final s in servers) {
+    final urls = s['urls'];
+    final list = urls is List ? urls : [urls];
+    for (final u in list) {
+      if (u is String && (u.startsWith('turn:') || u.startsWith('turns:'))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Na een routewissel (LAN <-> cloud) zijn credentials/hosts mogelijk anders.
 void invalidateIceServers() {
   _cached = null;

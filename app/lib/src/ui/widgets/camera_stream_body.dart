@@ -9,6 +9,7 @@ import '../../camera_api.dart';
 import '../../server_route.dart';
 import '../../demo/demo_camera_view.dart';
 import '../../demo/demo_session.dart';
+import '../../media_ice.dart';
 import '../../models.dart';
 import '../../tr.dart';
 import '../responsive_platform.dart';
@@ -18,8 +19,8 @@ import 'webrtc_camera_player.dart';
 
 /// Single-camera live view.
 ///
-/// Snelheid: HLS start meteen (ook remote). Op LAN komt WebRTC eroverheen
-/// zodra er bewegende frames zijn; dan stopt HLS. iPhone en iPad in de
+/// Snelheid: HLS start meteen (ook remote). WebRTC komt eroverheen zodra er
+/// bewegende frames zijn; dan stopt HLS. Buitenshuis alleen via TURN. iPhone en iPad in de
 /// browser slaan WebRTC over: Safari geeft zonder microfoon geen LAN-adres,
 /// en dit beeld is alleen kijken. Warm + retries op de achtergrond. Tik om
 /// opnieuw bij totale mislukking.
@@ -60,10 +61,24 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
   int _hlsAttempt = 0;
   static const _maxHlsAttempts = 3;
 
+  /// Buitenshuis alleen WebRTC als de server een TURN-relay meldt.
+  bool _remoteTurn = false;
+
   @override
   void initState() {
     super.initState();
     _warm();
+    _probeRemoteTurn();
+  }
+
+  Future<void> _probeRemoteTurn() async {
+    if (!_offLan || _remoteTurn) return;
+    final servers = await fetchIceServers(token: ref.read(authProvider).token);
+    if (!mounted || !hasTurnRelay(servers)) return;
+    setState(() {
+      _remoteTurn = true;
+      _webrtcGaveUp = false;
+    });
   }
 
   @override
@@ -160,7 +175,9 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
   }
 
   bool get _canTryWebRtc =>
-      widget.info.webrtcUrl.isNotEmpty && !_offLan && !isIosWebUserAgent;
+      widget.info.webrtcUrl.isNotEmpty &&
+      !isIosWebUserAgent &&
+      (!_offLan || _remoteTurn);
 
   String get _effectiveHlsUrl {
     final override = widget.hlsUrlOverride?.trim();
@@ -223,7 +240,7 @@ class _CameraLivePlayerState extends ConsumerState<CameraLivePlayer> {
           fit: widget.fit,
           expand: true,
           poster: true,
-          // Op remote: LIVE-badge op HLS. Op LAN: WebRTC neemt die over.
+          // Zonder WebRTC: LIVE-badge op HLS. Anders neemt WebRTC die over.
           showLiveBadge: !_wantWebRtc,
           onIntrinsicAspect: widget.onIntrinsicAspect,
           onFailed: _onHlsFailed,
